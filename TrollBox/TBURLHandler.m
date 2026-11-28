@@ -152,8 +152,6 @@ typedef kern_return_t (*CARenderServerRenderDisplayFn)(
 #pragma mark - Kill all
 
 + (void)killAllAndSuspend {
-    NSString *bundledKillAll = [[[NSBundle mainBundle] bundlePath]
-                                 stringByAppendingPathComponent:@"killall"];
     // -9 every user app except SpringBoard and ourselves. The bundled
     // killall is TrollStore-platformised (listed in TSRootBinaries) so
     // it can SIGKILL root-owned processes. We can't name each app one
