@@ -22,6 +22,58 @@ non-TrollStore users" section below).
 
 **Latest release**: [github.com/1992Ade/TrollBox/releases/latest](https://github.com/1992Ade/TrollBox/releases/latest)
 
+## 2.0.7 — identity rename + Back Tap bridge
+
+The 2.0.0-2.0.6 cycle shipped under the internal code name `ClearShot`
+(the FLAG_SECURE-bypass feature was the first one built; everything else
+grew around it). 2.0.7 makes the name match reality:
+
+- **App renamed to TrollBox everywhere.** The binary, `CFBundleExecutable`,
+  `CFBundleIdentifier` → `com.rockylabs.trollbox`, the `TSRootBinaries`
+  entry, the Makefile target, the `TBAppDelegate` / `TBProcessUtils`
+  classes — the lot. `ClearShot` survives as the section name for the
+  Control Center FLAG_SECURE bypass only.
+- **Back Tap bridge.** TrollBox registers `trollbox://` so you can bind:
+  - Settings → Accessibility → Touch → Back Tap → Double Tap →
+    `trollbox://capture` — early-main CARenderServer grabs the display
+    buffer (FLAG_SECURE content comes through), saves to Photos, suspends.
+  - Settings → Accessibility → Touch → Back Tap → Triple Tap →
+    `trollbox://killall` — the bundled TrollStore-platformised killall
+    SIGKILLs every running app, then suspends.
+  Triple-click Home Accessibility Shortcut can't invoke Shortcuts on
+  15.8.8 (confirmed by the user), so Back Tap is the one working
+  binding.
+- **ResSetter SAFE rewrite.** Direct `writeToURL:` on the mobile-owned
+  gfx plist (no rootSpawn, no cp, no LaunchDaemon — haoict's actual
+  pattern, inferred from the shipped IPA). Factor bounded to ×0.5-1.5,
+  applied to both axes so the panel ratio is preserved. Every write is
+  readback-verified before the respring prompt — no more one-tap-to-brick.
+- **Reclaim Space — Kill All Apps.** First row of the section, same
+  code path the `trollbox://killall` URL fires. Confirmation sheet.
+- **Badge Color — detent at radius 12** (perfect circle). Haptic lock
+  with a ±0.4 window on either side; tick marks below the slider.
+  Whole screen wrapped in UIScrollView so the Reset button + Don't-lock
+  mirror are reachable on SE1.
+- **SpringBoard Tweaks — Dylib missing false-positive fixed.** The
+  `fileExistsAtPath:` pre-check was returning NO even though Filza
+  confirmed the dylib WAS in the bundle. Removed the check, surface the
+  exact path on inject failure instead.
+- **Diagnostics — rewritten rootSpawn test.** Now spawns
+  `$(bundle)/killall --help` (the binary TSRootBinaries actually
+  platformises) instead of `/usr/bin/id` (which it doesn't). Adds
+  SpringBoard injection snapshot and roothide Bootstrap presence check.
+- **Bootstrap-optional SpringBoard features.** ClearShot's native-gesture
+  hook is greyed out with "requires Bootstrap" when
+  `/var/jb/basebin/bootstrapd` isn't present. Install roothide Bootstrap
+  to re-enable.
+- **Saved WiFi** — `keychain-access-groups` entitlement restored. The
+  2.0.4 reduction removed it on the wrong hypothesis; the actual
+  TrollStore refusal cause was never the keychain group.
+- **Ad Blocking** — "Install failed" error reframed as a numbered
+  "Next: install from Files" guide. Direct Safari + Files paths offered
+  side by side; no scary error when iOS refuses the unsigned in-app
+  build (4001 is expected on unsigned profiles).
+
 ## Home grid order
 
 1. **LocSim**

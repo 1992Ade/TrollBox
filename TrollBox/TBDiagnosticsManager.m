@@ -1,0 +1,300 @@
+#import "TBDiagnosticsManager.h"
+#import <UIKit/UIKit.h>
+#import <sys/sysctl.h>
+#import <sys/utsname.h>
+#import <sys/stat.h>
+#import <unistd.h>
+#import <errno.h>
+#import <stdio.h>
+#import <string.h>
+
+// Section classes that currently export diagnostics. A class that doesn't
+// conform to TBDiagnosticProvider is simply skipped — this list can grow
+// faster than every section catches up.
+#import "CSInstaller.h"              // ClearShot — already has diagnosticReport
+#import "TBProcessUtils.h"           // for the rootSpawn live-fire test
+#import "TBBootstrapDetect.h"        // roothide Bootstrap presence check
+#import "TFInjector.h"               // SpringBoard-injected dylib listing
+// Other sections implement the protocol as a category in their own .m.
+
+// SpringBoard bundle ID — same constant TFInjector consumers use.
+static NSString * const kTBDiagSpringBoardBundleID = @"com.apple.springboard";
+
+// Written by main() when setuid/setgid refuse — gives us the exact errno
+// in the header block instead of just "setuid(0) likely failed".
+extern int kTBSetuidErrno;
+extern int kTBSetgidErrno;
+
+@implementation TBDiagnosticsManager
+
++ (NSArray<Class> *)diagnosticProviders {
+    return @[
+        NSClassFromString(@"ABMainViewController")       ?: (Class)NSNull.class,
+        NSClassFromString(@"RSMainViewController")       ?: (Class)NSNull.class,
+        NSClassFromString(@"BCMainViewController")       ?: (Class)NSNull.class,
+        NSClassFromString(@"CSInstaller")                ?: (Class)NSNull.class,
+        NSClassFromString(@"RMMainViewController")       ?: (Class)NSNull.class,
+        NSClassFromString(@"ARMainViewController")       ?: (Class)NSNull.class,
+        NSClassFromString(@"WFMainViewController")       ?: (Class)NSNull.class,
+        NSClassFromString(@"TBSupervisionManager")       ?: (Class)NSNull.class,
+    ];
+}
+
+// ============================================================================
+// Header: who are we, what are we running on
+// ============================================================================
+
++ (NSString *)processIdentityBlock {
+    NSMutableString *s = [NSMutableString string];
+    [s appendFormat:@"pid=%d  uid=%d  euid=%d  gid=%d  egid=%d\n",
+     getpid(), getuid(), geteuid(), getgid(), getegid()];
+
+    UIDevice *d = [UIDevice currentDevice];
+    struct utsname sys; uname(&sys);
+    [s appendFormat:@"device: %@ · iOS %@ · machine %s\n",
+     d.model, d.systemVersion, sys.machine];
+
+    NSString *exec = [[NSBundle mainBundle] executablePath];
+    [s appendFormat:@"exec: %@\n", exec];
+
+    NSString *bundle = [[NSBundle mainBundle] bundleIdentifier];
+    NSString *version = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
+    NSString *build   = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleVersion"];
+    [s appendFormat:@"bundle: %@ · version %@ (build %@)\n",
+     bundle ?: @"(nil)", version ?: @"?", build ?: @"?"];
+
+    if (geteuid() == 0) {
+        [s appendString:@"\n✅ Running at euid=0 — all root-owned paths writable.\n"];
+    } else {
+        [s appendFormat:@"\n⚠️ Not running as root (euid=%d).\n", geteuid()];
+        if (kTBSetuidErrno != 0) {
+            [s appendFormat:@"   setuid(0) → errno=%d (%s)\n",
+             kTBSetuidErrno, strerror(kTBSetuidErrno)];
+        }
+        if (kTBSetgidErrno != 0) {
+            [s appendFormat:@"   setgid(0) → errno=%d (%s)\n",
+             kTBSetgidErrno, strerror(kTBSetgidErrno)];
+        }
+        [s appendString:@"   (not fatal — system writes go through rootSpawn; "
+                        @"see rootSpawn liveness below)\n"];
+    }
+    return s;
+}
+
+// ============================================================================
+// Live rootSpawn test — the single most important signal in this report.
+//
+// 2.0.7 change: we spawn the bundled `killall --help` instead of
+// /usr/bin/id. Rationale:
+//   1. The TSRootBinaries key in our Info.plist platformises ONLY the
+//      binaries we ship inside the app (TrollBox + killall). TrollStore
+//      doesn't platformise /usr/bin/id for us — spawning it tested a
+//      different code path than our actual production spawns.
+//   2. killall --help prints a short usage banner to stderr and exits
+//      with a predictable code (0 on BSD killall, which is what haoict's
+//      IPA ships from macOS). If the spawn succeeds and we see "usage",
+//      the TSRootBinaries platformisation worked and the production
+//      killall SpringBoard call will succeed too.
+//   3. If the spawn fails (ENOENT, EACCES, exit !=0 with no usage text)
+//      that's the same failure mode ResSetter's respring would hit —
+//      so we catch the real problem before shipping.
+// ============================================================================
++ (NSString *)rootSpawnLivenessBlock {
+    NSMutableString *s = [NSMutableString string];
+
+    NSString *bundledKillAll = [[[NSBundle mainBundle] bundlePath]
+                                 stringByAppendingPathComponent:@"killall"];
+    [s appendFormat:@"Target: %@\n", bundledKillAll];
+    if (access([bundledKillAll fileSystemRepresentation], F_OK) != 0) {
+        [s appendString:@"  ❌ bundled killall is missing from the .app — "
+                        @"after-stage didn't copy Resources/killall. The "
+                        @"Reclaim Space kill-all-apps feature won't work "
+                        @"without it.\n"];
+        return s;
+    }
+
+    NSString *out = nil, *err = nil;
+    int rc = [TBProcessUtils rootSpawn:bundledKillAll
+                                  args:@[@"--help"]
+                                stdOut:&out stdErr:&err];
+    [s appendFormat:@"rootSpawn killall --help → exit=%d\n", rc];
+
+    NSString *trimmedOut = [out stringByTrimmingCharactersInSet:
+                            [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    NSString *trimmedErr = [err stringByTrimmingCharactersInSet:
+                            [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+
+    if (trimmedOut.length) [s appendFormat:@"  stdout: %@\n", trimmedOut];
+    if (trimmedErr.length) [s appendFormat:@"  stderr: %@\n", trimmedErr];
+
+    BOOL sawUsage = ([trimmedOut rangeOfString:@"usage" options:NSCaseInsensitiveSearch].location != NSNotFound)
+                 || ([trimmedErr rangeOfString:@"usage" options:NSCaseInsensitiveSearch].location != NSNotFound);
+    if (sawUsage) {
+        [s appendString:@"  ✅ bundled killall ran — TSRootBinaries "
+                        @"platformisation took, production kill/respring "
+                        @"paths are OK.\n"];
+    } else if (rc == 0) {
+        [s appendString:@"  ✅ exit=0 (binary ran, no help text — still a "
+                        @"positive spawn signal)\n"];
+    } else {
+        [s appendString:@"  ❌ killall --help refused to run. Either "
+                        @"TSRootBinaries isn't taking, or the bundled "
+                        @"binary is missing its signature.\n"];
+    }
+    return s;
+}
+
+// ============================================================================
+// SpringBoard hook injection snapshot. The Clear All and ClearShot native-
+// gesture features both rely on TFInjector-staged dylibs loaded into
+// SpringBoard. This block lists what's injected right now so the user
+// can tell from the report whether the inject itself succeeded or the
+// hook ran and did nothing.
+// ============================================================================
++ (NSString *)springBoardInjectionBlock {
+    NSMutableString *s = [NSMutableString string];
+    NSArray<NSString *> *leafs = nil;
+    @try {
+        leafs = [TFInjector injectedDylibLeafsForAppID:kTBDiagSpringBoardBundleID];
+    } @catch (NSException *e) {
+        [s appendFormat:@"⚠️ TFInjector threw: %@\n", e];
+        return s;
+    }
+    if (!leafs || leafs.count == 0) {
+        [s appendString:@"  SpringBoard is untouched — no TFInjector dylibs "
+                        @"staged. Clear All and ClearShot native-gesture "
+                        @"bypass are inactive.\n"];
+        return s;
+    }
+    [s appendFormat:@"  %lu dylib(s) injected into SpringBoard:\n",
+                    (unsigned long)leafs.count];
+    for (NSString *leaf in leafs) {
+        [s appendFormat:@"    • %@\n", leaf];
+    }
+    return s;
+}
+
+// ============================================================================
+// roothide Bootstrap presence. Several features (SpringBoard hooks for
+// ClearShot's 3-finger-swipe screenshot / video record, Clear All) only
+// work on a Bootstrap-capable device. The UI greys those features out
+// when Bootstrap isn't detected, so the diagnostic surfaces the same
+// answer in text form.
+// ============================================================================
++ (NSString *)bootstrapBlock {
+    return [TBBootstrapDetect detectionReport];
+}
+
+// ============================================================================
+// Writability checks for every root-owned path TrollBox writes to
+// ============================================================================
+
++ (NSString *)writabilityBlock {
+    NSArray *paths = @[
+        @"/Library/ControlCenter/Bundles",                    // ClearShot
+        @"/Library/LaunchDaemons",                             // ResSetter boot daemon
+        @"/var/mobile/Library/Preferences",                    // ResSetter gfx plist
+        @"/var/Managed Preferences/mobile",                    // Don't-Lock-After-Respring
+        @"/var/mobile/Library/Caches/MappedImageCache/Persistent", // Badge Color
+        @"/var/containers/Shared/SystemGroup",                 // Supervise
+        @"/var/mobile/Library/Logs/CrashReporter/Analytics",   // Reclaim Space
+        @"/var/mobile/Library/Logs/CrashReporter",             // Reclaim Space
+        @"/var/mobile/Library/Logs/AppleSupport",              // Reclaim Space
+        @"/var/log",                                           // Reclaim Space system logs
+        @"/var/mobile/Containers/Data/Application",            // Reclaim Space orphans
+        @"/var/mobile/Library/Caches",                         // Reclaim Space system caches
+    ];
+    NSMutableString *s = [NSMutableString string];
+    for (NSString *p in paths) {
+        const char *cp = [p fileSystemRepresentation];
+        errno = 0;
+        BOOL exists = (access(cp, F_OK) == 0);
+        int existsErrno = errno;
+        errno = 0;
+        BOOL writable = (access(cp, W_OK) == 0);
+        int writeErrno = errno;
+
+        NSString *marker;
+        NSString *extra = @"";
+        if (!exists) {
+            // Split ENOENT (truly missing, we'll create it via rootSpawn
+            // when needed) from EACCES (parent not traversable, which is
+            // a signal the sandbox isn't fully off).
+            if (existsErrno == ENOENT) {
+                marker = @"— ";
+                extra = @"  (does not exist — rootSpawn mkdir will create)";
+            } else {
+                marker = @"— ";
+                extra = [NSString stringWithFormat:@"  (F_OK errno=%d %s)",
+                         existsErrno, strerror(existsErrno)];
+            }
+        } else if (writable) {
+            marker = @"✅";
+        } else {
+            marker = @"❌";
+            extra = [NSString stringWithFormat:@"  (W_OK errno=%d %s — rootSpawn required)",
+                     writeErrno, strerror(writeErrno)];
+        }
+        [s appendFormat:@"  %@ %@%@\n", marker, p, extra];
+    }
+    return s;
+}
+
+// ============================================================================
+// Per-section diagnostics via TBDiagnosticProvider conformance
+// ============================================================================
+
++ (NSString *)sectionBlock {
+    NSMutableString *s = [NSMutableString string];
+    for (Class c in [self diagnosticProviders]) {
+        if (c == (Class)NSNull.class || !c) continue;
+        if (![c respondsToSelector:@selector(diagnosticInfo)]) continue;
+        NSString *info = nil;
+        @try {
+            info = [c performSelector:@selector(diagnosticInfo)];
+        } @catch (NSException *e) {
+            info = [NSString stringWithFormat:@"⚠️ %@ threw while gathering diagnostics: %@",
+                    NSStringFromClass(c), e];
+        }
+        if (info.length) {
+            [s appendFormat:@"\n── %@ ──\n%@\n", NSStringFromClass(c), info];
+        }
+    }
+    return s;
+}
+
+// ============================================================================
+// Full report assembly
+// ============================================================================
+
++ (NSString *)fullReport {
+    NSMutableString *r = [NSMutableString string];
+
+    [r appendString:@"═══════════ TrollBox diagnostic report ═══════════\n\n"];
+    NSDateFormatter *fmt = [[NSDateFormatter alloc] init];
+    fmt.dateFormat = @"yyyy-MM-dd HH:mm:ss";
+    [r appendFormat:@"Generated: %@\n\n", [fmt stringFromDate:[NSDate date]]];
+
+    [r appendString:@"─── Process identity ───\n"];
+    [r appendString:[self processIdentityBlock]];
+
+    [r appendString:@"\n─── Writability checks ───\n"];
+    [r appendString:[self writabilityBlock]];
+
+    [r appendString:@"\n─── rootSpawn liveness ───\n"];
+    [r appendString:[self rootSpawnLivenessBlock]];
+
+    [r appendString:@"\n─── SpringBoard injection ───\n"];
+    [r appendString:[self springBoardInjectionBlock]];
+
+    [r appendString:@"\n─── roothide Bootstrap ───\n"];
+    [r appendString:[self bootstrapBlock]];
+
+    [r appendString:@"\n─── Section diagnostics ───\n"];
+    [r appendString:[self sectionBlock]];
+
+    [r appendString:@"\n═══════════ end of report ═══════════\n"];
+    return r;
+}
+
+@end

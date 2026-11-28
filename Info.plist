@@ -7,9 +7,9 @@
     <key>CFBundleDisplayName</key>
     <string>TrollBox</string>
     <key>CFBundleExecutable</key>
-    <string>ClearShot</string>
+    <string>TrollBox</string>
     <key>CFBundleIdentifier</key>
-    <string>com.rockylabs.clearshot</string>
+    <string>com.rockylabs.trollbox</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
@@ -24,19 +24,19 @@
          TrollStore may leave the main binary un-platformized on recent
          versions, which is what the 2.0.4/2.0.5 diagnostic showed:
          setuid(0)=EPERM and rootSpawn exit=-1.
-         - "ClearShot" = the main app binary (at the .app root).
+         - "TrollBox" = the main app binary (at the .app root).
          - "killall" = haoict's helper shipped in Resources/ and copied
            to the .app root by the Makefile after-stage step. The main
            app calls it via posix_spawn to respring. -->
     <key>TSRootBinaries</key>
     <array>
-        <string>ClearShot</string>
+        <string>TrollBox</string>
         <string>killall</string>
     </array>
     <key>CFBundleShortVersionString</key>
-    <string>2.0.6</string>
+    <string>2.0.7</string>
     <key>CFBundleVersion</key>
-    <string>8</string>
+    <string>9</string>
     <key>CFBundleSupportedPlatforms</key>
     <array>
         <string>iPhoneOS</string>
@@ -75,6 +75,25 @@
     <true/>
     <key>LSSupportsOpeningDocumentsInPlace</key>
     <true/>
+
+    <!-- URL scheme for Back Tap integration (iOS Accessibility → Touch →
+         Back Tap). Double tap = trollbox://capture (ClearShot bypass of
+         FLAG_SECURE via CARenderServer in early main, then auto-suspend).
+         Triple tap = trollbox://killall (Reclaim Space's kill-all-apps).
+         The user configures these in Settings → Accessibility → Touch →
+         Back Tap, since triple-click Home doesn't expose Shortcuts and
+         neither does the Accessibility Shortcut dialog. -->
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>com.rockylabs.trollbox.url</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>trollbox</string>
+            </array>
+        </dict>
+    </array>
 
     <!-- App icons at the root of the .app bundle (dropped there by after-stage). -->
     <key>CFBundleIcons</key>

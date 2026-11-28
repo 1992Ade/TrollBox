@@ -1,0 +1,158 @@
+/* ====================================================================
+   TrollBox localisation source — English (base). 2.0.7.
+
+   Keys are dot-namespaced by section:
+     Nav.*      — navigation bar titles and tab labels
+     Common.*   — buttons and words used in several sections
+     Home.*     — home grid
+     CS.*       — ClearShot (FLAG_SECURE bypass)
+     AB.*       — Ad Blocking
+     RM.*       — Reclaim Space
+     AR.*       — AppRepack
+     ST.*       — SpringBoard Tweaks
+     BC.*       — Badge Color
+     RS.*       — ResSetter
+     LS.*       — LocSim
+     SV.*       — Supervise
+     TW.*       — Tweaks
+     WF.*       — Saved WiFi
+     About.*    — About + Settings
+     Diag.*     — Diagnostics
+
+   The pre-generator (scripts/generate-translations.py) treats each line
+   here as one translation unit. Add a new key here, run the generator,
+   commit the eight output .strings files.
+   ==================================================================== */
+
+/* -- Nav / common -- */
+"Common.OK"            = "OK";
+"Common.Cancel"        = "Cancel";
+"Common.Apply"         = "Apply";
+"Common.Reset"         = "Reset";
+"Common.Save"          = "Save";
+"Common.Close"         = "Close";
+"Common.Copy"          = "Copy";
+"Common.Install"       = "Install";
+"Common.Remove"        = "Remove";
+"Common.RespringNow"   = "Respring now";
+"Common.Later"         = "Later";
+"Common.On"            = "On";
+"Common.Off"           = "Off";
+"Common.Done"          = "Done";
+"Common.Settings"      = "Settings";
+
+"Nav.Home"             = "TrollBox";
+
+/* -- Home grid -- */
+"Home.LocSim"          = "LocSim";
+"Home.AdBlock"         = "Ad Blocking";
+"Home.Reclaim"         = "Reclaim Space";
+"Home.AppRepack"       = "AppRepack";
+"Home.SBTweaks"        = "SpringBoard Tweaks";
+"Home.ResSetter"       = "ResSetter";
+"Home.ClearShot"       = "ClearShot";
+"Home.Supervise"       = "Supervise";
+"Home.Tweaks"          = "Tweaks";
+"Home.SavedWiFi"       = "Saved WiFi";
+"Home.AboutDevice"     = "About Device";
+"Home.About"           = "About";
+
+/* -- ClearShot -- */
+"CS.Title"             = "ClearShot";
+"CS.Subtitle"          = "Control Center screenshot that bypasses FLAG_SECURE / protected-content.";
+"CS.Install"           = "1 · Install Control Center module";
+"CS.OpenSettings"      = "3 · Open Control Center settings";
+"CS.TestCapture"       = "Test · Capture current screen";
+"CS.RecordSettings"    = "Record settings…";
+"CS.NativeBypass"      = "Native gesture bypass (via Tweaks)";
+"CS.NativeBypassNoBS"  = "Native bypass — requires Bootstrap";
+"CS.BackTapTitle"      = "Back Tap bridge";
+"CS.BackTapBody"       = "Settings → Accessibility → Touch → Back Tap:\n  • Double Tap → Open URL — trollbox://capture\n  • Triple Tap → Open URL — trollbox://killall";
+
+/* -- Ad Blocking -- */
+"AB.Title"             = "Ad Blocking";
+"AB.OpenInSafari"      = "Open in Safari";
+"AB.SaveToFiles"       = "Save to Files + guide";
+"AB.NextTitle"         = "Next: install from Files";
+"AB.OpenSettingsBtn"   = "Open Settings";
+
+/* -- Reclaim Space -- */
+"RM.Title"             = "Reclaim Space";
+"RM.KillAllApps"       = "Kill All Apps";
+"RM.KillAllSubtitle"   = "Close every background app in one tap.";
+"RM.Scan"              = "Scan";
+"RM.Rescan"            = "Rescan";
+"RM.ScanFirst"         = "Scan first";
+"RM.QuickActions"      = "Quick actions";
+"RM.Targets"           = "Targets";
+
+/* -- AppRepack -- */
+"AR.Title"             = "AppRepack";
+"AR.PatchFromFiles"    = "Patch an IPA from Files";
+"AR.NotCompatible"     = "Not directly compatible";
+
+/* -- SpringBoard Tweaks -- */
+"ST.Title"             = "SpringBoard Tweaks";
+"ST.QuickRespring"     = "Respring";
+"ST.UninjectAll"       = "Uninject all SB hooks + respring";
+
+/* -- Badge Color -- */
+"BC.Title"             = "Badge Color";
+"BC.CornerRadius"      = "Corner radius (12 = perfect circle)";
+"BC.ChooseColor"       = "Badge colour";
+"BC.ApplyPrompt"       = "Respring now to see the new badge?";
+
+/* -- ResSetter -- */
+"RS.Title"             = "ResSetter";
+"RS.ThisDevice"        = "This device";
+"RS.Multiplier"        = "Multiplier";
+"RS.Native"            = "Native hardware panel";
+"RS.Current"           = "Current";
+"RS.Target"            = "Target";
+"RS.FactorLabel"       = "Factor (both axes)";
+"RS.ResetToNative"     = "Reset to native";
+
+/* -- LocSim -- */
+"LS.Title"             = "LocSim";
+"LS.StartSim"          = "Start simulation";
+"LS.StopSim"           = "Stop simulation";
+"LS.AddFavorite"       = "Save as favourite";
+"LS.Favorites"         = "Favorites";
+"LS.Recenter"          = "Centre on my location";
+"LS.Joystick"          = "Joystick";
+"LS.Altitude"          = "Altitude";
+"LS.Timer"             = "Timer";
+"LS.Route"             = "Route";
+"LS.GPX"               = "Import GPX";
+"LS.AppProfiles"       = "App profiles";
+"LS.Bookmarks"         = "Bookmarks";
+
+/* -- Supervise -- */
+"SV.Title"             = "Supervise";
+"SV.OrgPlaceholder"    = "Organisation name (optional)";
+"SV.Supervise"         = "Supervise this device";
+"SV.Unsupervise"       = "Remove supervision";
+
+/* -- Tweaks -- */
+"TW.Title"             = "Tweaks";
+"TW.OnlyInjectedApps"  = "Only injected apps";
+
+/* -- Saved WiFi -- */
+"WF.Title"             = "Saved WiFi";
+
+/* -- About -- */
+"About.Title"          = "About";
+"About.AppSettings"    = "App settings";
+"About.Theme"          = "Theme";
+"About.ThemeAuto"      = "Auto";
+"About.ThemeLight"     = "Light";
+"About.ThemeDark"      = "Dark";
+"About.Language"       = "Language";
+"About.Version"        = "Version";
+"About.Repo"           = "Repository";
+"About.Diagnostics"    = "Diagnostics";
+
+/* -- Diagnostics -- */
+"Diag.Title"           = "Diagnostics";
+"Diag.Copy"            = "Copy report";
+"Diag.ShareReport"     = "Share report";

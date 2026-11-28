@@ -3,7 +3,7 @@
 //
 // Hooks the main app-switcher view controller's viewDidLoad so we can add
 // a "Clear All" button in the top-right corner. Tapping it enumerates every
-// running process via sysctl KERN_PROC_ALL (same walker CSProcessUtils uses)
+// running process via sysctl KERN_PROC_ALL (same walker TBProcessUtils uses)
 // and sends SIGTERM to every pid whose executable name isn't on the
 // exclusion list.
 //
@@ -58,7 +58,7 @@ static NSSet<NSString *> *cah_exclusion_set(void) {
 }
 
 // ----------------------------------------------------------------------------
-// sysctl walker — same pattern as TrollBox's CSProcessUtils.m. Returns an
+// sysctl walker — same pattern as TrollBox's TBProcessUtils.m. Returns an
 // array of @{@"pid": NSNumber, @"name": NSString} for every running proc.
 // ----------------------------------------------------------------------------
 static NSArray<NSDictionary *> *cah_list_processes(void) {

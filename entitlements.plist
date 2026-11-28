@@ -87,6 +87,25 @@
     <key>com.apple.private.WebClips.read-write</key>
     <true/>
 
+    <!-- Saved WiFi — restored in 2.0.7. The 2.0.4 reduction removed this
+         on the hypothesis that claiming Apple's own keychain groups was
+         on TrollStore's deny-list. Diagnostic since confirmed the actual
+         root cause was a misread of the TrollStore architecture: the main
+         binary is NOT platformized by design, only binaries listed under
+         TSRootBinaries are. So this group claim is safe: TrollStore accepts
+         it, and the main app can now read WiFi passwords from the shared
+         keychain via SecItemCopyMatching with kSecAttrAccessGroup set to
+         "apple". The three extras (com.apple.wifi, com.apple.identities,
+         com.apple.certificates) are included for parity with the 2.0.3
+         set in case subkey queries need them. -->
+    <key>keychain-access-groups</key>
+    <array>
+        <string>apple</string>
+        <string>com.apple.wifi</string>
+        <string>com.apple.identities</string>
+        <string>com.apple.certificates</string>
+    </array>
+
     <!-- ======================================================================
          REMOVED compared to 2.0.3, to isolate which one(s) trigger
          TrollStore's refusal of CS_PLATFORM_BINARY:

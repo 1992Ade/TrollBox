@@ -1,27 +1,27 @@
 TARGET := iphone:clang:16.5:14.0
-INSTALL_TARGET_PROCESSES = ClearShot
+INSTALL_TARGET_PROCESSES = TrollBox
 
 ARCHS = arm64
 
 include $(THEOS)/makefiles/common.mk
 
-APPLICATION_NAME = ClearShot
+APPLICATION_NAME = TrollBox
 BUNDLE_NAME      = ClearShotModule ClearShotRecordModule
 LIBRARY_NAME     = libClearShotHook libClearAllHook
 
 # ============================================================================
-# 1) The wrapper app — ClearShot.app (displayed as TrollBox). Root-UID via
-# TrollStore's platform-application so it can copy the Control Center bundle
-# into /Library/ControlCenter/Bundles/, install LaunchDaemons, write mobile-
-# configs, etc. Private frameworks (StoreKitUI for AppRepack, Preferences for
-# shared cells on AppRepack's Settings-style UI) are linked here.
+# 1) The wrapper app — TrollBox.app. Root-UID via TrollStore's platform-
+# application so it can copy the Control Center bundle into
+# /Library/ControlCenter/Bundles/, install LaunchDaemons, write mobile-
+# configs, etc. Private frameworks (StoreKitUI for AppRepack, Preferences
+# for shared cells on AppRepack's Settings-style UI) are linked here.
 # ============================================================================
-ClearShot_FILES = $(wildcard ClearShot/*.m)
-ClearShot_FRAMEWORKS = UIKit CoreGraphics QuartzCore Photos CoreLocation IOKit SystemConfiguration CoreServices Security MapKit
-ClearShot_PRIVATE_FRAMEWORKS = StoreKitUI Preferences StoreServices
-ClearShot_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -Wno-unguarded-availability-new -Wno-arc-performSelector-leaks
-ClearShot_CODESIGN_FLAGS = -Sentitlements.plist
-ClearShot_INSTALL_PATH = /Applications
+TrollBox_FILES = $(wildcard TrollBox/*.m)
+TrollBox_FRAMEWORKS = UIKit CoreGraphics QuartzCore Photos CoreLocation IOKit SystemConfiguration CoreServices Security MapKit
+TrollBox_PRIVATE_FRAMEWORKS = StoreKitUI Preferences StoreServices
+TrollBox_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -Wno-unguarded-availability-new -Wno-arc-performSelector-leaks
+TrollBox_CODESIGN_FLAGS = -Sentitlements.plist
+TrollBox_INSTALL_PATH = /Applications
 
 include $(THEOS_MAKE_PATH)/application.mk
 
@@ -49,7 +49,7 @@ include $(THEOS_MAKE_PATH)/bundle.mk
 
 # ============================================================================
 # 3) Hook dylibs injected into SpringBoard via the Tweaks engine (TFInjector).
-#    Both ship INSIDE ClearShot.app so the user can install them one tap
+#    Both ship INSIDE TrollBox.app so the user can install them one tap
 #    from the relevant section (ClearShot → Native gesture bypass;
 #    SpringBoard Tweaks → Clear All).
 # ============================================================================
@@ -66,15 +66,27 @@ libClearAllHook_INSTALL_PATH = /Applications
 include $(THEOS_MAKE_PATH)/library.mk
 
 # ============================================================================
+# 4) TrollBoxWidget — iOS 14+ WidgetKit extension.
+#    Two tiles: Kill All Apps, Clean up. Each is a Link that opens the
+#    matching trollbox:// URL; the main app handles the actual work. The
+#    extension lives at TrollBox.app/PlugIns/TrollBoxWidget.appex (iOS
+#    convention for app extensions).
+#    Built conditionally: if the Swift toolchain isn't available on the
+#    build host (older CI), the widget step is skipped and the main app
+#    still ships. The user re-adds the widget later via Theos.
+# ============================================================================
+HAS_SWIFT := $(shell command -v swiftc >/dev/null 2>&1 && echo yes)
+
+# ============================================================================
 # Packaging. Theos stages:
-#   $(THEOS_STAGING_DIR)/Applications/ClearShot.app
+#   $(THEOS_STAGING_DIR)/Applications/TrollBox.app
 #   $(THEOS_STAGING_DIR)/Library/ControlCenter/Bundles/ClearShotModule.bundle
 #
-# We want the final .tipa to carry ONLY Payload/ClearShot.app, with the
+# We want the final .tipa to carry ONLY Payload/TrollBox.app, with the
 # CC bundle and Ad Blocking assets embedded inside the .app — so first-launch
 # install code can copy them where they need to go.
 # ============================================================================
-APP_BUNDLE     = $(THEOS_STAGING_DIR)/Applications/ClearShot.app
+APP_BUNDLE     = $(THEOS_STAGING_DIR)/Applications/TrollBox.app
 CC_BUNDLE      = $(THEOS_STAGING_DIR)/Library/ControlCenter/Bundles/ClearShotModule.bundle
 CC_REC_BUNDLE  = $(THEOS_STAGING_DIR)/Library/ControlCenter/Bundles/ClearShotRecordModule.bundle
 HOOK_SHOT      = $(THEOS_STAGING_DIR)/Applications/libClearShotHook.dylib
@@ -97,7 +109,7 @@ after-stage::
 	@# them at runtime (needs TrollStore root perms to write /Library/...).
 	@if [ -d "$(CC_BUNDLE)" ]; then \
 	  cp -R "$(CC_BUNDLE)" "$(APP_BUNDLE)/"; \
-	  echo "Embedded ClearShotModule.bundle inside ClearShot.app."; \
+	  echo "Embedded ClearShotModule.bundle inside TrollBox.app."; \
 	else \
 	  echo "ERROR: CC bundle not built at $(CC_BUNDLE)"; \
 	  find $(THEOS_STAGING_DIR) -name 'ClearShotModule*'; \
@@ -105,7 +117,7 @@ after-stage::
 	fi
 	@if [ -d "$(CC_REC_BUNDLE)" ]; then \
 	  cp -R "$(CC_REC_BUNDLE)" "$(APP_BUNDLE)/"; \
-	  echo "Embedded ClearShotRecordModule.bundle inside ClearShot.app."; \
+	  echo "Embedded ClearShotRecordModule.bundle inside TrollBox.app."; \
 	else \
 	  echo "NOTE: Record CC bundle missing at $(CC_REC_BUNDLE) — Capture-only install"; \
 	fi
@@ -114,7 +126,7 @@ after-stage::
 	@find Resources -maxdepth 1 -name 'icon-*.png' -exec cp -f {} $(APP_BUNDLE)/ \; 2>/dev/null || true
 	@# Embed haoict's killall binary (from ResolutionSetterSwift 1.1 IPA) so
 	@# ResSetter can respring via rootSpawn $(APP_BUNDLE)/killall SpringBoard.
-	@# Our CSProcessUtils.forceRespring uses in-process kill+sysctl today
+	@# Our TBProcessUtils.forceRespring uses in-process kill+sysctl today
 	@# which also works; this is a backup path for parity with upstream.
 	@if [ -f Resources/killall ]; then \
 	  cp -f Resources/killall $(APP_BUNDLE)/killall; \
@@ -127,13 +139,13 @@ after-stage::
 	@# $(APP_BUNDLE)/<leafname> which matches the path the UI probes.
 	@if [ -f "$(HOOK_SHOT)" ]; then \
 	  cp -f "$(HOOK_SHOT)" "$(APP_BUNDLE)/"; \
-	  echo "Embedded libClearShotHook.dylib inside ClearShot.app."; \
+	  echo "Embedded libClearShotHook.dylib inside TrollBox.app."; \
 	else \
 	  echo "NOTE: libClearShotHook.dylib missing — Native gesture bypass stays greyed out"; \
 	fi
 	@if [ -f "$(HOOK_CLEAR)" ]; then \
 	  cp -f "$(HOOK_CLEAR)" "$(APP_BUNDLE)/"; \
-	  echo "Embedded libClearAllHook.dylib inside ClearShot.app."; \
+	  echo "Embedded libClearAllHook.dylib inside TrollBox.app."; \
 	else \
 	  echo "NOTE: libClearAllHook.dylib missing — Clear All toggle stays greyed out"; \
 	fi
@@ -144,12 +156,48 @@ after-stage::
 	@mkdir -p $(APP_BUNDLE)/AdBlock/Templates
 	@cp -f MYbloXX/PAC/*.pac           $(APP_BUNDLE)/AdBlock/PAC/   2>/dev/null || echo "WARN: MYbloXX/PAC/ missing"
 	@cp -f MYbloXX/Templates/*.plist   $(APP_BUNDLE)/AdBlock/Templates/ 2>/dev/null || echo "WARN: MYbloXX/Templates/ missing"
+	@# --- 4b) Embed the localisation bundles (8 languages, pre-generated).
+	@# TBL10n reads these at runtime: <App>/TBLocalizationBundles/<lang>.lproj/
+	@# TrollBox.strings. Keeping them under TBLocalizationBundles rather than
+	@# the standard <lang>.lproj at the .app root means iOS doesn't try to
+	@# auto-switch our UI based on the device language — TBL10n keeps full
+	@# control over which .strings file is read.
+	@if [ -d Resources/TBLocalizationBundles ]; then \
+	  mkdir -p $(APP_BUNDLE)/TBLocalizationBundles; \
+	  cp -R Resources/TBLocalizationBundles/* $(APP_BUNDLE)/TBLocalizationBundles/; \
+	  echo "Embedded localisation bundles for 8 languages."; \
+	else \
+	  echo "WARN: Resources/TBLocalizationBundles missing"; \
+	fi
 	@echo "== Final .app bundle contents =="
 	@ls -la $(APP_BUNDLE)
 	@echo "== CC bundle inside .app =="
 	@ls -la $(APP_BUNDLE)/ClearShotModule.bundle
 	@echo "== AdBlock assets =="
 	@ls -la $(APP_BUNDLE)/AdBlock/PAC/ $(APP_BUNDLE)/AdBlock/Templates/ 2>/dev/null
+	@# --- 4c) Build and embed the WidgetKit extension if Swift is
+	@# available on the build host. Produces
+	@# TrollBox.app/PlugIns/TrollBoxWidget.appex which iOS surfaces as a
+	@# widget in the Today screen / home screen. When swiftc isn't on
+	@# the PATH (older CI), skip quietly — the main app still ships.
+	@if [ "$(HAS_SWIFT)" = "yes" ] && [ -d TrollBoxWidget ]; then \
+	  mkdir -p $(APP_BUNDLE)/PlugIns/TrollBoxWidget.appex; \
+	  swiftc -target arm64-apple-ios14.0 \
+	    -sdk $(THEOS)/sdks/iPhoneOS16.5.sdk \
+	    -emit-executable \
+	    -Xlinker -framework -Xlinker WidgetKit \
+	    -Xlinker -framework -Xlinker SwiftUI \
+	    -o $(APP_BUNDLE)/PlugIns/TrollBoxWidget.appex/TrollBoxWidget \
+	    TrollBoxWidget/TrollBoxWidget.swift \
+	    2>&1 | sed 's/^/  [widget] /' && \
+	  cp TrollBoxWidget/Info.plist \
+	    $(APP_BUNDLE)/PlugIns/TrollBoxWidget.appex/Info.plist && \
+	  ldid -Sentitlements.plist \
+	    $(APP_BUNDLE)/PlugIns/TrollBoxWidget.appex/TrollBoxWidget && \
+	  echo "Built and embedded TrollBoxWidget.appex."; \
+	else \
+	  echo "NOTE: Swift unavailable or TrollBoxWidget/ missing — widget skipped."; \
+	fi
 	@# --- 5) Convert to Payload/ layout for the .tipa. Theos stages the
 	@# dylibs standalone at Applications/libClearShotHook.dylib + the Clear
 	@# All twin — we only want them INSIDE the .app (step 3b above), not as
