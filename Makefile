@@ -75,7 +75,15 @@ include $(THEOS_MAKE_PATH)/library.mk
 #    build host (older CI), the widget step is skipped and the main app
 #    still ships. The user re-adds the widget later via Theos.
 # ============================================================================
-HAS_SWIFT := $(shell command -v swiftc >/dev/null 2>&1 && echo yes)
+# 2.0.8 — switched from raw `swiftc` to `xcrun -sdk iphoneos swiftc`.
+# The raw swiftc on macos-latest targets macOS and can't resolve the
+# iOS WidgetKit / SwiftUI module interfaces (what triggered the
+# arm64-apple-ios.swiftinterface lookup failures in 2.0.7's CI run).
+# xcrun routes through the iPhoneOS SDK and sets the right framework
+# search path. HAS_WIDGET_TOOLCHAIN is YES when both xcrun AND the
+# iphoneos SDK are present on the build host — otherwise the widget
+# step is skipped cleanly and the main .tipa still ships.
+HAS_WIDGET_TOOLCHAIN := $(shell command -v xcrun >/dev/null 2>&1 && xcrun --sdk iphoneos --show-sdk-path >/dev/null 2>&1 && echo yes)
 
 # ============================================================================
 # Packaging. Theos stages:
@@ -175,28 +183,63 @@ after-stage::
 	@ls -la $(APP_BUNDLE)/ClearShotModule.bundle
 	@echo "== AdBlock assets =="
 	@ls -la $(APP_BUNDLE)/AdBlock/PAC/ $(APP_BUNDLE)/AdBlock/Templates/ 2>/dev/null
-	@# --- 4c) Build and embed the WidgetKit extension if Swift is
-	@# available on the build host. Produces
-	@# TrollBox.app/PlugIns/TrollBoxWidget.appex which iOS surfaces as a
-	@# widget in the Today screen / home screen. When swiftc isn't on
-	@# the PATH (older CI), skip quietly — the main app still ships.
-	@if [ "$(HAS_SWIFT)" = "yes" ] && [ -d TrollBoxWidget ]; then \
+	@# --- 4c) Build and embed the WidgetKit extension.
+	@#
+	@# 2.0.8 rewrite:
+	@#   - swiftc → `xcrun -sdk iphoneos swiftc`, which routes through the
+	@#     Xcode iOS toolchain. The 2.0.7 run used raw swiftc + the theos
+	@#     iPhoneOS SDK which can't resolve WidgetKit / SwiftUI's generated
+	@#     .swiftinterface files (the ldid errno=2 crash was downstream of
+	@#     swiftc returning an empty output).
+	@#   - exit code from swiftc is captured into a tmp var instead of
+	@#     piped through sed (2.0.7's `swiftc ... 2>&1 | sed` swallowed
+	@#     the rc; the `&&` kept going as if the build had succeeded).
+	@#   - on failure, the empty .appex directory is removed, a note is
+	@#     printed, and the main .tipa still ships without the widget.
+	@#   - the .appex is signed with its own small entitlements set
+	@#     (TrollBoxWidget/entitlements.plist — plain application-identifier
+	@#     for extension loading) instead of inheriting the main app's full
+	@#     platform-application entitlements.
+	@#   - Swift runtime: iOS 13+ bakes libswiftCore.dylib into dyld shared
+	@#     cache under /usr/lib/swift/, so no runtime bundling needed; we
+	@#     still add an rpath there so older iOS 14 betas pick it up too.
+	@if [ "$(HAS_WIDGET_TOOLCHAIN)" = "yes" ] && [ -d TrollBoxWidget ]; then \
+	  echo "========== widget build =========="; \
 	  mkdir -p $(APP_BUNDLE)/PlugIns/TrollBoxWidget.appex; \
-	  swiftc -target arm64-apple-ios14.0 \
-	    -sdk $(THEOS)/sdks/iPhoneOS16.5.sdk \
+	  IOS_SDK=$$(xcrun --sdk iphoneos --show-sdk-path); \
+	  echo "  iOS SDK: $$IOS_SDK"; \
+	  xcrun -sdk iphoneos swiftc \
+	    -target arm64-apple-ios14.0 \
 	    -emit-executable \
-	    -Xlinker -framework -Xlinker WidgetKit \
-	    -Xlinker -framework -Xlinker SwiftUI \
+	    -F $$IOS_SDK/System/Library/Frameworks \
+	    -framework Foundation \
+	    -framework UIKit \
+	    -framework SwiftUI \
+	    -framework WidgetKit \
+	    -Xlinker -rpath -Xlinker /usr/lib/swift \
+	    -Xlinker -rpath -Xlinker @executable_path/Frameworks \
 	    -o $(APP_BUNDLE)/PlugIns/TrollBoxWidget.appex/TrollBoxWidget \
-	    TrollBoxWidget/TrollBoxWidget.swift \
-	    2>&1 | sed 's/^/  [widget] /' && \
-	  cp TrollBoxWidget/Info.plist \
-	    $(APP_BUNDLE)/PlugIns/TrollBoxWidget.appex/Info.plist && \
-	  ldid -Sentitlements.plist \
-	    $(APP_BUNDLE)/PlugIns/TrollBoxWidget.appex/TrollBoxWidget && \
-	  echo "Built and embedded TrollBoxWidget.appex."; \
+	    TrollBoxWidget/TrollBoxWidget.swift; \
+	  RC=$$?; \
+	  if [ $$RC -eq 0 ] && [ -f $(APP_BUNDLE)/PlugIns/TrollBoxWidget.appex/TrollBoxWidget ]; then \
+	    cp TrollBoxWidget/Info.plist \
+	      $(APP_BUNDLE)/PlugIns/TrollBoxWidget.appex/Info.plist; \
+	    if [ -f TrollBoxWidget/entitlements.plist ]; then \
+	      ldid -STrollBoxWidget/entitlements.plist \
+	        $(APP_BUNDLE)/PlugIns/TrollBoxWidget.appex/TrollBoxWidget; \
+	    else \
+	      ldid -S \
+	        $(APP_BUNDLE)/PlugIns/TrollBoxWidget.appex/TrollBoxWidget; \
+	    fi; \
+	    echo "  ✅ Built and embedded TrollBoxWidget.appex ($$(stat -f%z $(APP_BUNDLE)/PlugIns/TrollBoxWidget.appex/TrollBoxWidget 2>/dev/null || stat -c%s $(APP_BUNDLE)/PlugIns/TrollBoxWidget.appex/TrollBoxWidget) bytes)."; \
+	  else \
+	    echo "  ❌ Widget swiftc failed (rc=$$RC). Main app ships without the widget."; \
+	    rm -rf $(APP_BUNDLE)/PlugIns/TrollBoxWidget.appex; \
+	    rmdir $(APP_BUNDLE)/PlugIns 2>/dev/null || true; \
+	  fi; \
+	  echo "========== end widget build =========="; \
 	else \
-	  echo "NOTE: Swift unavailable or TrollBoxWidget/ missing — widget skipped."; \
+	  echo "NOTE: xcrun / iphoneos SDK unavailable or TrollBoxWidget/ missing — widget skipped."; \
 	fi
 	@# --- 5) Convert to Payload/ layout for the .tipa. Theos stages the
 	@# dylibs standalone at Applications/libClearShotHook.dylib + the Clear

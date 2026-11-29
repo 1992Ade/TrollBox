@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- Minimal entitlement set for the WidgetKit extension. Unlike the
+         main app (which needs platform-application + no-sandbox + persona-
+         mgmt to drive TrollStore privileged flows), the widget only
+         renders two Link buttons that open trollbox:// URLs. SpringBoard's
+         chronod host loads it, iOS sandboxes it under the same
+         application-identifier as the main app's team, and the only
+         privilege it needs is the right to open our own URL scheme —
+         which doesn't require an explicit entitlement.
+
+         application-identifier is the identifier pair SpringBoard uses
+         to resolve the extension to its host. We keep it in sync with
+         the widget's bundle id so iOS treats the .appex as a proper
+         plug-in of TrollBox.app. -->
+    <key>application-identifier</key>
+    <string>com.rockylabs.trollbox.widget</string>
+</dict>
+</plist>

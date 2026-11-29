@@ -22,6 +22,32 @@ non-TrollStore users" section below).
 
 **Latest release**: [github.com/1992Ade/TrollBox/releases/latest](https://github.com/1992Ade/TrollBox/releases/latest)
 
+## 2.0.8 — widget build fix
+
+Patch release on top of 2.0.7. The 2.0.7 CI run shipped the main app
+fine but failed at the widget-build step: raw `swiftc` on macos-latest
+targets macOS, not iOS, and couldn't resolve the WidgetKit / SwiftUI
+`.swiftinterface` files; `ldid` then asserted on a missing output
+binary. Fix:
+
+- `swiftc` → `xcrun -sdk iphoneos swiftc`, which routes through Xcode's
+  iOS toolchain and pulls the right SDK + framework search path.
+- The widget-build step now captures `swiftc`'s exit code into a tmp
+  variable instead of piping it through `sed` (the 2.0.7 pipe swallowed
+  non-zero rc, so `ldid` ran on an empty output).
+- On widget failure, the empty `.appex` directory is removed and the
+  main `.tipa` still ships — the widget is a nice-to-have, not a
+  blocker.
+- Added a minimal `TrollBoxWidget/entitlements.plist` (just
+  `application-identifier`) for the `.appex` so SpringBoard's `chronod`
+  host resolves it to TrollBox.app as a plug-in.
+- Added `-rpath /usr/lib/swift` + `-rpath @executable_path/Frameworks`
+  so the Swift runtime is reachable on iOS 14.0 (iOS 13+ bakes
+  `libswiftCore.dylib` into the dyld shared cache so no bundling is
+  needed).
+
+No other code changes — every 2.0.7 feature below carries forward.
+
 ## 2.0.7 — identity rename + Back Tap bridge
 
 The 2.0.0-2.0.6 cycle shipped under the internal code name `ClearShot`
