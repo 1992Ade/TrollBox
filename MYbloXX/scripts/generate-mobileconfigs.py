@@ -1,35 +1,33 @@
 #!/usr/bin/env python3
 """
-generate-mobileconfigs.py — pre-build the 8 mobileconfigs attached to each
-TrollBox release. Each file wraps one of the 4 PACs (inlined as a data URL)
-plus optionally the tvOS-beta no-OTA payload.
+Generate the TrollBox Ad Blocking mobileconfigs.
 
-Called from .github/workflows/build.yml AFTER the PACs have been merged
-with the day's StevenBlack.
+Mirrors the MYbloXX layout verified to install on iOS 15.8.8:
+  - ONE Global HTTP Proxy payload (no mixed tvOS-OTA by default).
+  - ProxyPACURL points to an https:// URL — iOS 14+ rejects data: URLs
+    for ProxyPACURL. Hosting the PAC on our own GitHub release asset
+    means we don't depend on MYbloXX's github.io either.
+  - PayloadScope = System (missing from earlier builds, crucial for
+    system-wide proxy).
 
-Output filenames (dropped in --output-dir) :
-
-    TrollBoxAdBlock-Standard.mobileconfig
-    TrollBoxAdBlock-noFB.mobileconfig
-    TrollBoxAdBlock-noXXX.mobileconfig
-    TrollBoxAdBlock-noFBnoXXX.mobileconfig
-    TrollBoxAdBlock-Standard-noOTA.mobileconfig
-    TrollBoxAdBlock-noFB-noOTA.mobileconfig
-    TrollBoxAdBlock-noXXX-noOTA.mobileconfig
-    TrollBoxAdBlock-noFBnoXXX-noOTA.mobileconfig
+The script also emits the -noOTA variants that bundle a tvOS-beta
+profile payload (identical to MYbloXX's own) alongside the proxy.
 """
 import argparse
-import base64
 import plistlib
 import uuid
 from pathlib import Path
 
 
+# GitHub release asset naming. The build.yml workflow uploads the 4
+# merged PACs as release assets of each release named "latest".
+PAC_URL_BASE = "https://github.com/1992Ade/TrollBox/releases/latest/download"
+
 PAC_MAP = {
-    "Standard":   "MYbloXX.pac",
-    "noFB":       "MYbloXXnoFB.pac",
-    "noXXX":      "MYbloXXnoXXX.pac",
-    "noFBnoXXX":  "MYbloXXnoFBnoXXX.pac",
+    "Standard":  "MYbloXX.pac",
+    "noFB":      "MYbloXXnoFB.pac",
+    "noXXX":     "MYbloXXnoXXX.pac",
+    "noFBnoXXX": "MYbloXXnoFBnoXXX.pac",
 }
 
 
@@ -38,10 +36,7 @@ def load_template(path):
         return plistlib.load(fh)
 
 
-def build_mobileconfig(proxy_tpl, tvos_tpl, pac_bytes, label):
-    pac_b64 = base64.b64encode(pac_bytes).decode("ascii")
-    pac_url = "data:application/x-ns-proxy-autoconfig;base64," + pac_b64
-
+def build_mobileconfig(proxy_tpl, tvos_tpl, pac_url, label):
     proxy = dict(proxy_tpl)
     proxy["ProxyPACURL"] = pac_url
     proxy["PayloadUUID"] = str(uuid.uuid4())
@@ -53,26 +48,26 @@ def build_mobileconfig(proxy_tpl, tvos_tpl, pac_bytes, label):
         content.append(tvos)
 
     return {
-        "PayloadType":              "Configuration",
-        "PayloadVersion":           1,
-        "PayloadIdentifier":        "com.trollbox.adblock",
-        "PayloadUUID":              str(uuid.uuid4()),
-        "PayloadDisplayName":       f"TrollBox Ad Blocking ({label})",
+        "PayloadContent":           content,
         "PayloadDescription":       "Blocks ads and trackers system-wide.",
+        "PayloadDisplayName":       f"TrollBox Ad Blocking ({label})",
+        "PayloadIdentifier":        "com.rockylabs.trollbox.adblock",
         "PayloadOrganization":      "TrollBox",
         "PayloadRemovalDisallowed": False,
-        "PayloadContent":           content,
+        "PayloadScope":             "System",
+        "PayloadType":              "Configuration",
+        "PayloadUUID":              str(uuid.uuid4()),
+        "PayloadVersion":           1,
     }
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--pac-dir",   required=True, help="Directory with merged PACs")
-    ap.add_argument("--templates", required=True, help="MYbloXX/Templates/ path")
+    ap.add_argument("--pac-dir",    required=True, help="Directory with merged PACs")
+    ap.add_argument("--templates",  required=True, help="MYbloXX/Templates/ path")
     ap.add_argument("--output-dir", required=True)
     args = ap.parse_args()
 
-    pac_dir = Path(args.pac_dir)
     tpl_dir = Path(args.templates)
     out_dir = Path(args.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -81,21 +76,16 @@ def main():
     tvos_tpl  = load_template(tpl_dir / "tvos-beta-payload.plist")
 
     for label, pac_name in PAC_MAP.items():
-        pac_bytes = (pac_dir / pac_name).read_bytes()
+        pac_url = f"{PAC_URL_BASE}/{pac_name}"
         for ota_suffix, tvos in [("", None), ("-noOTA", tvos_tpl)]:
-            cfg = build_mobileconfig(proxy_tpl, tvos, pac_bytes,
+            cfg = build_mobileconfig(proxy_tpl, tvos, pac_url,
                                      label + (ota_suffix.replace("-", " ") if ota_suffix else ""))
             name = f"TrollBoxAdBlock-{label}{ota_suffix}.mobileconfig"
             dst  = out_dir / name
-            # plistlib.dumps() writes the XML preamble with SINGLE quotes
-            # (<?xml version='1.0' encoding='UTF-8'?>). QuickLook's UTI
-            # sniff on iOS is stricter than real profile loading and will
-            # occasionally classify a single-quoted preamble as text/xml
-            # instead of a config profile — the file then opens as text in
-            # Safari / Files instead of triggering Settings → Profile
-            # Downloaded. Rewrite the preamble to match Apple's own double-
-            # quoted convention.
             raw = plistlib.dumps(cfg, fmt=plistlib.FMT_XML)
+            # Apple's canonical preamble uses double quotes. plistlib
+            # emits single quotes, which iOS QuickLook occasionally
+            # classifies as text/xml instead of a config profile.
             raw = raw.replace(
                 b"<?xml version='1.0' encoding='UTF-8'?>",
                 b'<?xml version="1.0" encoding="UTF-8"?>',

@@ -69,7 +69,7 @@
 "ST.UninjectAll"       = "Desinjetar todos os hooks SB + respring";
 
 "BC.Title"             = "Cor do distintivo";
-"BC.CornerRadius"      = "Raio do canto (12 = círculo perfeito)";
+"BC.CornerRadius"      = "Raio do canto";
 "BC.ChooseColor"       = "Cor do distintivo";
 "BC.ApplyPrompt"       = "Respring agora para ver o novo distintivo?";
 
@@ -98,8 +98,8 @@
 
 "SV.Title"             = "Supervisionar";
 "SV.OrgPlaceholder"    = "Nome da organização (opcional)";
-"SV.Supervise"         = "Supervisionar este dispositivo";
-"SV.Unsupervise"       = "Remover supervisão";
+"SV.Supervise"         = "Falsificar supervisão";
+"SV.Unsupervise"       = "Remover falsificação";
 
 "TW.Title"             = "Tweaks";
 "TW.OnlyInjectedApps"  = "Apenas apps injetadas";

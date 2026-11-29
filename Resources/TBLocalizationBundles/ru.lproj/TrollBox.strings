@@ -69,7 +69,7 @@
 "ST.UninjectAll"       = "Убрать все SB-хуки + респринг";
 
 "BC.Title"             = "Цвет значка";
-"BC.CornerRadius"      = "Радиус угла (12 = идеальный круг)";
+"BC.CornerRadius"      = "Радиус угла";
 "BC.ChooseColor"       = "Цвет значка";
 "BC.ApplyPrompt"       = "Сделать респринг сейчас, чтобы увидеть новый значок?";
 
@@ -98,8 +98,8 @@
 
 "SV.Title"             = "Супервизия";
 "SV.OrgPlaceholder"    = "Название организации (необязательно)";
-"SV.Supervise"         = "Включить супервизию";
-"SV.Unsupervise"       = "Убрать супервизию";
+"SV.Supervise"         = "Подделать супервизию";
+"SV.Unsupervise"       = "Убрать подделку";
 
 "TW.Title"             = "Tweaks";
 "TW.OnlyInjectedApps"  = "Только внедрённые приложения";

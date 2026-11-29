@@ -1,6 +1,8 @@
 #import "CSMainViewController.h"
 #import "CSInstaller.h"
+#import "CSBootstrapFeaturesViewController.h"
 #import "TBProcessUtils.h"
+#import <objc/runtime.h>
 #import "CSRecordSettingsViewController.h"
 #import "TFInjector.h"
 #import "TBSpringBoardPrefs.h"
@@ -103,6 +105,16 @@
                                     action:@selector(didTapTestCapture)];
     y += 62;
 
+    // Bootstrap features submenu — pushes to CSBootstrapFeaturesViewController
+    // where CC module installs, SpringBoard hook, swipe gesture params and
+    // record settings all live. Grisé (via the destination VC's own gating)
+    // when Bootstrap isn't detected.
+    [self makeButton:@"Bootstrap features…"
+                   y:y
+               color:[UIColor colorWithRed:0.18 green:0.14 blue:0.28 alpha:1.0]
+              action:@selector(didTapBootstrapFeatures)];
+    y += 62;
+
     [self makeButton:@"Record settings…"
                    y:y
                color:[UIColor colorWithWhite:0.18 alpha:1.0]
@@ -116,7 +128,24 @@
     [self refreshNativeHookButton];
     y += 72;
 
-    // 2.0.7 — Back Tap bridge card. Tells the user how to wire up double-tap
+    // Three persistent toggles that gate ClearShot behaviors. Wired
+    // to NSUserDefaults keys that TBURLHandler and the hook dylib
+    // consult at runtime.
+    [self appendToggleRow:@"Bypass forbidden screenshot (Power+Home)"
+                       key:@"TBCSBypassPowerHome"
+                         y:&y
+                         w:w];
+    [self appendToggleRow:@"Back Tap double-tap capture"
+                       key:@"TBCSBackTapCaptureEnabled"
+                         y:&y
+                         w:w];
+    [self appendToggleRow:@"Bypass forbidden content on Back Tap"
+                       key:@"TBCSBackTapBypass"
+                         y:&y
+                         w:w];
+    y += 8;
+
+    // Back Tap bridge card. Tells the user how to wire up double-tap
     // for the capture flow (trollbox://capture) and triple-tap for killall
     // (trollbox://killall), since Shortcuts isn't available from the
     // Accessibility Shortcut dialog on 15.8.8 (user confirmed).
@@ -180,6 +209,40 @@
     y += 90;
 
     self.scrollView.contentSize = CGSizeMake(w, y);
+}
+
+// Renders one `Label   [switch]` row at *y, persists state in NSUserDefaults,
+// advances *y to the row below. Other code reads the key via
+// [NSUserDefaults standardUserDefaults] boolForKey:…] at runtime.
+- (void)appendToggleRow:(NSString *)label
+                     key:(NSString *)defaultsKey
+                       y:(CGFloat *)yRef
+                       w:(CGFloat)w {
+    CGFloat y = *yRef;
+    UILabel *lbl = [[UILabel alloc] initWithFrame:
+                      CGRectMake(20, y, w - 40 - 60, 36)];
+    lbl.text = label;
+    lbl.textColor = [UIColor whiteColor];
+    lbl.font = [UIFont systemFontOfSize:14];
+    lbl.numberOfLines = 2;
+    [self.scrollView addSubview:lbl];
+
+    UISwitch *sw = [[UISwitch alloc] initWithFrame:
+                      CGRectMake(w - 20 - 50, y + 2, 50, 32)];
+    sw.on = [[NSUserDefaults standardUserDefaults] boolForKey:defaultsKey];
+    objc_setAssociatedObject(sw, "tbDefaultsKey", defaultsKey, OBJC_ASSOCIATION_RETAIN);
+    [sw addTarget:self action:@selector(didToggleCSSwitch:)
+       forControlEvents:UIControlEventValueChanged];
+    [self.scrollView addSubview:sw];
+    *yRef = y + 42;
+}
+
+- (void)didToggleCSSwitch:(UISwitch *)sw {
+    NSString *key = objc_getAssociatedObject(sw, "tbDefaultsKey");
+    if (key.length) {
+        [[NSUserDefaults standardUserDefaults] setBool:sw.on forKey:key];
+        [[NSUserDefaults standardUserDefaults] synchronize];
+    }
 }
 
 - (UIButton *)makeButton:(NSString *)title y:(CGFloat)y color:(UIColor *)color action:(SEL)sel {
@@ -280,6 +343,11 @@
 
 - (void)didTapRecordSettings {
     CSRecordSettingsViewController *vc = [[CSRecordSettingsViewController alloc] init];
+    [self.navigationController pushViewController:vc animated:YES];
+}
+
+- (void)didTapBootstrapFeatures {
+    CSBootstrapFeaturesViewController *vc = [[CSBootstrapFeaturesViewController alloc] init];
     [self.navigationController pushViewController:vc animated:YES];
 }
 

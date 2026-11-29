@@ -404,42 +404,32 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
         return;
     }
 
-    // 2.0.7 — replaced the generic "won't work" error chain with an explicit
-    // step-by-step guide. User feedback: the previous dialog showed "Install
-    // failed" as if something was broken, when in fact the Files path works
-    // fine — you just have to tap the file in Files after we save it.
-    //
-    // Paths offered:
-    //   1. Open the signed release on GitHub via Safari. Safari recognises
-    //      the PKCS#7 magic and routes to Settings → Profile Downloaded.
-    //   2. Save to Files — we build it in-app, hand it to a UIDocument-
-    //      picker so the user picks the destination folder, then show a
-    //      numbered guide telling them exactly what to tap to install it.
-    NSURL *releaseURL = [self pickedReleaseMobileconfigURL];
-    NSString *filename = [self pickedReleaseMobileconfigName];
+    // Two install paths only:
+    //   1. Localhost HTTP server + Safari — we spin up a 127.0.0.1
+    //      listener that serves our in-app-built mobileconfig with the
+    //      right Content-Type; Safari recognises it and routes to
+    //      Settings → Profile Downloaded.
+    //   2. Save to Files — user installs manually from Files afterwards.
     UIAlertController *choose = [UIAlertController
         alertControllerWithTitle:@"Install the AdBlocking profile"
-                         message:[NSString stringWithFormat:
-                                  @"Two ways to install:\n\n"
-                                  @"1. Safari (recommended): we open "
-                                  @"GitHub's signed %@ file; Safari "
-                                  @"routes it straight to Settings → "
-                                  @"Profile Downloaded.\n\n"
-                                  @"2. Files: we save the profile to a "
-                                  @"folder you pick. Then you tap it in "
-                                  @"Files to install — same result, "
-                                  @"one more step.",
-                                  filename]
+                         message:@"Two ways to install:\n\n"
+                                 @"1. Localhost + Safari: we serve the "
+                                 @"profile locally and open Safari on "
+                                 @"it. Safari routes it to Settings → "
+                                 @"Profile Downloaded.\n\n"
+                                 @"2. Save to Files: we save the profile "
+                                 @"to a folder you pick. Then you tap "
+                                 @"it in Files to install."
                   preferredStyle:UIAlertControllerStyleActionSheet];
-    [choose addAction:[UIAlertAction actionWithTitle:@"Open in Safari"
+    [choose addAction:[UIAlertAction actionWithTitle:@"Localhost + Safari"
                                                style:UIAlertActionStyleDefault
                                              handler:^(UIAlertAction *a) {
-        [[UIApplication sharedApplication] openURL:releaseURL options:@{} completionHandler:nil];
+        [self doInstallProfileInApp];   // builds profileData then calls installViaLocalHTTPServer:
     }]];
-    [choose addAction:[UIAlertAction actionWithTitle:@"Save to Files + guide"
+    [choose addAction:[UIAlertAction actionWithTitle:@"Save to Files"
                                                style:UIAlertActionStyleDefault
                                              handler:^(UIAlertAction *a) {
-        [self doInstallProfileInApp];
+        [self buildAndShareToFiles];
     }]];
     [choose addAction:[UIAlertAction actionWithTitle:@"Cancel"
                                                style:UIAlertActionStyleCancel handler:nil]];
@@ -447,6 +437,18 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
     choose.popoverPresentationController.sourceRect =
         CGRectMake(self.view.bounds.size.width/2, self.view.bounds.size.height/2, 1, 1);
     [self presentViewController:choose animated:YES completion:nil];
+}
+
+// Save-to-Files helper: builds the profileData and hands it to the share sheet
+// with the post-save guide, without going through MCProfileConnection.
+- (void)buildAndShareToFiles {
+    NSData *profileData = [self buildProfileData];
+    if (!profileData) return;
+    [self shareProfileFallback:profileData];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        [self showPostSaveGuideForFilename:@"TrollBoxAdBlock.mobileconfig"];
+    });
 }
 
 // Short "what to do next" sheet shown after the file lands in Files.
@@ -484,32 +486,22 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
     [self presentViewController:ac animated:YES completion:nil];
 }
 
-- (void)doInstallProfileInApp {
-    // Original in-app build + MCProfileConnection + Files fallback path.
-    // Kept as a fallback only — MCProfileConnection returns 4001 on iOS 15+
-    // because our generated profile isn't CMS-signed. The share-to-Files
-    // step still gives the user a copy they can inspect or install via a
-    // third-party flow.
-    //
-    // 1. Load the PAC.
-    NSString *pacPath = [self pickedPACPath];
-    if (!pacPath) {
-        [self alert:@"PAC missing"
-            message:[NSString stringWithFormat:
-                     @"Couldn't find the embedded PAC %@. The app bundle "
-                     @"may have been built without AdBlock/PAC/ assets.",
-                     [self pickedPACBaseName]]];
-        return;
-    }
-    NSData *pacData = [NSData dataWithContentsOfFile:pacPath];
-    if (!pacData.length) {
-        [self alert:@"PAC empty" message:pacPath];
-        return;
-    }
-    NSString *pacB64 = [pacData base64EncodedStringWithOptions:0];
-    NSString *pacDataURL = [@"data:application/x-ns-proxy-autoconfig;base64," stringByAppendingString:pacB64];
+// Builds the full mobileconfig NSData from the current toggles. Nil on
+// error (with an alert already shown).
+//
+// Layout mirrors the format verified to install on 15.8.8:
+//   - PayloadScope = System (missing before, crucial)
+//   - Single Global HTTP Proxy payload (or two if noOTA)
+//   - ProxyPACURL points to an https:// asset on our GitHub release so
+//     iOS fetches the fresh merged PAC at proxy resolution time. We
+//     don't inline the PAC as a data: URL because iOS 14+ rejects
+//     those for ProxyPACURL.
+- (NSData *)buildProfileData {
+    NSString *pacName = [self pickedPACBaseName];   // e.g. MYbloXX.pac
+    NSString *pacURL = [NSString stringWithFormat:
+        @"https://github.com/1992Ade/TrollBox/releases/latest/download/%@",
+        pacName];
 
-    // 2. Load the proxy payload template, substitute the PAC data: URL.
     NSString *proxyTplPath = [self templatePath:@"proxy-payload.plist"];
     NSMutableDictionary *proxyPayload = [[NSMutableDictionary alloc]
         initWithContentsOfFile:proxyTplPath];
@@ -518,30 +510,35 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
             message:[NSString stringWithFormat:
                      @"proxy-payload.plist template not found at:\n%@",
                      proxyTplPath]];
-        return;
+        return nil;
     }
-    proxyPayload[@"ProxyPACURL"] = pacDataURL;
+    proxyPayload[@"ProxyPACURL"] = pacURL;
+    proxyPayload[@"PayloadUUID"] = [[NSUUID UUID] UUIDString];
 
-    // 3. Compose the mobileconfig.
     NSMutableArray *payloads = [NSMutableArray arrayWithObject:proxyPayload];
     if (self.noOTASwitch.on) {
         NSString *otaTplPath = [self templatePath:@"tvos-beta-payload.plist"];
-        NSDictionary *otaPayload = [NSDictionary dictionaryWithContentsOfFile:otaTplPath];
-        if (otaPayload) [payloads addObject:otaPayload];
+        NSMutableDictionary *otaPayload = [[NSMutableDictionary alloc]
+            initWithContentsOfFile:otaTplPath];
+        if (otaPayload) {
+            otaPayload[@"PayloadUUID"] = [[NSUUID UUID] UUIDString];
+            [payloads addObject:otaPayload];
+        }
     }
+
     NSDictionary *mobileconfig = @{
-        @"PayloadType":              @"Configuration",
-        @"PayloadVersion":           @1,
-        @"PayloadIdentifier":        kABProfileIdentifier,
-        @"PayloadUUID":              [[NSUUID UUID] UUIDString],
-        @"PayloadDisplayName":       @"TrollBox Ad Blocking",
+        @"PayloadContent":           payloads,
         @"PayloadDescription":       @"Blocks ads and trackers system-wide.",
+        @"PayloadDisplayName":       @"TrollBox Ad Blocking",
+        @"PayloadIdentifier":        kABProfileIdentifier,
         @"PayloadOrganization":      @"TrollBox",
         @"PayloadRemovalDisallowed": @NO,
-        @"PayloadContent":           payloads,
+        @"PayloadScope":             @"System",
+        @"PayloadType":              @"Configuration",
+        @"PayloadUUID":              [[NSUUID UUID] UUIDString],
+        @"PayloadVersion":           @1,
     };
 
-    // 4. Serialise and install.
     NSError *plistErr = nil;
     NSData *profileData = [NSPropertyListSerialization
                             dataWithPropertyList:mobileconfig
@@ -551,69 +548,16 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
     if (!profileData) {
         [self alert:@"Serialize failed"
             message:plistErr.localizedDescription ?: @"unknown"];
-        return;
+        return nil;
     }
+    return profileData;
+}
 
-    Class mcClass = NSClassFromString(@"MCProfileConnection");
-    if (mcClass) {
-        MCProfileConnection *mc = [mcClass sharedConnection];
-        NSError *installErr = nil;
-        id ret = [mc installProfileData:profileData outError:&installErr];
-        (void)ret;
-        if (installErr) {
-            // 2.0.7 — three-way choice on install failure:
-            //   1. localhost HTTP server + Safari — gives Safari a real
-            //      http:// URL that it recognises as a profile and
-            //      routes to Settings → Profile Downloaded directly.
-            //      No Files round-trip, no download prompt.
-            //   2. Save to Files + numbered guide — fallback the user
-            //      can inspect first.
-            //   3. Cancel.
-            UIAlertController *ac = [UIAlertController
-                alertControllerWithTitle:@"Install path"
-                                 message:@"Direct install isn't available for "
-                                         @"an in-app-built profile (iOS "
-                                         @"expects a CMS signature). Pick a "
-                                         @"path:"
-                          preferredStyle:UIAlertControllerStyleActionSheet];
-            [ac addAction:[UIAlertAction actionWithTitle:@"Serve via localhost + Safari"
-                                                   style:UIAlertActionStyleDefault
-                                                 handler:^(UIAlertAction *a) {
-                [self installViaLocalHTTPServer:profileData];
-            }]];
-            [ac addAction:[UIAlertAction actionWithTitle:@"Save to Files + guide"
-                                                   style:UIAlertActionStyleDefault
-                                                 handler:^(UIAlertAction *a) {
-                [self shareProfileFallback:profileData];
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
-                                              (int64_t)(1.2 * NSEC_PER_SEC)),
-                               dispatch_get_main_queue(), ^{
-                    [self showPostSaveGuideForFilename:
-                        @"TrollBoxAdBlock.mobileconfig"];
-                });
-            }]];
-            [ac addAction:[UIAlertAction actionWithTitle:@"Cancel"
-                                                   style:UIAlertActionStyleCancel
-                                                 handler:nil]];
-            ac.popoverPresentationController.sourceView = self.view;
-            ac.popoverPresentationController.sourceRect =
-                CGRectMake(self.view.bounds.size.width/2,
-                           self.view.bounds.size.height/2, 1, 1);
-            [self presentViewController:ac animated:YES completion:nil];
-        } else {
-            [self alert:@"Installed"
-                message:[NSString stringWithFormat:
-                         @"Ad Blocking profile installed (%@). "
-                         @"Open Safari or any app and check that ads are gone.",
-                         [self currentConfigurationSummary]]];
-            [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:0]
-                          withRowAnimation:UITableViewRowAnimationAutomatic];
-        }
-    } else {
-        // No MCProfileConnection (e.g. SideStore build with stripped entitlement)
-        // — fall back to the Settings → Profile Downloaded flow.
-        [self shareProfileFallback:profileData];
-    }
+// Localhost + Safari install. The top-level chooser routes here.
+- (void)doInstallProfileInApp {
+    NSData *profileData = [self buildProfileData];
+    if (!profileData) return;
+    [self installViaLocalHTTPServer:profileData];
 }
 
 // 2.0.7 — localhost HTTP install path. Serves the mobileconfig to

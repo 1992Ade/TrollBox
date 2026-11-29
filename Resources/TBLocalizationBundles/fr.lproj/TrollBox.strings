@@ -69,7 +69,7 @@
 "ST.UninjectAll"       = "Désinjecter tous les hooks SB + respring";
 
 "BC.Title"             = "Couleur des badges";
-"BC.CornerRadius"      = "Arrondi (12 = cercle parfait)";
+"BC.CornerRadius"      = "Arrondi";
 "BC.ChooseColor"       = "Couleur du badge";
 "BC.ApplyPrompt"       = "Respring maintenant pour voir le nouveau badge ?";
 
@@ -98,8 +98,8 @@
 
 "SV.Title"             = "Superviser";
 "SV.OrgPlaceholder"    = "Nom de l'organisation (optionnel)";
-"SV.Supervise"         = "Superviser cet appareil";
-"SV.Unsupervise"       = "Retirer la supervision";
+"SV.Supervise"         = "Falsifier la supervision";
+"SV.Unsupervise"       = "Retirer la falsification";
 
 "TW.Title"             = "Tweaks";
 "TW.OnlyInjectedApps"  = "Seulement les apps injectées";

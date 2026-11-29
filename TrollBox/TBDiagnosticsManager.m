@@ -113,11 +113,14 @@ extern int kTBSetgidErrno;
         return s;
     }
 
+    // `killall -l` lists the signals and exits 0 on BSD / macOS killall.
+    // Any non-empty stdout containing signal names (HUP, KILL, ...)
+    // proves the binary ran at uid 0 under persona_np.
     NSString *out = nil, *err = nil;
     int rc = [TBProcessUtils rootSpawn:bundledKillAll
-                                  args:@[@"--help"]
+                                  args:@[@"-l"]
                                 stdOut:&out stdErr:&err];
-    [s appendFormat:@"rootSpawn killall --help → exit=%d\n", rc];
+    [s appendFormat:@"rootSpawn killall -l → exit=%d\n", rc];
 
     NSString *trimmedOut = [out stringByTrimmingCharactersInSet:
                             [NSCharacterSet whitespaceAndNewlineCharacterSet]];
@@ -127,17 +130,14 @@ extern int kTBSetgidErrno;
     if (trimmedOut.length) [s appendFormat:@"  stdout: %@\n", trimmedOut];
     if (trimmedErr.length) [s appendFormat:@"  stderr: %@\n", trimmedErr];
 
-    BOOL sawUsage = ([trimmedOut rangeOfString:@"usage" options:NSCaseInsensitiveSearch].location != NSNotFound)
-                 || ([trimmedErr rangeOfString:@"usage" options:NSCaseInsensitiveSearch].location != NSNotFound);
-    if (sawUsage) {
+    BOOL sawSignalList = ([trimmedOut containsString:@"HUP"] && [trimmedOut containsString:@"KILL"])
+                      || ([trimmedErr containsString:@"HUP"] && [trimmedErr containsString:@"KILL"]);
+    if (rc == 0 || sawSignalList) {
         [s appendString:@"  ✅ bundled killall ran — TSRootBinaries "
                         @"platformisation took, production kill/respring "
                         @"paths are OK.\n"];
-    } else if (rc == 0) {
-        [s appendString:@"  ✅ exit=0 (binary ran, no help text — still a "
-                        @"positive spawn signal)\n"];
     } else {
-        [s appendString:@"  ❌ killall --help refused to run. Either "
+        [s appendString:@"  ❌ killall refused to run. Either "
                         @"TSRootBinaries isn't taking, or the bundled "
                         @"binary is missing its signature.\n"];
     }

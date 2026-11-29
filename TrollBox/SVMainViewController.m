@@ -1,200 +1,169 @@
 #import "SVMainViewController.h"
 #import "TBProcessUtils.h"
 #import "TBSupervisionManager.h"
+#import "TBTheme.h"
 
-// Plist-write logic now lives in TBSupervisionManager so the Ad Blocking
-// section can reuse it. This view controller is a thin UI shell on top.
+// ============================================================================
+// Supervise — one toggle "Spoof supervision" (ON / OFF).
+// ON  -> write CloudConfigurationDetails.plist with IsSupervised=YES
+//        (+ OrganizationName if set), prompt respring.
+// OFF -> write the same plist with IsSupervised=NO, prompt respring.
+// ============================================================================
 
-@interface SVMainViewController ()
+@interface SVMainViewController () <UITableViewDataSource, UITableViewDelegate>
+@property (strong, nonatomic) UITableView *table;
 @property (strong, nonatomic) UITextField *orgNameField;
-@property (strong, nonatomic) UILabel *statusLabel;
+@property (strong, nonatomic) UISwitch *spoofSwitch;
 @end
 
 @implementation SVMainViewController
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.view.backgroundColor = [UIColor colorWithRed:0.08 green:0.08 blue:0.12 alpha:1.0];
+    [TBTheme applyToViewController:self];
     self.title = @"Supervise";
-    [self buildUI];
-    [self refreshStatus];
+
+    self.table = [[UITableView alloc] initWithFrame:self.view.bounds
+                                              style:UITableViewStyleInsetGrouped];
+    self.table.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    self.table.backgroundColor = [TBTheme background];
+    self.table.dataSource = self;
+    self.table.delegate = self;
+    [self.view addSubview:self.table];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
-    [self refreshStatus];
+    [self.table reloadData];
 }
 
-#pragma mark - UI
+#pragma mark - Table
 
-- (void)buildUI {
-    CGFloat w = self.view.bounds.size.width;
-    CGFloat y = 80;
+// 0: Status
+// 1: Organisation name
+// 2: Spoof supervision toggle
 
-    UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(20, y, w - 40, 40)];
-    title.text = @"Supervise";
-    title.textColor = [UIColor whiteColor];
-    title.font = [UIFont systemFontOfSize:30 weight:UIFontWeightBold];
-    [self.view addSubview:title];
-    y += 48;
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 3; }
 
-    UILabel *sub = [[UILabel alloc] initWithFrame:CGRectMake(20, y, w - 40, 100)];
-    sub.text = @"Marks this device as supervised and optionally stamps it "
-               @"with your own organisation name. iOS treats supervised "
-               @"devices differently in Settings, Lock Screen and MDM.";
-    sub.textColor = [UIColor lightGrayColor];
-    sub.font = [UIFont systemFontOfSize:14];
-    sub.numberOfLines = 0;
-    [self.view addSubview:sub];
-    y += 110;
-
-    UIView *card = [[UIView alloc] initWithFrame:CGRectMake(20, y, w - 40, 72)];
-    card.backgroundColor = [UIColor colorWithWhite:0.15 alpha:1.0];
-    card.layer.cornerRadius = 12;
-    [self.view addSubview:card];
-
-    self.statusLabel = [[UILabel alloc] initWithFrame:CGRectMake(14, 0, card.bounds.size.width - 28, 72)];
-    self.statusLabel.textColor = [UIColor whiteColor];
-    self.statusLabel.font = [UIFont systemFontOfSize:14];
-    self.statusLabel.numberOfLines = 0;
-    self.statusLabel.textAlignment = NSTextAlignmentCenter;
-    [card addSubview:self.statusLabel];
-    y += 84;
-
-    self.orgNameField = [[UITextField alloc] initWithFrame:CGRectMake(20, y, w - 40, 48)];
-    self.orgNameField.placeholder = @"Organisation name (optional)";
-    self.orgNameField.backgroundColor = [UIColor colorWithWhite:0.18 alpha:1.0];
-    self.orgNameField.textColor = [UIColor whiteColor];
-    self.orgNameField.font = [UIFont systemFontOfSize:16];
-    self.orgNameField.autocapitalizationType = UITextAutocapitalizationTypeWords;
-    self.orgNameField.autocorrectionType = UITextAutocorrectionTypeNo;
-    self.orgNameField.layer.cornerRadius = 10;
-    UIView *pad = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 12, 1)];
-    self.orgNameField.leftView = pad;
-    self.orgNameField.leftViewMode = UITextFieldViewModeAlways;
-    [self.view addSubview:self.orgNameField];
-    y += 60;
-
-    [self makeButton:@"Supervise this device" y:y color:[UIColor systemBlueColor] action:@selector(didTapSupervise)];
-    y += 62;
-
-    [self makeButton:@"Remove supervision" y:y color:[UIColor systemOrangeColor] action:@selector(didTapUnsupervise)];
-    y += 62;
-
-    UILabel *footer = [[UILabel alloc] initWithFrame:CGRectMake(20, y + 6, w - 40, 80)];
-    footer.text = @"A respring is needed for iOS to pick up the change. "
-                  @"Both buttons offer it right after they write the file.";
-    footer.textColor = [UIColor grayColor];
-    footer.font = [UIFont systemFontOfSize:12];
-    footer.numberOfLines = 0;
-    [self.view addSubview:footer];
+- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s {
+    return 1;
 }
 
-- (UIButton *)makeButton:(NSString *)title y:(CGFloat)y color:(UIColor *)color action:(SEL)sel {
-    CGFloat w = self.view.bounds.size.width;
-    UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
-    b.frame = CGRectMake(20, y, w - 40, 52);
-    [b setTitle:title forState:UIControlStateNormal];
-    [b setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
-    b.backgroundColor = color;
-    b.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
-    b.layer.cornerRadius = 12;
-    [b addTarget:self action:sel forControlEvents:UIControlEventTouchUpInside];
-    [self.view addSubview:b];
-    return b;
+- (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {
+    if (s == 0) return @"Status";
+    if (s == 1) return @"Organisation";
+    return nil;
 }
 
-#pragma mark - Status
-
-- (void)refreshStatus {
-    BOOL isSup = [TBSupervisionManager isSupervised];
-    NSString *org = [TBSupervisionManager organizationName];
-    BOOL mdm = [TBSupervisionManager isSupervisedByExternalMDM];
-
-    if (mdm) {
-        self.statusLabel.text = org.length
-            ? [NSString stringWithFormat:@"⚠️ External MDM detected\n(%@)", org]
-            : @"⚠️ External MDM detected";
-        self.statusLabel.textColor = [UIColor systemOrangeColor];
-    } else if (isSup) {
-        self.statusLabel.text = org.length
-            ? [NSString stringWithFormat:@"✅ Supervised as\n%@", org]
-            : @"✅ Supervised (no organisation name)";
-        self.statusLabel.textColor = [UIColor systemGreenColor];
-        if (org.length) self.orgNameField.text = org;
-    } else {
-        self.statusLabel.text = @"⚠️ Not supervised.";
-        self.statusLabel.textColor = [UIColor lightGrayColor];
+- (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
+    if (s == 1) {
+        return @"Optional display name iOS shows on the Lock Screen "
+               @"and in Settings → General → VPN & Device Management.";
     }
+    if (s == 2) {
+        return @"Spoofs the supervision flag iOS reads locally — iOS "
+               @"treats this device as supervised in Settings, Lock "
+               @"Screen, Global HTTP Proxy profile support (Ad Blocking "
+               @"relies on this) and the 'Is Supervised' API. A real "
+               @"MDM server would still see this device as unmanaged; "
+               @"the spoof is local only.";
+    }
+    return nil;
 }
 
-#pragma mark - Actions
+- (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
+    UITableViewCell *cell = [[UITableViewCell alloc]
+                              initWithStyle:UITableViewCellStyleSubtitle
+                             reuseIdentifier:nil];
+    [TBTheme applyToTableCell:cell];
+    cell.selectionStyle = UITableViewCellSelectionStyleNone;
 
-- (void)didTapSupervise {
-    NSString *org = [self.orgNameField.text
-                     stringByTrimmingCharactersInSet:
-                     NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (ip.section == 0) {
+        BOOL isSup = [TBSupervisionManager isSupervised];
+        NSString *org = [TBSupervisionManager organizationName];
+        BOOL mdm = [TBSupervisionManager isSupervisedByExternalMDM];
+        if (mdm) {
+            cell.textLabel.text = org.length
+                ? [NSString stringWithFormat:@"⚠ External MDM (%@)", org]
+                : @"⚠ External MDM detected";
+            cell.textLabel.textColor = [UIColor systemOrangeColor];
+        } else if (isSup) {
+            cell.textLabel.text = org.length
+                ? [NSString stringWithFormat:@"✅ Spoofed as %@", org]
+                : @"✅ Spoofed (no organisation)";
+            cell.textLabel.textColor = [UIColor systemGreenColor];
+        } else {
+            cell.textLabel.text = @"⚪ Not spoofed";
+        }
 
-    NSError *writeErr = nil;
-    if (![TBSupervisionManager supervise:org error:&writeErr]) {
-        [self alert:@"Supervise failed"
-            message:writeErr.localizedDescription ?: @"unknown"];
+    } else if (ip.section == 1) {
+        if (!self.orgNameField) {
+            self.orgNameField = [[UITextField alloc] init];
+            self.orgNameField.placeholder = @"Organisation name (optional)";
+            self.orgNameField.autocapitalizationType = UITextAutocapitalizationTypeWords;
+            self.orgNameField.autocorrectionType = UITextAutocorrectionTypeNo;
+            self.orgNameField.returnKeyType = UIReturnKeyDone;
+        }
+        self.orgNameField.textColor = [TBTheme primaryText];
+        self.orgNameField.text = [TBSupervisionManager organizationName] ?: @"";
+        self.orgNameField.frame = CGRectInset(cell.contentView.bounds, 16, 4);
+        self.orgNameField.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        [cell.contentView addSubview:self.orgNameField];
+
+    } else {
+        cell.textLabel.text = @"Spoof supervision";
+        if (!self.spoofSwitch) {
+            self.spoofSwitch = [[UISwitch alloc] init];
+            [self.spoofSwitch addTarget:self action:@selector(didToggleSpoof:)
+                        forControlEvents:UIControlEventValueChanged];
+        }
+        self.spoofSwitch.on = [TBSupervisionManager isSupervised];
+        cell.accessoryView = self.spoofSwitch;
+    }
+    return cell;
+}
+
+- (CGFloat)tableView:(UITableView *)tv heightForRowAtIndexPath:(NSIndexPath *)ip {
+    if (ip.section == 1) return 48;
+    return UITableViewAutomaticDimension;
+}
+
+#pragma mark - Toggle
+
+- (void)didToggleSpoof:(UISwitch *)sw {
+    [self.orgNameField resignFirstResponder];
+    NSError *err = nil;
+    BOOL ok;
+    if (sw.on) {
+        NSString *org = [self.orgNameField.text
+                         stringByTrimmingCharactersInSet:
+                         NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        ok = [TBSupervisionManager supervise:org error:&err];
+    } else {
+        ok = [TBSupervisionManager unsupervise:&err];
+    }
+    if (!ok) {
+        sw.on = !sw.on;
+        [self alert:@"Write failed" message:err.localizedDescription ?: @"unknown"];
         return;
     }
 
-    [self promptRespringWithTitle:@"Done"
-                          message:org.length
-                                   ? [NSString stringWithFormat:
-                                      @"Device will be marked supervised as "
-                                      @"\"%@\" after respring.", org]
-                                   : @"Device will be marked supervised "
-                                     @"after respring."];
-    [self refreshStatus];
-}
-
-- (void)didTapUnsupervise {
     UIAlertController *ac = [UIAlertController
-                              alertControllerWithTitle:@"Remove supervision"
-                              message:@"If any configuration profile depends "
-                                      @"on supervision, this can break it. "
-                                      @"Continue?"
-                              preferredStyle:UIAlertControllerStyleAlert];
-    [ac addAction:[UIAlertAction actionWithTitle:@"Cancel"
-                                           style:UIAlertActionStyleCancel
-                                         handler:nil]];
-    [ac addAction:[UIAlertAction actionWithTitle:@"Remove"
-                                           style:UIAlertActionStyleDestructive
-                                         handler:^(UIAlertAction *a) {
-        NSError *werr = nil;
-        if (![TBSupervisionManager unsupervise:&werr]) {
-            [self alert:@"Un-supervise failed"
-                message:werr.localizedDescription ?: @"unknown"];
-            return;
-        }
-        [self promptRespringWithTitle:@"Done"
-                              message:@"Supervision will be removed after "
-                                      @"respring."];
-        [self refreshStatus];
-    }]];
-    [self presentViewController:ac animated:YES completion:nil];
-}
-
-#pragma mark - Respring prompt
-
-- (void)promptRespringWithTitle:(NSString *)title message:(NSString *)msg {
-    UIAlertController *ac = [UIAlertController
-                              alertControllerWithTitle:title
-                              message:msg
+                              alertControllerWithTitle:@"Done"
+                              message:sw.on
+                                ? @"Supervision spoofed. Respring to apply?"
+                                : @"Spoof removed. Respring to apply?"
                               preferredStyle:UIAlertControllerStyleAlert];
     [ac addAction:[UIAlertAction actionWithTitle:@"Later"
-                                           style:UIAlertActionStyleCancel
-                                         handler:nil]];
+                                           style:UIAlertActionStyleCancel handler:nil]];
     [ac addAction:[UIAlertAction actionWithTitle:@"Respring now"
                                            style:UIAlertActionStyleDefault
                                          handler:^(UIAlertAction *a) {
         [TBProcessUtils forceRespring];
     }]];
     [self presentViewController:ac animated:YES completion:nil];
+    [self.table reloadSections:[NSIndexSet indexSetWithIndex:0]
+              withRowAnimation:UITableViewRowAnimationAutomatic];
 }
 
 - (void)alert:(NSString *)title message:(NSString *)msg {

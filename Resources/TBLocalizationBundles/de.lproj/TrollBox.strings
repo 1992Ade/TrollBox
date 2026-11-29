@@ -69,7 +69,7 @@
 "ST.UninjectAll"       = "Alle SB-Hooks entfernen + Respring";
 
 "BC.Title"             = "Badge-Farbe";
-"BC.CornerRadius"      = "Eckradius (12 = perfekter Kreis)";
+"BC.CornerRadius"      = "Eckradius";
 "BC.ChooseColor"       = "Badge-Farbe";
 "BC.ApplyPrompt"       = "Jetzt Respring, um das neue Badge zu sehen?";
 
@@ -98,8 +98,8 @@
 
 "SV.Title"             = "Betreuen";
 "SV.OrgPlaceholder"    = "Name der Organisation (optional)";
-"SV.Supervise"         = "Dieses Gerät betreuen";
-"SV.Unsupervise"       = "Betreuung entfernen";
+"SV.Supervise"         = "Betreuung vortäuschen";
+"SV.Unsupervise"       = "Täuschung entfernen";
 
 "TW.Title"             = "Tweaks";
 "TW.OnlyInjectedApps"  = "Nur injizierte Apps";

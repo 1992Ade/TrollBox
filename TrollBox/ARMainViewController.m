@@ -59,6 +59,7 @@
 @interface ARVersionPickerVC : UITableViewController
 @property (copy) NSArray<NSDictionary *> *versions;   // sorted newest-first
 @property (copy) NSString *deviceOSVersion;           // e.g. "15.8.8"
+@property (copy) NSString *appleReportedVersion;      // iTunes lookup result, or nil
 @property (assign) NSInteger highestCompatibleIndex;  // -1 if none
 @property (weak)   id<ARVersionPickerDelegate> delegate;
 @end
@@ -158,33 +159,39 @@
         : [self compatibleOrOlder][ip.row];
 
     NSString *bundleVersion = v[@"bundle_version"] ?: @"?";
-    NSString *rawMinOS = v[@"minimum_os_version"] ?: v[@"minimumOsVersion"];
-    NSString *minOS = rawMinOS.length ? rawMinOS : @"?";
-    BOOL minOSKnown = rawMinOS.length > 0;
 
-    // When the catalog doesn't ship minimum_os_version (bilin.eu.org/history/
-    // never returns it), highestCompatibleIndex is -1 and every version
-    // lands in section 1. A blanket red tint reads as "none of these are
-    // installable" which is misleading — we simply don't know. Grey the
-    // unknowns instead so the user sees "try at your own risk" rather than
-    // "forbidden".
+    // Color + subtitle rule:
+    //   section 1 (above the reference)  -> red, "App Store will serve the
+    //                                       latest compatible instead".
+    //   section 2 row 0 (= highest compat) -> green, "Direct download".
+    //   section 2 others (= older)        -> blue, "Direct download".
+    //   Fallback when we have NO reference (iTunes lookup failed AND no
+    //   minimum_os_version in the catalog): grey, "Reference unavailable".
     NSString *icon;
     UIColor *tint;
-    if (ip.section == 1 && !minOSKnown) {
+    NSString *subtitle = nil;
+    BOOL haveReference = (self.appleReportedVersion.length > 0 ||
+                          self.highestCompatibleIndex >= 0);
+
+    if (!haveReference) {
         icon = @"⚪️"; tint = [UIColor lightGrayColor];
+        subtitle = @"Reference unavailable — tap to let App Store pick";
     } else if (ip.section == 1) {
         icon = @"🔴"; tint = [UIColor systemRedColor];
+        subtitle = @"Unsupported — App Store will serve the latest "
+                   @"compatible instead";
     } else if (ip.row == 0) {
         icon = @"🟢"; tint = [UIColor systemGreenColor];
+        subtitle = @"Direct download";
     } else {
         icon = @"🔵"; tint = [UIColor systemBlueColor];
+        subtitle = @"Direct download";
     }
 
     cell.textLabel.text = [NSString stringWithFormat:@"%@  %@", icon, bundleVersion];
     cell.textLabel.textColor = tint;
-    cell.detailTextLabel.text = minOSKnown
-        ? [NSString stringWithFormat:@"needs iOS %@+", minOS]
-        : @"iOS requirement unknown (try at your own risk)";
+    cell.detailTextLabel.text = subtitle;
+    cell.detailTextLabel.numberOfLines = 0;
     return cell;
 }
 
@@ -428,35 +435,74 @@
 
 - (void)fetchVersionsForTrackId:(long long)trackId {
     [self showProgress:@"Fetching version history…"];
-    NSString *urlStr = [NSString stringWithFormat:
+
+    // Two parallel requests:
+    //   (a) bilin.eu.org/history/<trackId> — full version catalog
+    //   (b) itunes.apple.com/lookup?id=<trackId> from the device —
+    //       Apple's response's `version` field IS the version Apple
+    //       would install right now for this device's iOS. That's our
+    //       reference for green/blue/red coloring.
+    dispatch_group_t g = dispatch_group_create();
+    __block NSArray  *catalog = nil;
+    __block NSString *catalogErr = nil;
+    __block NSString *appleReportedVersion = nil;
+
+    dispatch_group_enter(g);
+    NSString *histURL = [NSString stringWithFormat:
         @"https://apis.bilin.eu.org/history/%lld", trackId];
-    NSURLSessionDataTask *t = [[NSURLSession sharedSession] dataTaskWithURL:[NSURL URLWithString:urlStr]
-        completionHandler:^(NSData *data, NSURLResponse *r, NSError *err) {
-            dispatch_async(dispatch_get_main_queue(), ^{
-                [self dismissProgressAnimated:YES completion:^{
-                    if (err || !data) {
-                        [self alert:@"Catalog unavailable"
-                            message:err.localizedDescription ?: @"No records on bilin.eu.org."];
-                        return;
-                    }
-                    NSDictionary *json = [NSJSONSerialization JSONObjectWithData:data
-                                                                          options:0 error:nil];
-                    NSArray *versions = json[@"data"];
-                    if (versions.count == 0) {
-                        [self alert:@"No versions"
-                            message:@"The catalog has no records for this app."];
-                        return;
-                    }
-                    [self presentVersionPickerForTrackId:trackId versions:versions];
-                }];
-            });
+    NSURLSessionDataTask *th = [[NSURLSession sharedSession]
+        dataTaskWithURL:[NSURL URLWithString:histURL]
+      completionHandler:^(NSData *d, NSURLResponse *r, NSError *e) {
+        if (e || !d) {
+            catalogErr = e.localizedDescription ?: @"No records on bilin.eu.org.";
+        } else {
+            NSDictionary *json = [NSJSONSerialization JSONObjectWithData:d
+                                                                  options:0 error:nil];
+            catalog = json[@"data"];
+        }
+        dispatch_group_leave(g);
+    }];
+    [th resume];
+
+    dispatch_group_enter(g);
+    NSString *lookupURL = [NSString stringWithFormat:
+        @"https://itunes.apple.com/lookup?id=%lld&limit=1", trackId];
+    NSURLSessionDataTask *tl = [[NSURLSession sharedSession]
+        dataTaskWithURL:[NSURL URLWithString:lookupURL]
+      completionHandler:^(NSData *d, NSURLResponse *r, NSError *e) {
+        if (!e && d) {
+            NSDictionary *json = [NSJSONSerialization JSONObjectWithData:d
+                                                                  options:0 error:nil];
+            NSArray *results = json[@"results"];
+            NSDictionary *first = results.firstObject;
+            NSString *v = first[@"version"];
+            if (v.length) appleReportedVersion = v;
+        }
+        // Silent failure — if the lookup doesn't come back we just fall
+        // through to the bilin minimum_os_version logic.
+        dispatch_group_leave(g);
+    }];
+    [tl resume];
+
+    dispatch_group_notify(g, dispatch_get_main_queue(), ^{
+        [self dismissProgressAnimated:YES completion:^{
+            if (catalog.count == 0) {
+                [self alert:@"Catalog unavailable"
+                    message:catalogErr ?: @"No records for this app."];
+                return;
+            }
+            [self presentVersionPickerForTrackId:trackId
+                                         versions:catalog
+                              appleReportedVersion:appleReportedVersion];
         }];
-    [t resume];
+    });
 }
 
 #pragma mark - Picker presentation
 
-- (void)presentVersionPickerForTrackId:(long long)trackId versions:(NSArray *)versions {
+- (void)presentVersionPickerForTrackId:(long long)trackId
+                                versions:(NSArray *)versions
+                     appleReportedVersion:(NSString *)appleReportedVersion {
     // bilin.eu.org returns newest-first already; normalise anyway.
     NSArray *sorted = [versions sortedArrayUsingComparator:
                         ^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
@@ -465,11 +511,34 @@
     }];
 
     NSString *deviceOS = [UIDevice currentDevice].systemVersion;
-    NSInteger highest = [self highestCompatibleIndexIn:sorted deviceOS:deviceOS];
+
+    // Primary color anchor: the iTunes-reported version for this device.
+    // Fallback (when lookup failed): bilin's minimum_os_version compare.
+    NSInteger highest = -1;
+    if (appleReportedVersion.length) {
+        for (NSInteger i = 0; i < (NSInteger)sorted.count; i++) {
+            NSString *bv = sorted[i][@"bundle_version"];
+            if ([bv isEqualToString:appleReportedVersion]) { highest = i; break; }
+        }
+        // If the exact string didn't match (e.g. trailing ".0" vs "0"), fall
+        // back to numeric compare: pick the first bilin version ≤ Apple's.
+        if (highest < 0) {
+            for (NSInteger i = 0; i < (NSInteger)sorted.count; i++) {
+                NSString *bv = sorted[i][@"bundle_version"];
+                if ([self version:bv isLessThanOrEqualTo:appleReportedVersion]) {
+                    highest = i; break;
+                }
+            }
+        }
+    }
+    if (highest < 0) {
+        highest = [self highestCompatibleIndexIn:sorted deviceOS:deviceOS];
+    }
 
     ARVersionPickerVC *picker = [[ARVersionPickerVC alloc] init];
     picker.versions = sorted;
     picker.deviceOSVersion = deviceOS;
+    picker.appleReportedVersion = appleReportedVersion;
     picker.highestCompatibleIndex = highest;
     picker.delegate = self;
 
@@ -632,10 +701,7 @@
             [self dismissProgressAnimated:YES completion:^{
                 [self alert:@"Download started"
                     message:@"iOS is downloading the app. Check your Home "
-                            @"Screen for the install progress ring. If the "
-                            @"version was incompatible, iOS will silently "
-                            @"refuse — in that case use 'Patch an existing "
-                            @"IPA' instead."];
+                            @"Screen for the install progress ring."];
             }];
         });
     }];

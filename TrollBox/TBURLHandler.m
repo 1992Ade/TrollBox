@@ -6,6 +6,7 @@
 #import <Intents/Intents.h>
 #import <dlfcn.h>
 #import <mach/mach.h>
+#import <sys/sysctl.h>
 
 // NSUserDefaults key for the Siri voice-command toggle (About → App
 // settings → Voice commands). Off by default — donating an
@@ -42,6 +43,19 @@ typedef kern_return_t (*CARenderServerRenderDisplayFn)(
     }
 
     if ([host isEqualToString:@"killall"]) {
+        // SpringBoard Tweaks → "Back Tap triple-tap → kill all apps"
+        // toggle gates this. When OFF, trollbox://killall is a no-op so
+        // the user can disable the Back Tap behavior without touching
+        // Settings → Accessibility.
+        BOOL enabled = [[NSUserDefaults standardUserDefaults]
+                          boolForKey:@"TBBackTapTripleTapKillAllEnabled"];
+        // Direct taps from in-app Reclaim Space row always go through
+        // [TBURLHandler killAllAndSuspend] without hitting handleURL,
+        // so the toggle only gates the Back Tap-sourced URL path.
+        if (!enabled) {
+            [self suspendAppAfter:0.1];
+            return YES;
+        }
         dispatch_async(dispatch_get_main_queue(), ^{
             [self killAllAndSuspend];
         });
@@ -152,33 +166,101 @@ typedef kern_return_t (*CARenderServerRenderDisplayFn)(
 #pragma mark - Kill all
 
 + (void)killAllAndSuspend {
-    // -9 every user app except SpringBoard and ourselves. The bundled
-    // killall is TrollStore-platformised (listed in TSRootBinaries) so
-    // it can SIGKILL root-owned processes. We can't name each app one
-    // by one — instead we spawn a shell that enumerates pids via ps
-    // and kills every one that's not us, launchd, SpringBoard, or a
-    // few critical system daemons. Simpler alternative: kill backboardd
-    // which cascades to every UIKit app, but that also respawns
-    // SpringBoard and feels like a full respring to the user. The
-    // pid-by-pid path lands the user back on their home screen with
-    // every app closed.
-    //
-    // We go through rootSpawn /bin/sh -c '...' so the bundled killall
-    // is selected on PATH; it runs as uid 0 thanks to TSRootBinaries.
-    NSString *script = [NSString stringWithFormat:
-        @"PATH=%@:$PATH; "
-        @"for pid in $(ps -A -o pid=,comm= | "
-        @"awk '$2 !~ /launchd$|SpringBoard$|TrollBox$|backboardd$|CommCenter$/{print $1}'); do "
-        @"  kill -9 $pid 2>/dev/null; "
-        @"done",
-        [[NSBundle mainBundle] bundlePath]];
-    NSString *out = nil, *err = nil;
-    int rc = [TBProcessUtils rootSpawn:@"/bin/sh"
-                                  args:@[@"-c", script]
-                                stdOut:&out stdErr:&err];
-    NSLog(@"[TrollBox/URL] killall rc=%d stdout=%@ stderr=%@",
-          rc, out ?: @"", err ?: @"");
-    [self suspendAppAfter:0.5];
+    // Enumerate every running UIKit app via sysctl kern.proc.all, then
+    // spawn the TrollStore-platformised bundled `killall` once per
+    // process name we want to kill. No shell, no awk — the previous
+    // `/bin/sh -c '...'` path didn't work on 15.8.8 stock (sh absent /
+    // sandboxed / ps busybox vs BSD). sysctl + killall by name works
+    // because:
+    //   - sysctl is in-process, no spawn needed
+    //   - our bundled killall runs at uid 0 via persona_np
+    //   - BSD killall accepts the process name as argv[1] and sends
+    //     the signal to every matching pid
+    NSArray<NSString *> *allNames = [self runningProcessNames];
+    if (allNames.count == 0) {
+        [self suspendAppAfter:0.3];
+        return;
+    }
+
+    // Allowlist — system-critical processes we MUST keep alive. Case-
+    // sensitive full-name match, not substring.
+    NSSet<NSString *> *keep = [NSSet setWithArray:@[
+        @"launchd",
+        @"SpringBoard",
+        @"TrollBox",         // us
+        @"backboardd",       // UIKit infrastructure
+        @"CommCenter",       // cellular
+        @"wifid",            // Wi-Fi
+        @"dasd",             // duet activity scheduler
+        @"timed",            // network time
+        @"nsurlsessiond",    // background URL sessions
+        @"locationd",        // CoreLocation (LocSim needs it)
+        @"searchd",          // Spotlight indexing
+        @"assistantd",       // Siri
+        @"UserEventAgent",   // iOS event bus
+        @"configd",          // SystemConfiguration
+        @"mediaserverd",     // audio session (keep playback resumable)
+    ]];
+
+    // Unique set of names to kill. A single `killall X` nukes every pid
+    // matching, so no need to spawn per-pid.
+    NSMutableSet *toKill = [NSMutableSet set];
+    for (NSString *name in allNames) {
+        if (name.length == 0) continue;
+        if ([keep containsObject:name]) continue;
+        // Lowercase kernel threads start with a dash (kernel_task has
+        // name like "kernel_task") — leave them. Also skip comms that
+        // start with "." (e.g. ".apple-launch") which are typically
+        // Apple daemons.
+        if ([name hasPrefix:@"."]) continue;
+        [toKill addObject:name];
+    }
+
+    NSString *bundledKillAll = [[[NSBundle mainBundle] bundlePath]
+                                 stringByAppendingPathComponent:@"killall"];
+
+    __block NSInteger killed = 0;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        for (NSString *name in toKill) {
+            int rc = [TBProcessUtils rootSpawn:bundledKillAll
+                                          args:@[@"-9", name]
+                                        stdOut:NULL stdErr:NULL];
+            if (rc == 0) killed++;
+        }
+        NSLog(@"[TrollBox/URL] killAll: targeted=%lu, killed=%ld",
+              (unsigned long)toKill.count, (long)killed);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self suspendAppAfter:0.4];
+        });
+    });
+}
+
+// In-process process enumeration via sysctl kern.proc.all. Returns the
+// `kp_proc.p_comm` (short name, truncated to 15 bytes by kernel) for
+// every live user-space process we can see.
++ (NSArray<NSString *> *)runningProcessNames {
+    int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_ALL, 0 };
+    size_t miblen = 4;
+    size_t len = 0;
+    if (sysctl(mib, (u_int)miblen, NULL, &len, NULL, 0) < 0 || len == 0) {
+        return @[];
+    }
+    struct kinfo_proc *procs = malloc(len);
+    if (!procs) return @[];
+    if (sysctl(mib, (u_int)miblen, procs, &len, NULL, 0) < 0) {
+        free(procs);
+        return @[];
+    }
+    size_t count = len / sizeof(struct kinfo_proc);
+    NSMutableArray *out = [NSMutableArray arrayWithCapacity:count];
+    for (size_t i = 0; i < count; i++) {
+        const char *c = procs[i].kp_proc.p_comm;
+        if (!c || !*c) continue;
+        NSString *name = [NSString stringWithUTF8String:c];
+        if (name.length) [out addObject:name];
+    }
+    free(procs);
+    return out;
 }
 
 #pragma mark - Reclaim

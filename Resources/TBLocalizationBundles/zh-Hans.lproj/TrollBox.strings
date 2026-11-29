@@ -69,7 +69,7 @@
 "ST.UninjectAll"       = "取消所有 SB 注入 + 重启桌面";
 
 "BC.Title"             = "角标颜色";
-"BC.CornerRadius"      = "圆角半径（12 = 正圆形）";
+"BC.CornerRadius"      = "圆角半径";
 "BC.ChooseColor"       = "角标颜色";
 "BC.ApplyPrompt"       = "立即重启桌面以查看新角标？";
 
@@ -98,8 +98,8 @@
 
 "SV.Title"             = "监管";
 "SV.OrgPlaceholder"    = "机构名称（可选）";
-"SV.Supervise"         = "监管此设备";
-"SV.Unsupervise"       = "移除监管";
+"SV.Supervise"         = "伪造监管";
+"SV.Unsupervise"       = "移除伪造";
 
 "TW.Title"             = "Tweaks";
 "TW.OnlyInjectedApps"  = "仅已注入的应用";

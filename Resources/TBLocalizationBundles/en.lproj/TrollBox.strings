@@ -98,7 +98,7 @@
 
 /* -- Badge Color -- */
 "BC.Title"             = "Badge Color";
-"BC.CornerRadius"      = "Corner radius (12 = perfect circle)";
+"BC.CornerRadius"      = "Corner radius";
 "BC.ChooseColor"       = "Badge colour";
 "BC.ApplyPrompt"       = "Respring now to see the new badge?";
 
@@ -130,8 +130,8 @@
 /* -- Supervise -- */
 "SV.Title"             = "Supervise";
 "SV.OrgPlaceholder"    = "Organisation name (optional)";
-"SV.Supervise"         = "Supervise this device";
-"SV.Unsupervise"       = "Remove supervision";
+"SV.Supervise"         = "Spoof supervision";
+"SV.Unsupervise"       = "Remove spoof";
 
 /* -- Tweaks -- */
 "TW.Title"             = "Tweaks";

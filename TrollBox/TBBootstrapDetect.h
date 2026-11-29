@@ -30,8 +30,13 @@ NS_ASSUME_NONNULL_BEGIN
 // won't live-update; recall -[isInstalled] again.
 @interface TBBootstrapDetect : NSObject
 
-// YES if roothide Bootstrap appears installed.
+// YES if ANY Bootstrap-class install is detected (Dopamine-roothide,
+// Bootstrap, palera1n, …).
 + (BOOL)isInstalled;
+
+// Named variant when we can identify it (Dopamine-roothide, Bootstrap,
+// palera1n, Unknown jbroot) — nil when nothing is detected.
++ (NSString *)installedVariant;
 
 // A short description of the detection state — for inclusion in the
 // diagnostic report. Lists each probed path with ✅ / ❌.
