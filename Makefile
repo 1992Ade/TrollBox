@@ -129,6 +129,23 @@ after-stage::
 	else \
 	  echo "NOTE: Record CC bundle missing at $(CC_REC_BUNDLE) — Capture-only install"; \
 	fi
+	@# --- 2b) 2.0.9 — Theos auto-copies Resources/ into every bundle
+	@# target (both .app AND the two CC .bundles). TBLocalizationBundles,
+	@# the AdBlock PACs + templates, icons and killall all live under
+	@# Resources/ so they only ever belong at the .app root, never inside
+	@# the CC bundles. Strip them out explicitly after the cp -R above so
+	@# the final .app holds one copy of each asset. The regex rm patterns
+	@# are narrow so an accidental Resources/ addition later doesn't get
+	@# silently nuked — every pattern is a known asset.
+	@for sub in ClearShotModule.bundle ClearShotRecordModule.bundle; do \
+	  if [ -d "$(APP_BUNDLE)/$$sub" ]; then \
+	    rm -rf "$(APP_BUNDLE)/$$sub/TBLocalizationBundles" \
+	           "$(APP_BUNDLE)/$$sub/AdBlock" \
+	           "$(APP_BUNDLE)/$$sub/killall"; \
+	    rm -f  "$(APP_BUNDLE)/$$sub/icon-"*.png; \
+	    echo "  Cleaned auto-copied Resources from $$sub."; \
+	  fi; \
+	done
 	@# --- 3) App-level Info.plist and icons at the root of the .app bundle.
 	@cp -f Info.plist $(APP_BUNDLE)/Info.plist
 	@find Resources -maxdepth 1 -name 'icon-*.png' -exec cp -f {} $(APP_BUNDLE)/ \; 2>/dev/null || true

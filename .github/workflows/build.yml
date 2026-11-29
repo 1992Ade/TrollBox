@@ -129,9 +129,9 @@ jobs:
           echo "Using .deb: $DEB"
           mkdir -p /tmp/unpack
           dpkg-deb -x "$DEB" /tmp/unpack
-          APP=$(find /tmp/unpack -name "ClearShot.app" -type d | head -1)
+          APP=$(find /tmp/unpack -name "TrollBox.app" -type d | head -1)
           if [ -z "$APP" ]; then
-            echo "ERROR: no ClearShot.app inside .deb"
+            echo "ERROR: no TrollBox.app inside .deb"
             find /tmp/unpack -type d
             exit 1
           fi
