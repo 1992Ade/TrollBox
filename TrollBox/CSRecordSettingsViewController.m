@@ -1,4 +1,6 @@
 #import "CSRecordSettingsViewController.h"
+#import "TBTheme.h"
+#import "TBL10n.h"
 
 static NSString * const kFPSKey      = @"TBCSRecordFPS";
 static NSString * const kResModeKey  = @"TBCSRecordResMode";
@@ -20,9 +22,9 @@ static NSString * const kFormatKey   = @"TBCSRecordFormat";
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.view.backgroundColor = [UIColor colorWithRed:0.08 green:0.08 blue:0.12 alpha:1.0];
+    [TBTheme applyToViewController:self];
     self.tableView.backgroundColor = self.view.backgroundColor;
-    self.title = @"Record settings";
+    self.title = TBL(@"Record settings");
 }
 
 #pragma mark - Model helpers
@@ -71,19 +73,19 @@ static NSArray *kFormatChoices(void) { return @[ @"h264", @"hevc" ]; }
 }
 
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {
-    if (s == 0) return @"Frame rate";
-    if (s == 1) return @"Resolution";
-    if (s == 2) return @"Audio";
-    return @"Format";
+    if (s == 0) return TBL(@"Frame rate");
+    if (s == 1) return TBL(@"Resolution");
+    if (s == 2) return TBL(@"Audio");
+    return TBL(@"Format");
 }
 
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
-    if (s == 0) return @"60 FPS on A9 may drop frames — the CARenderServer "
-                        @"source runs at ~45 Hz effective on iPhone SE 1st-gen.";
-    if (s == 1) return @"Smaller resolution = lighter file size, slightly "
-                        @"faster encoding.";
-    if (s == 3) return @"HEVC files are smaller but need H.265-capable hardware "
-                        @"on the target device (A10+). H.264 is universal.";
+    if (s == 0) return TBL(@"60 FPS on A9 may drop frames — the CARenderServer "
+                        @"source runs at ~45 Hz effective on iPhone SE 1st-gen.");
+    if (s == 1) return TBL(@"Smaller resolution = lighter file size, slightly "
+                        @"faster encoding.");
+    if (s == 3) return TBL(@"HEVC files are smaller but need H.265-capable hardware "
+                        @"on the target device (A10+). H.264 is universal.");
     return nil;
 }
 
@@ -91,22 +93,22 @@ static NSArray *kFormatChoices(void) { return @[ @"h264", @"hevc" ]; }
     UITableViewCell *cell = [[UITableViewCell alloc]
                               initWithStyle:UITableViewCellStyleSubtitle
                              reuseIdentifier:nil];
-    cell.backgroundColor = [UIColor colorWithWhite:0.14 alpha:1.0];
-    cell.textLabel.textColor = [UIColor whiteColor];
-    cell.detailTextLabel.textColor = [UIColor lightGrayColor];
+    [TBTheme applyToTableCell:cell];
+    cell.textLabel.textColor = [TBTheme primaryText];
+    cell.detailTextLabel.textColor = [TBTheme secondaryText];
     cell.accessoryType = UITableViewCellAccessoryNone;
 
     if (ip.section == 0) {
         NSNumber *n = kFPSChoices()[ip.row];
         cell.textLabel.text = [NSString stringWithFormat:@"%@ FPS", n];
         if ([n intValue] == 60) {
-            cell.detailTextLabel.text = @"⚠ A9 may drop frames";
+            cell.detailTextLabel.text = TBL(@"⚠ A9 may drop frames");
         } else if ([n intValue] == 24) {
-            cell.detailTextLabel.text = @"Cinematic";
+            cell.detailTextLabel.text = TBL(@"Cinematic");
         } else if ([n intValue] == 30) {
-            cell.detailTextLabel.text = @"Default";
+            cell.detailTextLabel.text = TBL(@"Default");
         } else {
-            cell.detailTextLabel.text = @"Small files";
+            cell.detailTextLabel.text = TBL(@"Small files");
         }
         if ([n intValue] == [self currentFPS]) {
             cell.accessoryType = UITableViewCellAccessoryCheckmark;
@@ -114,7 +116,7 @@ static NSArray *kFormatChoices(void) { return @[ @"h264", @"hevc" ]; }
 
     } else if (ip.section == 1) {
         NSString *m = kResChoices()[ip.row];
-        cell.textLabel.text = [m isEqualToString:@"native"] ? @"Native (hardware)"
+        cell.textLabel.text = [m isEqualToString:@"native"] ? TBL(@"Native (hardware)")
                                : [NSString stringWithFormat:@"%@p", m];
         if ([m isEqualToString:[self currentResMode]]) {
             cell.accessoryType = UITableViewCellAccessoryCheckmark;
@@ -122,7 +124,7 @@ static NSArray *kFormatChoices(void) { return @[ @"h264", @"hevc" ]; }
 
     } else if (ip.section == 2) {
         if (ip.row == 0) {
-            cell.textLabel.text = @"Record system audio";
+            cell.textLabel.text = TBL(@"Record system audio");
             if (!self.audioSysSwitch) {
                 self.audioSysSwitch = [[UISwitch alloc] init];
                 self.audioSysSwitch.on =
@@ -133,7 +135,7 @@ static NSArray *kFormatChoices(void) { return @[ @"h264", @"hevc" ]; }
             cell.accessoryView = self.audioSysSwitch;
             cell.selectionStyle = UITableViewCellSelectionStyleNone;
         } else {
-            cell.textLabel.text = @"Record microphone";
+            cell.textLabel.text = TBL(@"Record microphone");
             if (!self.audioMicSwitch) {
                 self.audioMicSwitch = [[UISwitch alloc] init];
                 self.audioMicSwitch.on =
@@ -147,9 +149,9 @@ static NSArray *kFormatChoices(void) { return @[ @"h264", @"hevc" ]; }
 
     } else {
         NSString *f = kFormatChoices()[ip.row];
-        cell.textLabel.text = [f isEqualToString:@"hevc"] ? @"HEVC (H.265)" : @"H.264";
-        cell.detailTextLabel.text = [f isEqualToString:@"hevc"] ? @"Smaller files, A10+ playback"
-                                                                  : @"Universal playback";
+        cell.textLabel.text = [f isEqualToString:@"hevc"] ? TBL(@"HEVC (H.265)") : @"H.264";
+        cell.detailTextLabel.text = [f isEqualToString:@"hevc"] ? TBL(@"Smaller files, A10+ playback")
+                                                                  : TBL(@"Universal playback");
         if ([f isEqualToString:[self currentFormat]]) {
             cell.accessoryType = UITableViewCellAccessoryCheckmark;
         }

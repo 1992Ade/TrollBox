@@ -1,6 +1,10 @@
 #import "TBHomeViewController.h"
+#import "TBTheme.h"
+#import "TBL10n.h"
 #import "CSMainViewController.h"
 #import "LSMainViewController.h"
+#import <dlfcn.h>
+#import <objc/message.h>
 #import "SVMainViewController.h"
 #import "TWMainViewController.h"
 #import "RSMainViewController.h"
@@ -34,16 +38,40 @@ typedef UIViewController *(^TBSectionFactory)(void);
 
 @implementation TBHomeViewController
 
+// LocSim = Andromeda's SwiftUI screen, built into
+// TrollBox.app/Frameworks/LocSimUI.dylib (iOS 15+, like Andromeda).
+// On iOS 14, or if the dylib can't be loaded, the older built-in LocSim
+// screen is used instead.
++ (UIViewController *)locSimViewController {
+    if (@available(iOS 15.0, *)) {
+        static void *handle = NULL;
+        if (!handle) {
+            NSString *path = [[[NSBundle mainBundle] bundlePath]
+                              stringByAppendingPathComponent:@"Frameworks/LocSimUI.dylib"];
+            handle = dlopen(path.fileSystemRepresentation, RTLD_NOW);
+            if (!handle) NSLog(@"[TrollBox/LocSim] dlopen failed: %s", dlerror());
+        }
+        Class host = NSClassFromString(@"TBLocSimHost");
+        SEL make = NSSelectorFromString(@"makeViewController");
+        if (host && [host respondsToSelector:make]) {
+            UIViewController *vc = ((UIViewController *(*)(id, SEL))objc_msgSend)(host, make);
+            if (vc) return vc;
+        }
+    }
+    return [[LSMainViewController alloc] init];
+}
+
+
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.view.backgroundColor = [UIColor colorWithRed:0.06 green:0.06 blue:0.10 alpha:1.0];
+    [TBTheme applyToViewController:self];
     self.title = @"TrollBox";
     if (@available(iOS 13.0, *)) {
         UINavigationBarAppearance *a = [[UINavigationBarAppearance alloc] init];
         [a configureWithOpaqueBackground];
         a.backgroundColor = self.view.backgroundColor;
-        a.titleTextAttributes = @{ NSForegroundColorAttributeName: UIColor.whiteColor };
-        a.largeTitleTextAttributes = @{ NSForegroundColorAttributeName: UIColor.whiteColor };
+        a.titleTextAttributes = @{ NSForegroundColorAttributeName: [TBTheme primaryText] };
+        a.largeTitleTextAttributes = @{ NSForegroundColorAttributeName: [TBTheme primaryText] };
         self.navigationController.navigationBar.standardAppearance = a;
         self.navigationController.navigationBar.scrollEdgeAppearance = a;
         self.navigationController.navigationBar.prefersLargeTitles = YES;
@@ -71,74 +99,74 @@ typedef UIViewController *(^TBSectionFactory)(void);
     //   12 About
     // Jaility dropped; standalone Badge Color merged into SpringBoard Tweaks.
 
-    [s addObject:[self section:@"LocSim"
-                      subtitle:@"Simulated GPS location"
+    [s addObject:[self section:TBL(@"LocSim")
+                      subtitle:TBL(@"Simulated GPS location")
                         symbol:@"location.fill"
                           tint:[UIColor systemGreenColor]
-                       factory:^UIViewController *{ return [[LSMainViewController alloc] init]; }]];
+                       factory:^UIViewController *{ return [TBHomeViewController locSimViewController]; }]];
 
-    [s addObject:[self section:@"Ad Blocking"
-                      subtitle:@"MYbloXX-style global HTTP proxy blocker"
+    [s addObject:[self section:TBL(@"Ad Blocking")
+                      subtitle:TBL(@"MYbloXX-style global HTTP proxy blocker")
                         symbol:@"shield.lefthalf.filled"
                           tint:[UIColor systemRedColor]
                        factory:^UIViewController *{ return [[ABMainViewController alloc] init]; }]];
 
-    [s addObject:[self section:@"Reclaim Space"
-                      subtitle:@"Delete analytics/crash/cache iOS forgot"
+    [s addObject:[self section:TBL(@"Reclaim Space")
+                      subtitle:TBL(@"Delete analytics/crash/cache iOS forgot")
                         symbol:@"trash.fill"
                           tint:[UIColor systemBrownColor]
                        factory:^UIViewController *{ return [[RMMainViewController alloc] init]; }]];
 
-    [s addObject:[self section:@"AppRepack"
-                      subtitle:@"Install older or newer app versions"
+    [s addObject:[self section:TBL(@"AppRepack")
+                      subtitle:TBL(@"Install older or newer app versions")
                         symbol:@"shippingbox.fill"
                           tint:[UIColor systemMintColor]
                        factory:^UIViewController *{ return [[ARMainViewController alloc] init]; }]];
 
-    [s addObject:[self section:@"SpringBoard Tweaks"
-                      subtitle:@"Badge Color, Clear All, Don't Lock"
+    [s addObject:[self section:TBL(@"SpringBoard Tweaks")
+                      subtitle:TBL(@"Badge Color, Clear All, Don't Lock")
                         symbol:@"square.grid.2x2.fill"
                           tint:[UIColor systemPinkColor]
                        factory:^UIViewController *{ return [[STMainViewController alloc] init]; }]];
 
-    [s addObject:[self section:@"ResSetter"
-                      subtitle:@"Display resolution multiplier"
+    [s addObject:[self section:TBL(@"ResSetter")
+                      subtitle:TBL(@"Display resolution multiplier")
                         symbol:@"rectangle.expand.vertical"
                           tint:[UIColor systemYellowColor]
                        factory:^UIViewController *{ return [[RSMainViewController alloc] init]; }]];
 
-    [s addObject:[self section:@"ClearShot"
-                      subtitle:@"CC Capture+Record, bypass FLAG_SECURE"
+    [s addObject:[self section:TBL(@"ClearShot")
+                      subtitle:TBL(@"Unprotected screenshots (jailbreak)")
                         symbol:@"camera.viewfinder"
                           tint:[UIColor systemBlueColor]
                        factory:^UIViewController *{ return [[CSMainViewController alloc] init]; }]];
 
-    [s addObject:[self section:@"Supervise"
-                      subtitle:@"Fake org name, supervised flag"
+    [s addObject:[self section:TBL(@"Supervise")
+                      subtitle:TBL(@"Fake org name, supervised flag")
                         symbol:@"eye.fill"
                           tint:[UIColor systemPurpleColor]
                        factory:^UIViewController *{ return [[SVMainViewController alloc] init]; }]];
 
-    [s addObject:[self section:@"Tweaks"
-                      subtitle:@"Inject dylibs / bundles into apps"
+    [s addObject:[self section:TBL(@"Tweaks")
+                      subtitle:TBL(@"Inject dylibs / bundles into apps")
                         symbol:@"wrench.and.screwdriver.fill"
                           tint:[UIColor systemOrangeColor]
                        factory:^UIViewController *{ return [[TWMainViewController alloc] init]; }]];
 
-    [s addObject:[self section:@"Saved WiFi"
-                      subtitle:@"View, reveal password, forget networks"
+    [s addObject:[self section:TBL(@"Saved WiFi")
+                      subtitle:TBL(@"View, reveal password, forget networks")
                         symbol:@"wifi"
                           tint:[UIColor systemCyanColor]
                        factory:^UIViewController *{ return [[WFMainViewController alloc] init]; }]];
 
-    [s addObject:[self section:@"About Device"
-                      subtitle:@"Battery, CPU, RAM, network, diagnostics"
+    [s addObject:[self section:TBL(@"About Device")
+                      subtitle:TBL(@"Battery, CPU, RAM, network, diagnostics")
                         symbol:@"iphone"
                           tint:[UIColor systemTealColor]
                        factory:^UIViewController *{ return [[ADMainViewController alloc] init]; }]];
 
-    [s addObject:[self section:@"About"
-                      subtitle:@"Version, credits, license"
+    [s addObject:[self section:TBL(@"About")
+                      subtitle:TBL(@"Version, credits, license")
                         symbol:@"info.circle.fill"
                           tint:[UIColor systemGrayColor]
                        factory:^UIViewController *{ return [[TBAboutViewController alloc] init]; }]];
@@ -196,7 +224,7 @@ typedef UIViewController *(^TBSectionFactory)(void);
     for (UIView *v in cell.contentView.subviews) [v removeFromSuperview];
 
     TBSection *s = self.sections[ip.item];
-    cell.contentView.backgroundColor = [UIColor colorWithWhite:0.14 alpha:1.0];
+    cell.contentView.backgroundColor = [TBTheme cellBackground];
     cell.contentView.layer.cornerRadius = 16;
     cell.contentView.layer.masksToBounds = YES;
 
@@ -212,13 +240,13 @@ typedef UIViewController *(^TBSectionFactory)(void);
 
     UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(14, 48, w - 28, 22)];
     title.text = s.title;
-    title.textColor = [UIColor whiteColor];
+    title.textColor = [TBTheme primaryText];
     title.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
     [cell.contentView addSubview:title];
 
     UILabel *sub = [[UILabel alloc] initWithFrame:CGRectMake(14, 70, w - 28, 34)];
     sub.text = s.subtitle;
-    sub.textColor = [UIColor lightGrayColor];
+    sub.textColor = [TBTheme secondaryText];
     sub.font = [UIFont systemFontOfSize:12];
     sub.numberOfLines = 2;
     [cell.contentView addSubview:sub];

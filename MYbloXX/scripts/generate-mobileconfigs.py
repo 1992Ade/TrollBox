@@ -4,9 +4,12 @@ Generate the TrollBox Ad Blocking mobileconfigs.
 
 Mirrors the MYbloXX layout verified to install on iOS 15.8.8:
   - ONE Global HTTP Proxy payload (no mixed tvOS-OTA by default).
-  - ProxyPACURL points to an https:// URL — iOS 14+ rejects data: URLs
-    for ProxyPACURL. Hosting the PAC on our own GitHub release asset
-    means we don't depend on MYbloXX's github.io either.
+  - ProxyPACURL must be http(s) — iOS rejects data: and file:// URLs
+    at install time ("invalid value"). We point at TrollBox's own list:
+    the GitHub release asset or the on-device local server. Never at
+    MYbloXX's github.io.
+  - ProxyPACFallbackAllowed (in the template) keeps the network working
+    if the PAC can't be fetched.
   - PayloadScope = System (missing from earlier builds, crucial for
     system-wide proxy).
 
@@ -19,9 +22,16 @@ import uuid
 from pathlib import Path
 
 
-# GitHub release asset naming. The build.yml workflow uploads the 4
-# merged PACs as release assets of each release named "latest".
-PAC_URL_BASE = "https://github.com/1992Ade/TrollBox/releases/latest/download"
+# Where iOS fetches the blocklist (PAC) from. Two sources, chosen in the
+# app with the "Blocklist source" toggle:
+#   github — the 4 merged PACs uploaded as assets of the rolling "latest"
+#            release by build.yml.
+#   local  — TrollBox's own server on the device (127.0.0.1). Must match
+#            kABLocalPACPort in TrollBox/TBPACServer.h.
+PAC_SOURCES = {
+    "github": "https://github.com/1992Ade/TrollBox/releases/latest/download",
+    "local":  "http://127.0.0.1:47321",
+}
 
 PAC_MAP = {
     "Standard":  "MYbloXX.pac",
@@ -75,12 +85,13 @@ def main():
     proxy_tpl = load_template(tpl_dir / "proxy-payload.plist")
     tvos_tpl  = load_template(tpl_dir / "tvos-beta-payload.plist")
 
-    for label, pac_name in PAC_MAP.items():
-        pac_url = f"{PAC_URL_BASE}/{pac_name}"
+    for source, base in PAC_SOURCES.items():
+      for label, pac_name in PAC_MAP.items():
+        pac_url = f"{base}/{pac_name}"
         for ota_suffix, tvos in [("", None), ("-noOTA", tvos_tpl)]:
             cfg = build_mobileconfig(proxy_tpl, tvos, pac_url,
-                                     label + (ota_suffix.replace("-", " ") if ota_suffix else ""))
-            name = f"TrollBoxAdBlock-{label}{ota_suffix}.mobileconfig"
+                                     f"{label}{' noOTA' if ota_suffix else ''}, {source}")
+            name = f"TrollBoxAdBlock-{label}{ota_suffix}-{source}.mobileconfig"
             dst  = out_dir / name
             raw = plistlib.dumps(cfg, fmt=plistlib.FMT_XML)
             # Apple's canonical preamble uses double quotes. plistlib

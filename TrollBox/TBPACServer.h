@@ -1,0 +1,37 @@
+#import <Foundation/Foundation.h>
+
+NS_ASSUME_NONNULL_BEGIN
+
+// Ad Blocking "local" blocklist source (2.1.0).
+//
+// iOS only accepts http(s) for a profile's ProxyPACURL (data: and file://
+// are refused at install time), so to keep the filtering 100 % on-device
+// TrollBox serves the PAC itself on http://127.0.0.1:47321/<name>.pac.
+//
+// The server runs as a separate process — TrollBox's own executable
+// relaunched with `--pac-server` (same pattern as TrollSpeed's HUD
+// process) — so it keeps running when TrollBox is closed, killed by
+// Clear All, or removed from the app switcher. It does NOT survive a
+// reboot: TrollBox restarts it on its next launch.
+extern const uint16_t kABLocalPACPort;   // 47321 — keep in sync with generate-mobileconfigs.py
+
+@interface TBPACServer : NSObject
+
+// Spawn the server process if it isn't answering already.
++ (BOOL)ensureRunning;
+// Ask the running server to exit.
++ (void)stop;
+// YES when http://127.0.0.1:47321/ping answers.
++ (BOOL)isRunning;
+
+// Where refreshed PACs are written (Updated_<name>.pac) and where the
+// bundled baseline lives. The server prefers the refreshed copy.
++ (NSString *)updatedPACDirectory;
++ (NSString *)bundledPACDirectory;
+
+// Entry point for `TrollBox --pac-server <updatedDir> <bundledDir>`. Never returns.
++ (void)runServerWithUpdatedDir:(NSString *)updatedDir bundledDir:(NSString *)bundledDir;
+
+@end
+
+NS_ASSUME_NONNULL_END

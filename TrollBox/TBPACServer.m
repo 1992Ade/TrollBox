@@ -1,0 +1,175 @@
+#import "TBPACServer.h"
+#import <sys/socket.h>
+#import <netinet/in.h>
+#import <arpa/inet.h>
+#import <spawn.h>
+#import <signal.h>
+#import <unistd.h>
+#import <fcntl.h>
+#import <errno.h>
+
+const uint16_t kABLocalPACPort = 47321;
+
+extern char **environ;
+// Private persona spawn attributes (same as TBProcessUtils rootSpawn).
+#define POSIX_SPAWN_PERSONA_FLAGS_OVERRIDE 1
+extern int posix_spawnattr_set_persona_np(const posix_spawnattr_t *__restrict, uid_t, uint32_t);
+extern int posix_spawnattr_set_persona_uid_np(const posix_spawnattr_t *__restrict, uid_t);
+extern int posix_spawnattr_set_persona_gid_np(const posix_spawnattr_t *__restrict, uid_t);
+
+@implementation TBPACServer
+
++ (NSString *)updatedPACDirectory {
+    NSArray *dirs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
+    NSString *dir = [dirs.firstObject stringByAppendingPathComponent:@"AdBlockPACs"];
+    [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES
+                                               attributes:nil error:nil];
+    return dir;
+}
+
++ (NSString *)bundledPACDirectory {
+    return [[[NSBundle mainBundle] bundlePath] stringByAppendingPathComponent:@"AdBlock/PAC"];
+}
+
+#pragma mark - Client side
+
+// Tiny blocking HTTP GET to the local server with a short timeout.
++ (NSString *)request:(NSString *)path {
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) return nil;
+    struct timeval tv = { .tv_sec = 1, .tv_usec = 0 };
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+    struct sockaddr_in addr = {0};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(kABLocalPACPort);
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (connect(fd, (struct sockaddr *)&addr, sizeof(addr)) != 0) { close(fd); return nil; }
+    NSString *req = [NSString stringWithFormat:@"GET %@ HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n", path];
+    const char *r = req.UTF8String;
+    send(fd, r, strlen(r), 0);
+    char buf[512];
+    ssize_t n = recv(fd, buf, sizeof(buf) - 1, 0);
+    close(fd);
+    if (n <= 0) return nil;
+    buf[n] = 0;
+    return [NSString stringWithUTF8String:buf];
+}
+
++ (BOOL)isRunning {
+    NSString *resp = [self request:@"/ping"];
+    return [resp containsString:@"200"] && [resp containsString:@"trollbox-pac"];
+}
+
++ (void)stop {
+    [self request:@"/quit"];
+}
+
++ (BOOL)ensureRunning {
+    if ([self isRunning]) return YES;
+    NSString *exe = [[NSBundle mainBundle] executablePath];
+    const char *argv[] = {
+        exe.lastPathComponent.UTF8String, "--pac-server",
+        [self updatedPACDirectory].fileSystemRepresentation,
+        [self bundledPACDirectory].fileSystemRepresentation,
+        NULL
+    };
+    posix_spawnattr_t attr;
+    posix_spawnattr_init(&attr);
+    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSID);
+    posix_spawnattr_set_persona_np(&attr, 99, POSIX_SPAWN_PERSONA_FLAGS_OVERRIDE);
+    posix_spawnattr_set_persona_uid_np(&attr, 0);
+    posix_spawnattr_set_persona_gid_np(&attr, 0);
+    pid_t pid = 0;
+    int rc = posix_spawn(&pid, exe.fileSystemRepresentation, NULL, &attr,
+                         (char *const *)argv, environ);
+    posix_spawnattr_destroy(&attr);
+    if (rc != 0) {
+        NSLog(@"[TrollBox/PAC] spawn failed: %s", strerror(rc));
+        return NO;
+    }
+    // Give it a moment to bind.
+    for (int i = 0; i < 20; i++) {
+        usleep(100 * 1000);
+        if ([self isRunning]) return YES;
+    }
+    return NO;
+}
+
+#pragma mark - Server side
+
+static void tb_send_all(int fd, const void *buf, size_t len) {
+    const char *p = buf;
+    while (len) {
+        ssize_t s = send(fd, p, len, 0);
+        if (s <= 0) return;
+        p += s; len -= (size_t)s;
+    }
+}
+
+static void tb_respond(int fd, NSString *status, NSString *type, NSData *body) {
+    NSString *hdr = [NSString stringWithFormat:
+        @"HTTP/1.0 %@\r\nContent-Type: %@\r\nContent-Length: %lu\r\n"
+        @"Cache-Control: no-cache\r\nConnection: close\r\n\r\n",
+        status, type, (unsigned long)body.length];
+    NSData *h = [hdr dataUsingEncoding:NSUTF8StringEncoding];
+    tb_send_all(fd, h.bytes, h.length);
+    if (body.length) tb_send_all(fd, body.bytes, body.length);
+}
+
++ (void)runServerWithUpdatedDir:(NSString *)updatedDir bundledDir:(NSString *)bundledDir {
+    signal(SIGPIPE, SIG_IGN);
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) exit(1);
+    int yes = 1;
+    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
+    struct sockaddr_in addr = {0};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(kABLocalPACPort);
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);   // never reachable from the network
+    if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) != 0 || listen(fd, 16) != 0) {
+        // Another instance already owns the port.
+        exit(0);
+    }
+    NSLog(@"[TrollBox/PAC] serving on 127.0.0.1:%u", kABLocalPACPort);
+    for (;;) {
+        @autoreleasepool {
+            int c = accept(fd, NULL, NULL);
+            if (c < 0) { if (errno == EINTR) continue; usleep(100000); continue; }
+            struct timeval tv = { .tv_sec = 5, .tv_usec = 0 };
+            setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+            char buf[2048];
+            ssize_t n = recv(c, buf, sizeof(buf) - 1, 0);
+            if (n <= 0) { close(c); continue; }
+            buf[n] = 0;
+            NSString *req = [NSString stringWithUTF8String:buf] ?: @"";
+            NSString *line = [req componentsSeparatedByString:@"\r\n"].firstObject ?: @"";
+            NSArray *parts = [line componentsSeparatedByString:@" "];
+            NSString *path = parts.count > 1 ? parts[1] : @"/";
+            NSRange q = [path rangeOfString:@"?"];
+            if (q.location != NSNotFound) path = [path substringToIndex:q.location];
+
+            if ([path isEqualToString:@"/ping"]) {
+                tb_respond(c, @"200 OK", @"text/plain", [@"trollbox-pac" dataUsingEncoding:NSUTF8StringEncoding]);
+            } else if ([path isEqualToString:@"/quit"]) {
+                tb_respond(c, @"200 OK", @"text/plain", [@"bye" dataUsingEncoding:NSUTF8StringEncoding]);
+                close(c); close(fd);
+                exit(0);
+            } else {
+                NSString *name = path.lastPathComponent;
+                NSData *body = nil;
+                if ([name hasPrefix:@"MYbloXX"] && [name hasSuffix:@".pac"] && ![name containsString:@".."]) {
+                    NSString *upd = [updatedDir stringByAppendingPathComponent:
+                                     [@"Updated_" stringByAppendingString:name]];
+                    body = [NSData dataWithContentsOfFile:upd]
+                        ?: [NSData dataWithContentsOfFile:[bundledDir stringByAppendingPathComponent:name]];
+                }
+                if (body) tb_respond(c, @"200 OK", @"application/x-ns-proxy-autoconfig", body);
+                else      tb_respond(c, @"404 Not Found", @"text/plain", [NSData data]);
+            }
+            close(c);
+        }
+    }
+}
+
+@end

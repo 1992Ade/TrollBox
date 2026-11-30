@@ -1,6 +1,7 @@
 #import <UIKit/UIKit.h>
 #import <unistd.h>
 #import "TBAppDelegate.h"
+#import "TBPACServer.h"
 
 // Elevate to root BEFORE UIKit spins up. TrollStore's platform-application +
 // no-sandbox + no-container entitlements give us the RIGHT to elevate, but
@@ -26,6 +27,14 @@ int main(int argc, char *argv[]) {
     if (setuid(0) != 0) kTBSetuidErrno = errno;
     errno = 0;
     if (setgid(0) != 0) kTBSetgidErrno = errno;
+    // Ad Blocking local blocklist server (see TBPACServer.h): no UI.
+    if (argc >= 4 && strcmp(argv[1], "--pac-server") == 0) {
+        @autoreleasepool {
+            [TBPACServer runServerWithUpdatedDir:[NSString stringWithUTF8String:argv[2]]
+                                      bundledDir:[NSString stringWithUTF8String:argv[3]]];
+        }
+        return 0;
+    }
     @autoreleasepool {
         return UIApplicationMain(argc, argv, nil, NSStringFromClass([TBAppDelegate class]));
     }

@@ -1,26 +1,9 @@
 // ============================================================================
-// libClearAllHook.dylib — injected into SpringBoard via TFInjector.
+// libClearAllHook.dylib — jailbreak tweak (filter com.apple.springboard).
 //
-// Hooks the main app-switcher view controller's viewDidLoad so we can add
-// a "Clear All" button in the top-right corner. Tapping it enumerates every
-// running process via sysctl KERN_PROC_ALL (same walker TBProcessUtils uses)
-// and sends SIGTERM to every pid whose executable name isn't on the
-// exclusion list.
-//
-// Exclusion list (process names that MUST stay alive to avoid a respring
-// or a broken audio/network session):
-//   • SpringBoard           — killing it is a respring
-//   • backboardd / BackBoard — SpringBoard's parent
-//   • frontboardd            — application lifecycle manager
-//   • mediaserverd          — audio session manager; killing it kills audio
-//   • cfprefsd              — NSUserDefaults daemon
-//   • lockdownd              — USB + tethering daemon
-//   • launchd                — init
-//   • trustd                 — certificate validator
-//   • trolltoreserved        — TrollStore install daemon
-//   • ClearShot              — us. We'd kill ourselves otherwise.
-//
-// Everything else is fair game.
+// Hooks the main app-switcher view controller's viewDidLoad to add a
+// "Clear All" button in the top-right corner. Tapping it runs the same
+// sequence as TrollBox's Reclaim → Clear All (see cah_perform_clear_all).
 // ============================================================================
 
 #import <UIKit/UIKit.h>
@@ -30,103 +13,63 @@
 #import <signal.h>
 #import <errno.h>
 #import <dlfcn.h>
+#import <unistd.h>
 
 // ----------------------------------------------------------------------------
-// Exclusion list.
+// Clear-all action — same sequence as TrollBox's Reclaim → Clear All:
+//   1. SIGKILL every app process (bundle under /var/containers/Bundle/
+//      Application or /Applications) except TrollBox and its local
+//      AdBlock server (both run from TrollBox.app);
+//   2. delete SpringBoard's persisted switcher list
+//      (/var/mobile/Library/SpringBoard/RecentAppLayouts.pb.lzfse);
+//   3. SIGKILL SpringBoard itself (we're running inside it) so it can't
+//      flush its in-memory switcher list back to disk. It relaunches
+//      with an empty app switcher.
 // ----------------------------------------------------------------------------
-static NSSet<NSString *> *cah_exclusion_set(void) {
-    static NSSet *s = nil;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        s = [NSSet setWithObjects:
-             @"SpringBoard",
-             @"backboardd",
-             @"BackBoard",
-             @"frontboardd",
-             @"mediaserverd",
-             @"cfprefsd",
-             @"lockdownd",
-             @"launchd",
-             @"trustd",
-             @"trolltoreserved",
-             @"trollstored",
-             @"trollstorehelper",
-             @"ClearShot",     // TrollBox's binary
-             nil];
-    });
-    return s;
+static BOOL cah_is_app_path(NSString *path) {
+    if ([path containsString:@"/TrollBox.app/"]) return NO;
+    return [path containsString:@"/var/containers/Bundle/Application/"]
+        || [path hasPrefix:@"/Applications/"];
 }
 
-// ----------------------------------------------------------------------------
-// sysctl walker — same pattern as TrollBox's TBProcessUtils.m. Returns an
-// array of @{@"pid": NSNumber, @"name": NSString} for every running proc.
-// ----------------------------------------------------------------------------
-static NSArray<NSDictionary *> *cah_list_processes(void) {
+static NSArray<NSDictionary *> *cah_list_app_processes(void) {
     int mib[3] = { CTL_KERN, KERN_PROC, KERN_PROC_ALL };
     size_t length = 0;
     if (sysctl(mib, 3, NULL, &length, NULL, 0) < 0) return @[];
+    length += length / 4;
     struct kinfo_proc *info = malloc(length);
     if (!info) return @[];
-    if (sysctl(mib, 3, info, &length, NULL, 0) < 0) {
-        free(info);
-        return @[];
-    }
-
+    if (sysctl(mib, 3, info, &length, NULL, 0) < 0) { free(info); return @[]; }
     int count = (int)(length / sizeof(struct kinfo_proc));
-    static int argMax = 0;
-    if (argMax == 0) {
-        size_t s = sizeof(argMax);
-        if (sysctl((int[]){ CTL_KERN, KERN_ARGMAX }, 2, &argMax, &s, NULL, 0) == -1) {
-            argMax = 4096;
-        }
-    }
-
+    int argMax = 0; size_t sz = sizeof(argMax);
+    if (sysctl((int[]){ CTL_KERN, KERN_ARGMAX }, 2, &argMax, &sz, NULL, 0) == -1) argMax = 4096;
     NSMutableArray *out = [NSMutableArray array];
+    pid_t me = getpid();
     for (int i = 0; i < count; i++) {
         pid_t pid = info[i].kp_proc.p_pid;
-        if (pid <= 1) continue;   // skip launchd + kernel
+        if (pid <= 1 || pid == me) continue;
         size_t s = argMax;
         char *buf = malloc(s);
         if (!buf) continue;
-        NSString *name = nil;
-        if (sysctl((int[]){ CTL_KERN, KERN_PROCARGS2, pid }, 3,
-                   buf, &s, NULL, 0) == 0) {
-            NSString *execPath = [NSString stringWithCString:(buf + sizeof(int))
-                                                     encoding:NSUTF8StringEncoding];
-            name = [execPath lastPathComponent];
+        NSString *path = nil;
+        if (sysctl((int[]){ CTL_KERN, KERN_PROCARGS2, pid }, 3, buf, &s, NULL, 0) == 0) {
+            path = [NSString stringWithCString:(buf + sizeof(int)) encoding:NSUTF8StringEncoding];
         }
         free(buf);
-        if (!name.length) continue;
-        [out addObject:@{ @"pid": @(pid), @"name": name }];
+        if (path.length && cah_is_app_path(path)) [out addObject:@{ @"pid": @(pid), @"path": path }];
     }
     free(info);
     return out;
 }
 
-// ----------------------------------------------------------------------------
-// Clear-all action.
-// ----------------------------------------------------------------------------
 static void cah_perform_clear_all(void) {
     @try {
-        NSSet *skip = cah_exclusion_set();
-        NSArray *procs = cah_list_processes();
-        NSUInteger killed = 0;
-        for (NSDictionary *d in procs) {
-            NSString *name = d[@"name"];
-            pid_t pid = [d[@"pid"] intValue];
-            if ([skip containsObject:name]) continue;
-            // Prefer BKS terminate (= clean app lifecycle) when we can
-            // resolve a bundleId. For now go straight to SIGTERM — it's
-            // simpler and works for every process whose euid matches ours.
-            if (kill(pid, SIGTERM) == 0) {
-                killed++;
-                NSLog(@"[ClearAllHook] killed %@ (pid=%d)", name, pid);
-            } else {
-                NSLog(@"[ClearAllHook] SIGTERM %@ (pid=%d) failed: %s",
-                      name, pid, strerror(errno));
-            }
+        for (NSDictionary *d in cah_list_app_processes()) {
+            kill([d[@"pid"] intValue], SIGKILL);
         }
-        NSLog(@"[ClearAllHook] cleared %lu processes", (unsigned long)killed);
+        unlink("/var/mobile/Library/SpringBoard/RecentAppLayouts.pb.lzfse");
+        NSLog(@"[ClearAllHook] apps killed, switcher list removed — restarting SpringBoard");
+        kill(getpid(), SIGKILL);
     } @catch (NSException *e) {
         NSLog(@"[ClearAllHook] clear_all threw: %@", e);
     }

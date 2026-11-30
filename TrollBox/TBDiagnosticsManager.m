@@ -14,7 +14,7 @@
 #import "CSInstaller.h"              // ClearShot — already has diagnosticReport
 #import "TBProcessUtils.h"           // for the rootSpawn live-fire test
 #import "TBBootstrapDetect.h"        // roothide Bootstrap presence check
-#import "TFInjector.h"               // SpringBoard-injected dylib listing
+#import "TBTweakInstaller.h"         // jailbreak tweaks listing
 // Other sections implement the protocol as a category in their own .m.
 
 // SpringBoard bundle ID — same constant TFInjector consumers use.
@@ -145,37 +145,25 @@ extern int kTBSetgidErrno;
 }
 
 // ============================================================================
-// SpringBoard hook injection snapshot. The Clear All and ClearShot native-
-// gesture features both rely on TFInjector-staged dylibs loaded into
-// SpringBoard. This block lists what's injected right now so the user
-// can tell from the report whether the inject itself succeeded or the
-// hook ran and did nothing.
+// TrollBox tweaks installed in the jailbreak (2.1.0 — ClearShot gestures,
+// Clear All in the app switcher). Installed as regular tweaks under
+// <jbroot>/Library/MobileSubstrate/DynamicLibraries.
 // ============================================================================
 + (NSString *)springBoardInjectionBlock {
     NSMutableString *s = [NSMutableString string];
-    NSArray<NSString *> *leafs = nil;
-    @try {
-        leafs = [TFInjector injectedDylibLeafsForAppID:kTBDiagSpringBoardBundleID];
-    } @catch (NSException *e) {
-        [s appendFormat:@"⚠️ TFInjector threw: %@\n", e];
+    NSArray<NSString *> *leafs = [TBTweakInstaller installedLeafs];
+    [s appendFormat:@"  Tweak folder: %@\n", [TBTweakInstaller dynamicLibrariesDir]];
+    if (leafs.count == 0) {
+        [s appendString:@"  No TrollBox tweak installed (ClearShot gestures and "
+                        @"Clear All in the app switcher are off).\n"];
         return s;
     }
-    if (!leafs || leafs.count == 0) {
-        [s appendString:@"  SpringBoard is untouched — no TFInjector dylibs "
-                        @"staged. Clear All and ClearShot native-gesture "
-                        @"bypass are inactive.\n"];
-        return s;
-    }
-    [s appendFormat:@"  %lu dylib(s) injected into SpringBoard:\n",
-                    (unsigned long)leafs.count];
-    for (NSString *leaf in leafs) {
-        [s appendFormat:@"    • %@\n", leaf];
-    }
+    for (NSString *leaf in leafs) [s appendFormat:@"    • %@\n", leaf];
     return s;
 }
 
 // ============================================================================
-// roothide Bootstrap presence. Several features (SpringBoard hooks for
+// Jailbreak presence. Several features (SpringBoard hooks for
 // ClearShot's 3-finger-swipe screenshot / video record, Clear All) only
 // work on a Bootstrap-capable device. The UI greys those features out
 // when Bootstrap isn't detected, so the diagnostic surfaces the same
@@ -191,8 +179,6 @@ extern int kTBSetgidErrno;
 
 + (NSString *)writabilityBlock {
     NSArray *paths = @[
-        @"/Library/ControlCenter/Bundles",                    // ClearShot
-        @"/Library/LaunchDaemons",                             // ResSetter boot daemon
         @"/var/mobile/Library/Preferences",                    // ResSetter gfx plist
         @"/var/Managed Preferences/mobile",                    // Don't-Lock-After-Respring
         @"/var/mobile/Library/Caches/MappedImageCache/Persistent", // Badge Color
@@ -222,7 +208,7 @@ extern int kTBSetgidErrno;
             // a signal the sandbox isn't fully off).
             if (existsErrno == ENOENT) {
                 marker = @"— ";
-                extra = @"  (does not exist — rootSpawn mkdir will create)";
+                extra = @"  (does not exist)";
             } else {
                 marker = @"— ";
                 extra = [NSString stringWithFormat:@"  (F_OK errno=%d %s)",
@@ -284,10 +270,10 @@ extern int kTBSetgidErrno;
     [r appendString:@"\n─── rootSpawn liveness ───\n"];
     [r appendString:[self rootSpawnLivenessBlock]];
 
-    [r appendString:@"\n─── SpringBoard injection ───\n"];
+    [r appendString:@"\n─── TrollBox tweaks (jailbreak) ───\n"];
     [r appendString:[self springBoardInjectionBlock]];
 
-    [r appendString:@"\n─── roothide Bootstrap ───\n"];
+    [r appendString:@"\n─── Jailbreak ───\n"];
     [r appendString:[self bootstrapBlock]];
 
     [r appendString:@"\n─── Section diagnostics ───\n"];

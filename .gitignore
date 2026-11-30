@@ -5,3 +5,5 @@ dist/
 *.ipa
 *.tipa
 .DS_Store
+MYbloXX/Profiles/
+Resources/AdBlock/

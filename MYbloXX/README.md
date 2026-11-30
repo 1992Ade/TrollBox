@@ -23,17 +23,19 @@ PAC/                         ← 4 PAC files (JavaScript), ~2.3 MB each
   MYbloXXnoFBnoXXX.pac         noFB + noXXX combined
 
 Templates/                   ← mobileconfig payload skeletons
-  proxy-payload.plist          Global HTTP Proxy payload; ABMainViewController
-                               fills in ProxyPACURL at install time
-  tvos-beta-payload.plist      "iOS updates blocker" via the classic fake
-                               tvOS Beta Software Profile trick
+  proxy-payload.plist          Global HTTP Proxy payload (ProxyPACURL filled
+                               by the generator; PAC fallback allowed)
+  tvos-beta-payload.plist      "Block iOS updates": MYbloXX's tvOS Beta
+                               Software Profile payload, verbatim
 
 scripts/
   merge-stevenblack.py         Refreshes the 4 PACs with a fresh StevenBlack
                                hosts file (run by the GitHub Actions workflow
                                before each build)
-  generate-mobileconfigs.py    Pre-builds the 8 .mobileconfig files attached
-                               to each GitHub Release (one per toggle combo)
+  generate-mobileconfigs.py    Builds the 16 .mobileconfig files (4 filters x
+                               OTA x GitHub/local source); CI signs them,
+                               embeds them in the app and attaches them to
+                               the release
 ```
 
 ## PAC file format

@@ -2,6 +2,9 @@
 #import "TBSupervisionManager.h"
 #import "TBProcessUtils.h"
 #import "TBLocalHTTPServer.h"
+#import "TBPACServer.h"
+#import "TBTheme.h"
+#import "TBL10n.h"
 
 // Private MCProfileConnection — we have the entitlement
 // com.apple.managedconfiguration.profiled-access which lets us install /
@@ -19,19 +22,18 @@ static NSString * const kABToggleNoFB       = @"TBABToggleNoFB";
 static NSString * const kABToggleNoXXX      = @"TBABToggleNoXXX";
 static NSString * const kABToggleNoOTA      = @"TBABToggleNoOTA";
 static NSString * const kABLastRefreshDate  = @"TBABLastStevenBlackRefresh";
+// 2.1.0 — blocklist source: YES = local server on the iPhone, NO = GitHub.
+NSString * const kABSourceLocalKey = @"TBABSourceLocal";
 
-// Identifier that must match the one in our proxy-payload.plist template.
-static NSString * const kABProfileIdentifier = @"com.trollbox.adblock";
+// Must match generate-mobileconfigs.py. The pre-2.1.0 in-app builder used
+// com.trollbox.adblock — still recognised for status / removal.
+static NSString * const kABProfileIdentifier       = @"com.rockylabs.trollbox.adblock";
+static NSString * const kABLegacyProfileIdentifier = @"com.trollbox.adblock";
 
 // Sandbox location where a user-refreshed PAC is cached. If present, overrides
 // the bundled baseline.
 static NSString *ABSandboxPACPath(NSString *baseName) {
-    NSArray *dirs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory,
-                                                         NSUserDomainMask, YES);
-    NSString *dir = [dirs.firstObject stringByAppendingPathComponent:@"AdBlockPACs"];
-    [[NSFileManager defaultManager] createDirectoryAtPath:dir
-                              withIntermediateDirectories:YES attributes:nil error:nil];
-    return [dir stringByAppendingPathComponent:
+    return [[TBPACServer updatedPACDirectory] stringByAppendingPathComponent:
             [NSString stringWithFormat:@"Updated_%@", baseName]];
 }
 
@@ -40,6 +42,7 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
 @property (strong, nonatomic) UISwitch *noXXXSwitch;
 @property (strong, nonatomic) UISwitch *noOTASwitch;
 @property (strong, nonatomic) UISwitch *superviseSwitch;
+@property (strong, nonatomic) UISwitch *localSourceSwitch;
 @end
 
 @implementation ABMainViewController
@@ -52,15 +55,18 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"Ad Blocking";
-    self.view.backgroundColor = [UIColor colorWithRed:0.08 green:0.08 blue:0.12 alpha:1.0];
-    self.tableView.backgroundColor = self.view.backgroundColor;
+    self.title = TBL(@"Ad Blocking");
+    [TBTheme applyToViewController:self];
+    self.tableView.backgroundColor = [TBTheme background];
 
     NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
     self.noFBSwitch  = [self switchOn:[d boolForKey:kABToggleNoFB]];
     self.noXXXSwitch = [self switchOn:[d boolForKey:kABToggleNoXXX]];
     self.noOTASwitch = [self switchOn:[d boolForKey:kABToggleNoOTA]];
     self.superviseSwitch = [self switchOn:[TBSupervisionManager isSupervised]];
+    self.localSourceSwitch = [self switchOn:[d boolForKey:kABSourceLocalKey]];
+    [self.localSourceSwitch addTarget:self action:@selector(didToggleSource:)
+                     forControlEvents:UIControlEventValueChanged];
 
     [self.noFBSwitch  addTarget:self action:@selector(didToggleFilter:)
                 forControlEvents:UIControlEventValueChanged];
@@ -75,7 +81,28 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     self.superviseSwitch.on = [TBSupervisionManager isSupervised];
+    [TBTheme applyToViewController:self];
+    self.tableView.backgroundColor = [TBTheme background];
+    // Local source: restart the on-device server if iOS stopped it.
+    if ([self isLocalSource] && [self isProfileInstalled]) {
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+            [TBPACServer ensureRunning];
+            dispatch_async(dispatch_get_main_queue(), ^{ [self.tableView reloadData]; });
+        });
+    }
     [self.tableView reloadData];
+}
+
+- (BOOL)isLocalSource {
+    return [[NSUserDefaults standardUserDefaults] boolForKey:kABSourceLocalKey];
+}
+
+// Date the bundled blocklist was built (written by the Makefile).
+- (NSString *)bundledListDate {
+    NSString *p = [[TBPACServer bundledPACDirectory] stringByAppendingPathComponent:@"BUILD_DATE"];
+    NSString *d = [[NSString stringWithContentsOfFile:p encoding:NSUTF8StringEncoding error:nil]
+                   stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    return d.length ? d : @"?";
 }
 
 - (UISwitch *)switchOn:(BOOL)on {
@@ -86,61 +113,53 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
 
 #pragma mark - Table sections
 
-// 0: Preamble + Enable (+ Status)
+// 0: Status
 // 1: Filters (3 toggles)
-// 2: Supervision (status + toggle)
-// 3: Install / Remove / Refresh
-// 4: Blocklist maintenance (dates + refresh button)
+// 2: Blocklist source (GitHub / local)
+// 3: Supervision (status + toggle)
+// 4: Install / Remove
+// 5: Blocklist maintenance (dates + refresh button)
 
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 5; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 6; }
 
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s {
     switch (s) {
-        case 0: return 1;   // status
-        case 1: return 3;   // noFB, noXXX, noOTA
-        case 2: return 2;   // status + toggle
-        case 3: return 2;   // generate+install, remove
-        case 4: return 2;   // date row + refresh button
+        case 0: return 1;
+        case 1: return 3;
+        case 2: return 1;
+        case 3: return 2;
+        case 4: return 2;
+        case 5: return 3;
     }
     return 0;
 }
 
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {
     switch (s) {
-        case 1: return @"Filters";
-        case 2: return @"Supervision";
-        case 3: return @"Profile";
-        case 4: return @"Blocklist maintenance";
+        case 1: return TBL(@"Filters");
+        case 2: return TBL(@"Blocklist source");
+        case 3: return TBL(@"Supervision");
+        case 4: return TBL(@"Profile");
+        case 5: return TBL(@"Blocklist maintenance");
     }
     return nil;
 }
 
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
     if (s == 0) {
-        return @"Blocks ads, trackers, crypto-miners and anti-revoke "
-               @"endpoints system-wide via a Global HTTP Proxy profile "
-               @"(MYbloXX mechanism, PACs embedded locally — ~83,000 "
-               @"domains merged from MYbloXX + StevenBlack). No MITM, no "
-               @"HTTPS decryption, no third-party server sees your traffic.";
+        return TBL(@"Blocks ads, trackers, crypto-miners and anti-revoke endpoints system-wide with a Global HTTP Proxy profile (MYbloXX mechanism) using the MYbloXX + StevenBlack lists. The filtering decision is made on the iPhone: no MITM, no HTTPS decryption, no third-party server sees which sites you visit. Apps that ignore the system proxy are not filtered.");
     }
     if (s == 1) {
-        return @"• Allow Facebook/Instagram login: unblocks only "
-               @"graph.facebook.com + graph.instagram.com (the login SDK "
-               @"endpoints). Keeps all FB tracking blocked.\n"
-               @"• Block adult content: adds ~45 wildcard filters on top "
-               @"of the baseline.\n"
-               @"• Block iOS updates: installs a fake tvOS Beta Software "
-               @"Profile that silences Software Update. Reversible.";
+        return TBL(@"• Allow Facebook/Instagram login: unblocks only graph.facebook.com + graph.instagram.com.\n• Block adult content: adds ~45 wildcard filters.\n• Block iOS updates: adds MYbloXX's tvOS Beta Software Profile payload, which silences Software Update. Reversible.");
     }
     if (s == 2) {
-        return @"iOS only accepts the Global HTTP Proxy payload on a "
-               @"supervised device. TrollBox spoofs supervision by writing "
-               @"a plist (same mechanism as the Supervise tab).";
+        return TBL(@"OFF — GitHub: iOS downloads the list from TrollBox's GitHub release (updated by every build). Always available; GitHub only sees your IP address.\nON — Local: TrollBox serves the list from this iPhone (127.0.0.1), nothing leaves the device. The local server stops at every reboot: open TrollBox once after restarting your iPhone. Until then the network works without filtering.\nChanging the source requires re-installing the profile.");
     }
-    if (s == 4) {
-        return @"The app ships with a baseline merged at build time. Tap "
-               @"Refresh to pull a fresher StevenBlack list and merge it "
-               @"in-place. Re-apply the profile after refreshing.";
+    if (s == 3) {
+        return TBL(@"iOS only accepts the Global HTTP Proxy payload on a supervised device. TrollBox spoofs supervision (same mechanism as the Supervise section).");
+    }
+    if (s == 5) {
+        return TBL(@"Refresh downloads the latest StevenBlack list and rebuilds the local list. Installing the profile always tries a refresh first.");
     }
     return nil;
 }
@@ -149,76 +168,90 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
     UITableViewCell *cell = [[UITableViewCell alloc]
                               initWithStyle:UITableViewCellStyleSubtitle
                              reuseIdentifier:nil];
-    cell.backgroundColor = [UIColor colorWithWhite:0.14 alpha:1.0];
-    cell.textLabel.textColor = [UIColor whiteColor];
-    cell.detailTextLabel.textColor = [UIColor lightGrayColor];
+    [TBTheme applyToTableCell:cell];
+    cell.detailTextLabel.numberOfLines = 0;
 
     if (ip.section == 0) {
         BOOL installed = [self isProfileInstalled];
-        cell.textLabel.text = installed ? @"✅ Profile installed" : @"❌ No profile installed";
-        cell.detailTextLabel.text = installed
-            ? [self currentConfigurationSummary]
-            : @"Pick filters below, then tap Install.";
+        cell.textLabel.text = installed ? TBL(@"✅ Profile installed") : TBL(@"❌ No profile installed");
+        if (installed && [self isLocalSource]) {
+            BOOL up = [TBPACServer isRunning];
+            cell.detailTextLabel.text = [NSString stringWithFormat:@"%@\n%@", [self currentConfigurationSummary],
+                up ? TBL(@"Local list server running") : TBL(@"⚠️ Local list server stopped — reopen this screen to restart it")];
+        } else {
+            cell.detailTextLabel.text = installed ? [self currentConfigurationSummary]
+                                                  : TBL(@"Pick filters below, then tap Install.");
+        }
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
 
     } else if (ip.section == 1) {
         if (ip.row == 0) {
-            cell.textLabel.text = @"Allow Facebook/Instagram login";
+            cell.textLabel.text = TBL(@"Allow Facebook/Instagram login");
             cell.accessoryView = self.noFBSwitch;
         } else if (ip.row == 1) {
-            cell.textLabel.text = @"Block adult content";
+            cell.textLabel.text = TBL(@"Block adult content");
             cell.accessoryView = self.noXXXSwitch;
         } else {
-            cell.textLabel.text = @"Block iOS updates (tvOS Beta trick)";
+            cell.textLabel.text = TBL(@"Block iOS updates");
             cell.accessoryView = self.noOTASwitch;
         }
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
 
     } else if (ip.section == 2) {
+        cell.textLabel.text = TBL(@"Local list (on this iPhone)");
+        cell.detailTextLabel.text = [self isLocalSource] ? @"http://127.0.0.1:47321" : TBL(@"GitHub release");
+        cell.accessoryView = self.localSourceSwitch;
+        cell.selectionStyle = UITableViewCellSelectionStyleNone;
+
+    } else if (ip.section == 3) {
         if (ip.row == 0) {
             if ([TBSupervisionManager isSupervisedByExternalMDM]) {
-                cell.textLabel.text = @"⚠️ External MDM detected";
-                cell.detailTextLabel.text = @"Don't override — your MDM may push policies.";
+                cell.textLabel.text = TBL(@"⚠️ External MDM detected");
+                cell.detailTextLabel.text = TBL(@"Don't override — your MDM may push policies.");
             } else if ([TBSupervisionManager isSupervised]) {
                 NSString *org = [TBSupervisionManager organizationName];
-                cell.textLabel.text = @"✅ Supervised (spoofed by TrollBox)";
-                cell.detailTextLabel.text = org.length ? org : @"No organisation name set.";
+                cell.textLabel.text = TBL(@"✅ Supervised (spoofed by TrollBox)");
+                cell.detailTextLabel.text = org.length ? org : TBL(@"No organisation name set.");
             } else {
-                cell.textLabel.text = @"❌ Not supervised";
-                cell.detailTextLabel.text = @"Required for ad blocking profile install.";
+                cell.textLabel.text = TBL(@"❌ Not supervised");
+                cell.detailTextLabel.text = TBL(@"Required for ad blocking profile install.");
             }
             cell.selectionStyle = UITableViewCellSelectionStyleNone;
         } else {
-            cell.textLabel.text = @"Spoof supervision";
+            cell.textLabel.text = TBL(@"Spoof supervision");
             cell.accessoryView = self.superviseSwitch;
             cell.selectionStyle = UITableViewCellSelectionStyleNone;
         }
 
-    } else if (ip.section == 3) {
+    } else if (ip.section == 4) {
         if (ip.row == 0) {
-            cell.textLabel.text = @"Generate & install profile";
+            cell.textLabel.text = TBL(@"Install profile");
             cell.textLabel.textColor = [UIColor systemBlueColor];
         } else {
-            cell.textLabel.text = @"Remove profile";
+            cell.textLabel.text = TBL(@"Remove profile");
             cell.textLabel.textColor = [UIColor systemOrangeColor];
         }
         cell.textLabel.textAlignment = NSTextAlignmentCenter;
 
-    } else { // section 4
+    } else {
         if (ip.row == 0) {
+            cell.textLabel.text = TBL(@"Built-in list");
+            cell.detailTextLabel.text = [self bundledListDate];
+            cell.selectionStyle = UITableViewCellSelectionStyleNone;
+        } else if (ip.row == 1) {
             NSDate *last = [[NSUserDefaults standardUserDefaults] objectForKey:kABLastRefreshDate];
-            cell.textLabel.text = @"Last in-app refresh";
+            cell.textLabel.text = TBL(@"Last refresh");
             if (last) {
                 NSDateFormatter *fmt = [[NSDateFormatter alloc] init];
                 fmt.dateStyle = NSDateFormatterMediumStyle;
                 fmt.timeStyle = NSDateFormatterShortStyle;
                 cell.detailTextLabel.text = [fmt stringFromDate:last];
             } else {
-                cell.detailTextLabel.text = @"never (using bundled baseline)";
+                cell.detailTextLabel.text = TBL(@"never (built-in list in use)");
             }
             cell.selectionStyle = UITableViewCellSelectionStyleNone;
         } else {
-            cell.textLabel.text = @"Refresh blocklist from StevenBlack";
+            cell.textLabel.text = TBL(@"Refresh blocklist from StevenBlack");
             cell.textLabel.textColor = [UIColor systemGreenColor];
             cell.textLabel.textAlignment = NSTextAlignmentCenter;
         }
@@ -228,9 +261,9 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
 
 - (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
     [tv deselectRowAtIndexPath:ip animated:YES];
-    if (ip.section == 3 && ip.row == 0) [self doInstallProfile];
-    else if (ip.section == 3 && ip.row == 1) [self doRemoveProfile];
-    else if (ip.section == 4 && ip.row == 1) [self doRefreshStevenBlack];
+    if (ip.section == 4 && ip.row == 0) [self doInstallProfile];
+    else if (ip.section == 4 && ip.row == 1) [self doRemoveProfile];
+    else if (ip.section == 5 && ip.row == 2) [self doRefreshStevenBlackThen:nil];
 }
 
 #pragma mark - Toggle handlers
@@ -243,11 +276,22 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
     [d synchronize];
 }
 
+- (void)didToggleSource:(UISwitch *)sw {
+    [[NSUserDefaults standardUserDefaults] setBool:sw.on forKey:kABSourceLocalKey];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+    if (!sw.on) [TBPACServer stop];
+    [self.tableView reloadData];
+    if ([self isProfileInstalled]) {
+        [self alert:TBL(@"Re-install the profile")
+            message:TBL(@"The installed profile still points to the previous source. Tap Install profile to switch.")];
+    }
+}
+
 - (void)didToggleSupervise:(UISwitch *)sw {
     if ([TBSupervisionManager isSupervisedByExternalMDM]) {
-        [self alert:@"External MDM"
-            message:@"This device is supervised by an external MDM. "
-                    @"TrollBox won't overwrite that configuration."];
+        [self alert:TBL(@"External MDM")
+            message:TBL(@"This device is supervised by an external MDM. "
+                    @"TrollBox won't overwrite that configuration.")];
         sw.on = YES;
         return;
     }
@@ -259,12 +303,12 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
         ok = [TBSupervisionManager unsupervise:&err];
     }
     if (!ok) {
-        [self alert:@"Supervision write failed"
+        [self alert:TBL(@"Supervision write failed")
             message:err.localizedDescription ?: @"unknown"];
         sw.on = !sw.on;
         return;
     }
-    [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:2]
+    [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:3]
                   withRowAnimation:UITableViewRowAnimationAutomatic];
 }
 
@@ -384,7 +428,8 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
                 continue;
             }
             if ([ident isKindOfClass:[NSString class]] &&
-                [ident isEqualToString:kABProfileIdentifier]) {
+                ([ident isEqualToString:kABProfileIdentifier] ||
+                 [ident isEqualToString:kABLegacyProfileIdentifier])) {
                 return YES;
             }
         }
@@ -397,13 +442,74 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
 - (void)doInstallProfile {
     // 0. Must be supervised.
     if (![TBSupervisionManager isSupervised]) {
-        [self alert:@"Supervision required"
-            message:@"Turn on \"Spoof supervision\" in the Supervision "
-                    @"section above first. iOS refuses the Global HTTP "
-                    @"Proxy payload on non-supervised devices."];
+        [self alert:TBL(@"Supervision required")
+            message:TBL(@"Turn on \"Spoof supervision\" first. iOS refuses the Global HTTP Proxy payload on non-supervised devices.")];
         return;
     }
+    if ([self isLocalSource]) [self prepareLocalThenInstall];
+    else                      [self prepareGitHubThenInstall];
+}
 
+// Local source: refresh the list first; if that fails, offer the built-in
+// list (with its build date). Then make sure the local server is up.
+- (void)prepareLocalThenInstall {
+    [self doRefreshStevenBlackThen:^(BOOL ok) {
+        void (^go)(void) = ^{
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                BOOL up = [TBPACServer ensureRunning];
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    if (!up) {
+                        [self alert:TBL(@"Local server failed")
+                            message:TBL(@"TrollBox couldn't start its local list server. Switch the blocklist source to GitHub, or try again.")];
+                        return;
+                    }
+                    [self chooseInstallRoute];
+                });
+            });
+        };
+        if (ok) { go(); return; }
+        UIAlertController *ac = [UIAlertController
+            alertControllerWithTitle:TBL(@"Couldn't refresh the list")
+                             message:TBLF(@"Install with the built-in list from %@ instead?", [self bundledListDate])
+                      preferredStyle:UIAlertControllerStyleAlert];
+        [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+        [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Use built-in list") style:UIAlertActionStyleDefault
+                                             handler:^(UIAlertAction *x) { go(); }]];
+        [self presentViewController:ac animated:YES completion:nil];
+    }];
+}
+
+// GitHub source: check that the list is online before installing. If
+// it isn't, offer the local source with the built-in list.
+- (void)prepareGitHubThenInstall {
+    NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:
+        @"https://github.com/1992Ade/TrollBox/releases/latest/download/%@", [self pickedPACBaseName]]];
+    NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:url];
+    req.HTTPMethod = @"HEAD";
+    req.timeoutInterval = 15;
+    [[[NSURLSession sharedSession] dataTaskWithRequest:req
+        completionHandler:^(NSData *d, NSURLResponse *r, NSError *e) {
+        NSInteger code = [r isKindOfClass:[NSHTTPURLResponse class]] ? ((NSHTTPURLResponse *)r).statusCode : 0;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (code >= 200 && code < 400) { [self chooseInstallRoute]; return; }
+            UIAlertController *ac = [UIAlertController
+                alertControllerWithTitle:TBL(@"GitHub list unreachable")
+                                 message:TBLF(@"Use the local list instead (built-in list from %@, refreshed if possible)?", [self bundledListDate])
+                          preferredStyle:UIAlertControllerStyleAlert];
+            [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+            [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Use local list") style:UIAlertActionStyleDefault
+                                                 handler:^(UIAlertAction *x) {
+                self.localSourceSwitch.on = YES;
+                [[NSUserDefaults standardUserDefaults] setBool:YES forKey:kABSourceLocalKey];
+                [self.tableView reloadData];
+                [self prepareLocalThenInstall];
+            }]];
+            [self presentViewController:ac animated:YES completion:nil];
+        });
+    }] resume];
+}
+
+- (void)chooseInstallRoute {
     // Two install paths only:
     //   1. Localhost HTTP server + Safari — we spin up a 127.0.0.1
     //      listener that serves our in-app-built mobileconfig with the
@@ -411,27 +517,20 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
     //      Settings → Profile Downloaded.
     //   2. Save to Files — user installs manually from Files afterwards.
     UIAlertController *choose = [UIAlertController
-        alertControllerWithTitle:@"Install the AdBlocking profile"
-                         message:@"Two ways to install:\n\n"
-                                 @"1. Localhost + Safari: we serve the "
-                                 @"profile locally and open Safari on "
-                                 @"it. Safari routes it to Settings → "
-                                 @"Profile Downloaded.\n\n"
-                                 @"2. Save to Files: we save the profile "
-                                 @"to a folder you pick. Then you tap "
-                                 @"it in Files to install."
+        alertControllerWithTitle:TBL(@"Install the Ad Blocking profile")
+                         message:TBL(@"1. Safari: TrollBox opens the profile in Safari, which sends it to Settings → Profile Downloaded.\n\n2. Save to Files: save the profile, then tap it in Files (at the root of On My iPhone) to install.")
                   preferredStyle:UIAlertControllerStyleActionSheet];
-    [choose addAction:[UIAlertAction actionWithTitle:@"Localhost + Safari"
+    [choose addAction:[UIAlertAction actionWithTitle:TBL(@"Safari")
                                                style:UIAlertActionStyleDefault
                                              handler:^(UIAlertAction *a) {
         [self doInstallProfileInApp];   // builds profileData then calls installViaLocalHTTPServer:
     }]];
-    [choose addAction:[UIAlertAction actionWithTitle:@"Save to Files"
+    [choose addAction:[UIAlertAction actionWithTitle:TBL(@"Save to Files")
                                                style:UIAlertActionStyleDefault
                                              handler:^(UIAlertAction *a) {
         [self buildAndShareToFiles];
     }]];
-    [choose addAction:[UIAlertAction actionWithTitle:@"Cancel"
+    [choose addAction:[UIAlertAction actionWithTitle:TBL(@"Cancel")
                                                style:UIAlertActionStyleCancel handler:nil]];
     choose.popoverPresentationController.sourceView = self.view;
     choose.popoverPresentationController.sourceRect =
@@ -469,10 +568,10 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
             @"to see the status change to \"Installed\".",
          filename];
     UIAlertController *ac = [UIAlertController
-        alertControllerWithTitle:@"Next: install from Files"
+        alertControllerWithTitle:TBL(@"Next: install from Files")
                          message:steps
                   preferredStyle:UIAlertControllerStyleAlert];
-    [ac addAction:[UIAlertAction actionWithTitle:@"Open Settings"
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Open Settings")
                                            style:UIAlertActionStyleDefault
                                          handler:^(UIAlertAction *a) {
         [[UIApplication sharedApplication] openURL:
@@ -480,7 +579,7 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
                                            options:@{}
                                  completionHandler:nil];
     }]];
-    [ac addAction:[UIAlertAction actionWithTitle:@"OK"
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"OK")
                                            style:UIAlertActionStyleCancel
                                          handler:nil]];
     [self presentViewController:ac animated:YES completion:nil];
@@ -496,17 +595,38 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
 //     iOS fetches the fresh merged PAC at proxy resolution time. We
 //     don't inline the PAC as a data: URL because iOS 14+ rejects
 //     those for ProxyPACURL.
+- (NSString *)pickedProfileFileName {
+    BOOL noFB  = self.noFBSwitch.on;
+    BOOL noXXX = self.noXXXSwitch.on;
+    NSString *flavor = (noFB && noXXX) ? @"noFBnoXXX" : noFB ? @"noFB" : noXXX ? @"noXXX" : @"Standard";
+    return [NSString stringWithFormat:@"TrollBoxAdBlock-%@%@-%@.mobileconfig", flavor,
+            self.noOTASwitch.on ? @"-noOTA" : @"", [self isLocalSource] ? @"local" : @"github"];
+}
+
+// 2.1.0 — the 16 profile variants are generated and CMS-signed by CI
+// (MYbloXX/scripts/generate-mobileconfigs.py) and embedded in the app, so
+// they open as profiles from Files as well as Safari. The in-app builder
+// below is only a fallback for local builds without CI assets (unsigned:
+// Safari route only).
 - (NSData *)buildProfileData {
+    NSString *signedPath = [[[NSBundle mainBundle] bundlePath] stringByAppendingPathComponent:
+        [@"AdBlock/Profiles" stringByAppendingPathComponent:[self pickedProfileFileName]]];
+    NSData *signedData = [NSData dataWithContentsOfFile:signedPath];
+    if (signedData.length) return signedData;
+    return [self buildUnsignedProfileData];
+}
+
+- (NSData *)buildUnsignedProfileData {
     NSString *pacName = [self pickedPACBaseName];   // e.g. MYbloXX.pac
-    NSString *pacURL = [NSString stringWithFormat:
-        @"https://github.com/1992Ade/TrollBox/releases/latest/download/%@",
-        pacName];
+    NSString *pacURL = [self isLocalSource]
+        ? [NSString stringWithFormat:@"http://127.0.0.1:%u/%@", kABLocalPACPort, pacName]
+        : [NSString stringWithFormat:@"https://github.com/1992Ade/TrollBox/releases/latest/download/%@", pacName];
 
     NSString *proxyTplPath = [self templatePath:@"proxy-payload.plist"];
     NSMutableDictionary *proxyPayload = [[NSMutableDictionary alloc]
         initWithContentsOfFile:proxyTplPath];
     if (!proxyPayload) {
-        [self alert:@"Template missing"
+        [self alert:TBL(@"Template missing")
             message:[NSString stringWithFormat:
                      @"proxy-payload.plist template not found at:\n%@",
                      proxyTplPath]];
@@ -546,7 +666,7 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
                                          options:0
                                            error:&plistErr];
     if (!profileData) {
-        [self alert:@"Serialize failed"
+        [self alert:TBL(@"Serialize failed")
             message:plistErr.localizedDescription ?: @"unknown"];
         return nil;
     }
@@ -581,9 +701,9 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
                  contentType:@"application/x-apple-aspen-config"
                         path:@"/TrollBoxAdBlock.mobileconfig"];
     if (!url) {
-        [self alert:@"Localhost server failed"
-            message:@"Couldn't bind to 127.0.0.1. Try the Files path "
-                    @"instead."];
+        [self alert:TBL(@"Localhost server failed")
+            message:TBL(@"Couldn't bind to 127.0.0.1. Try the Files path "
+                    @"instead.")];
         return;
     }
     // Safari is the only browser we're sure will recognise the PKCS#7
@@ -592,7 +712,7 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
                               completionHandler:^(BOOL ok) {
         if (!ok) {
             dispatch_async(dispatch_get_main_queue(), ^{
-                [self alert:@"Safari refused the URL"
+                [self alert:TBL(@"Safari refused the URL")
                     message:url.absoluteString];
             });
         }
@@ -622,8 +742,8 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
     // private remove API throws on a missing profile on some iOS versions
     // and that uncaught NSException was crashing the whole app.
     if (![self isProfileInstalled]) {
-        [self alert:@"Nothing to remove"
-            message:@"No TrollBox Ad Blocking profile is currently installed."];
+        [self alert:TBL(@"Nothing to remove")
+            message:TBL(@"No TrollBox Ad Blocking profile is currently installed.")];
         return;
     }
 
@@ -656,16 +776,19 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
                 @"resolved on this iOS build."];
             return;
         }
-        NSInvocation *inv = [NSInvocation invocationWithMethodSignature:sig];
-        inv.target   = mc;
-        inv.selector = sel;
-        NSString *ident = kABProfileIdentifier;
-        NSError *__autoreleasing localErr = nil;
-        NSError *__autoreleasing *errPtr  = &localErr;
-        [inv setArgument:&ident  atIndex:2];
-        [inv setArgument:&errPtr atIndex:3];
-        [inv invoke];
-        err = localErr;
+        for (NSString *identifier in @[kABProfileIdentifier, kABLegacyProfileIdentifier]) {
+            NSInvocation *inv = [NSInvocation invocationWithMethodSignature:sig];
+            inv.target   = mc;
+            inv.selector = sel;
+            NSString *ident = identifier;
+            NSError *__autoreleasing localErr = nil;
+            NSError *__autoreleasing *errPtr  = &localErr;
+            [inv setArgument:&ident  atIndex:2];
+            [inv setArgument:&errPtr atIndex:3];
+            [inv invoke];
+            if (localErr && !err) err = localErr;
+        }
+        if (![self isProfileInstalled]) err = nil;
     } @catch (NSException *e) {
         threw = YES;
         threwReason = [NSString stringWithFormat:@"%@: %@", e.name, e.reason];
@@ -686,7 +809,8 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
         return;
     }
 
-    [self alert:@"Removed" message:@"Ad Blocking profile removed."];
+    [TBPACServer stop];
+    [self alert:TBL(@"Removed") message:TBL(@"Ad Blocking profile removed.")];
     [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:0]
                   withRowAnimation:UITableViewRowAnimationAutomatic];
 }
@@ -696,13 +820,13 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
 // can remove it themselves, no private API involved.
 - (void)offerSettingsRemovalWithReason:(NSString *)reason {
     UIAlertController *ac = [UIAlertController
-        alertControllerWithTitle:@"Remove via Settings"
+        alertControllerWithTitle:TBL(@"Remove via Settings")
                          message:[NSString stringWithFormat:
                                   @"%@\n\nOpen Settings → General → VPN & "
                                   @"Device Management to remove the profile "
                                   @"yourself.", reason]
                   preferredStyle:UIAlertControllerStyleAlert];
-    [ac addAction:[UIAlertAction actionWithTitle:@"Open Settings"
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Open Settings")
                                            style:UIAlertActionStyleDefault
                                          handler:^(UIAlertAction *a) {
         NSURL *u = [NSURL URLWithString:
@@ -715,7 +839,7 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
                                                options:@{} completionHandler:nil];
         }
     }]];
-    [ac addAction:[UIAlertAction actionWithTitle:@"Cancel"
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Cancel")
                                            style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:ac animated:YES completion:nil];
 }
@@ -736,36 +860,40 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
 
 #pragma mark - StevenBlack refresh
 
-- (void)doRefreshStevenBlack {
+- (void)doRefreshStevenBlackThen:(void (^_Nullable)(BOOL ok))done {
     UIAlertController *progress = [UIAlertController
-        alertControllerWithTitle:@"Refreshing"
-                         message:@"Downloading StevenBlack hosts…"
+        alertControllerWithTitle:TBL(@"Refreshing")
+                         message:TBL(@"Downloading StevenBlack hosts…")
                   preferredStyle:UIAlertControllerStyleAlert];
     [self presentViewController:progress animated:YES completion:nil];
 
     NSURL *url = [NSURL URLWithString:
         @"https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"];
-    NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithURL:url
+    NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:url];
+    req.timeoutInterval = 30;
+    NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithRequest:req
         completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 [progress dismissViewControllerAnimated:YES completion:^{
                     if (error || !data.length) {
-                        [self alert:@"Download failed"
+                        if (done) { done(NO); return; }
+                        [self alert:TBL(@"Download failed")
                             message:error.localizedDescription ?: @"empty response"];
                         return;
                     }
-                    [self mergeStevenBlackData:data];
+                    BOOL ok = [self mergeStevenBlackData:data quiet:(done != nil)];
+                    if (done) done(ok);
                 }];
             });
         }];
     [task resume];
 }
 
-- (void)mergeStevenBlackData:(NSData *)hostsData {
+- (BOOL)mergeStevenBlackData:(NSData *)hostsData quiet:(BOOL)quiet {
     NSString *hosts = [[NSString alloc] initWithData:hostsData encoding:NSUTF8StringEncoding];
     if (!hosts) {
-        [self alert:@"Parse failed" message:@"StevenBlack hosts file isn't UTF-8."];
-        return;
+        if (!quiet) [self alert:TBL(@"Parse failed") message:TBL(@"StevenBlack hosts file isn't UTF-8.")];
+        return NO;
     }
     // Parse "0.0.0.0 domain.tld" lines (ignoring comments / IPv6 / localhost).
     NSMutableSet *domains = [NSMutableSet set];
@@ -815,12 +943,12 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
     [[NSUserDefaults standardUserDefaults] synchronize];
     [self.tableView reloadData];
 
-    [self alert:@"Refreshed"
-        message:[NSString stringWithFormat:
-                 @"Updated %ld of 4 PACs with %lu fresh domains from "
-                 @"StevenBlack. Re-tap \"Generate & install profile\" to "
-                 @"apply.",
-                 (long)updated, (unsigned long)domains.count]];
+    if (!quiet) {
+        [self alert:TBL(@"Refreshed")
+            message:TBLF(@"Updated %ld of 4 lists with %lu domains from StevenBlack. The local list uses them right away.",
+                         (long)updated, (unsigned long)domains.count)];
+    }
+    return updated > 0;
 }
 
 - (NSString *)mergePAC:(NSString *)pac withDomains:(NSSet *)fresh isNoFB:(BOOL)isNoFB {
@@ -875,7 +1003,7 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
     UIAlertController *ac = [UIAlertController alertControllerWithTitle:title
                                                                 message:msg
                                                          preferredStyle:UIAlertControllerStyleAlert];
-    [ac addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"OK") style:UIAlertActionStyleDefault handler:nil]];
     [self presentViewController:ac animated:YES completion:nil];
 }
 

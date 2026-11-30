@@ -1,4 +1,6 @@
 #import "ADMainViewController.h"
+#import "TBTheme.h"
+#import "TBL10n.h"
 #import "TBDiagnosticsManager.h"
 #import <sys/sysctl.h>
 #import <sys/mount.h>
@@ -54,8 +56,8 @@ extern CFDictionaryRef IOPSGetPowerSourceDescription(CFTypeRef blob, CFTypeRef p
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"About Device";
-    self.view.backgroundColor = [UIColor colorWithRed:0.08 green:0.08 blue:0.12 alpha:1.0];
+    self.title = TBL(@"About Device");
+    [TBTheme applyToViewController:self];
     self.tableView.backgroundColor = self.view.backgroundColor;
 
     self.navigationItem.rightBarButtonItem =
@@ -125,7 +127,7 @@ extern CFDictionaryRef IOPSGetPowerSourceDescription(CFTypeRef blob, CFTypeRef p
 
 - (ADSection *)batterySection {
     ADSection *sec = [ADSection new];
-    sec.title = @"Battery";
+    sec.title = TBL(@"Battery");
     NSMutableArray *rows = [NSMutableArray array];
 
     UIDevice *dev = [UIDevice currentDevice];
@@ -139,10 +141,9 @@ extern CFDictionaryRef IOPSGetPowerSourceDescription(CFTypeRef blob, CFTypeRef p
         case UIDeviceBatteryStateFull:      stateStr = @"Full"; break;
     }
     if (level >= 0) {
-        [rows addObject:@[@"Current charge",
-                          [NSString stringWithFormat:@"%.0f%%", level * 100]]];
+        [rows addObject:@[TBL(@"Current charge"), [NSString stringWithFormat:@"%.0f%%", level * 100]]];
     }
-    [rows addObject:@[@"State", stateStr]];
+    [rows addObject:@[TBL(@"State"), stateStr]];
 
     // Private IOKit path — only works with our entitlements.
     CFTypeRef blob = IOPSCopyPowerSourcesInfo();
@@ -162,50 +163,40 @@ extern CFDictionaryRef IOPSGetPowerSourceDescription(CFTypeRef blob, CFTypeRef p
             NSNumber *instantAmp   = d[kIOPMPSInstantAmperageKey];
             NSDictionary *adapter  = d[kIOPMPSAdapterDetailsKey];
 
-            if (designMAh) [rows addObject:@[@"Design capacity",
-                                             [NSString stringWithFormat:@"%@ mAh", designMAh]]];
-            if (rawMAh)    [rows addObject:@[@"Current max",
-                                             [NSString stringWithFormat:@"%@ mAh", rawMAh]]];
+            if (designMAh) [rows addObject:@[TBL(@"Design capacity"), [NSString stringWithFormat:@"%@ mAh", designMAh]]];
+            if (rawMAh)    [rows addObject:@[TBL(@"Current max"), [NSString stringWithFormat:@"%@ mAh", rawMAh]]];
             if (nominalMAh && ![nominalMAh isEqual:rawMAh]) {
-                [rows addObject:@[@"Nominal charge",
-                                  [NSString stringWithFormat:@"%@ mAh", nominalMAh]]];
+                [rows addObject:@[TBL(@"Nominal charge"), [NSString stringWithFormat:@"%@ mAh", nominalMAh]]];
             }
             if (designMAh.doubleValue > 0 && rawMAh.doubleValue > 0) {
                 double pct = rawMAh.doubleValue / designMAh.doubleValue * 100.0;
-                [rows addObject:@[@"Battery health",
-                                  [NSString stringWithFormat:@"%.1f %%", pct]]];
+                [rows addObject:@[TBL(@"Battery health"), [NSString stringWithFormat:@"%.1f %%", pct]]];
             }
-            if (cycles)    [rows addObject:@[@"Cycle count", cycles.stringValue]];
-            if (voltageMV) [rows addObject:@[@"Voltage",
-                                             [NSString stringWithFormat:@"%.3f V",
+            if (cycles)    [rows addObject:@[TBL(@"Cycle count"), cycles.stringValue]];
+            if (voltageMV) [rows addObject:@[TBL(@"Voltage"), [NSString stringWithFormat:@"%.3f V",
                                               voltageMV.doubleValue / 1000.0]]];
             // Negative mA → discharging, positive → charging. iOS exposes
             // both an averaged `Amperage` and an instantaneous one; the
             // second updates every few hundred ms, the first is smoothed.
             if (amperage) {
-                [rows addObject:@[@"Current",
-                                  [NSString stringWithFormat:@"%+d mA",
+                [rows addObject:@[TBL(@"Current"), [NSString stringWithFormat:@"%+d mA",
                                    amperage.intValue]]];
             }
             if (instantAmp && ![instantAmp isEqual:amperage]) {
-                [rows addObject:@[@"Instant current",
-                                  [NSString stringWithFormat:@"%+d mA",
+                [rows addObject:@[TBL(@"Instant current"), [NSString stringWithFormat:@"%+d mA",
                                    instantAmp.intValue]]];
             }
             // Computed power. Only meaningful when BOTH V and A are set.
             if (voltageMV.doubleValue > 0 && amperage) {
                 double watts = (voltageMV.doubleValue / 1000.0) *
                                (amperage.doubleValue / 1000.0);
-                [rows addObject:@[@"Power",
-                                  [NSString stringWithFormat:@"%+.2f W", watts]]];
+                [rows addObject:@[TBL(@"Power"), [NSString stringWithFormat:@"%+.2f W", watts]]];
             }
-            if (temp) [rows addObject:@[@"Temperature",
-                                        [NSString stringWithFormat:@"%.1f °C",
+            if (temp) [rows addObject:@[TBL(@"Temperature"), [NSString stringWithFormat:@"%.1f °C",
                                          temp.doubleValue / 100.0]]];
             if (remaining && remaining.intValue > 0) {
                 int mins = remaining.intValue;
-                [rows addObject:@[@"Time remaining",
-                                  [NSString stringWithFormat:@"%d h %02d min",
+                [rows addObject:@[TBL(@"Time remaining"), [NSString stringWithFormat:@"%d h %02d min",
                                    mins / 60, mins % 60]]];
             }
             // Adapter details only appear when something is plugged in.
@@ -224,7 +215,7 @@ extern CFDictionaryRef IOPSGetPowerSourceDescription(CFTypeRef blob, CFTypeRef p
                     [desc appendString:@"wireless"];
                 }
                 if (desc.length == 0) [desc appendString:@"plugged in"];
-                [rows addObject:@[@"Adapter", desc]];
+                [rows addObject:@[TBL(@"Adapter"), desc]];
             }
         }
         if (list) CFRelease(list);
@@ -239,10 +230,10 @@ extern CFDictionaryRef IOPSGetPowerSourceDescription(CFTypeRef blob, CFTypeRef p
 
 - (ADSection *)diagnosticsSection {
     ADSection *sec = [ADSection new];
-    sec.title = @"Diagnostics";
+    sec.title = TBL(@"Diagnostics");
     // A single row, treated specially in cellForRow / didSelectRow to open
     // the TBDiagnosticsManager report in a scrollable sheet.
-    sec.rows = @[ @[@"Run full diagnostic report", @"opens →"] ];
+    sec.rows = @[ @[TBL(@"Run full diagnostic report"), @"opens →"] ];
     return sec;
 }
 
@@ -250,23 +241,22 @@ extern CFDictionaryRef IOPSGetPowerSourceDescription(CFTypeRef blob, CFTypeRef p
 
 - (ADSection *)deviceSection {
     ADSection *sec = [ADSection new];
-    sec.title = @"Device";
+    sec.title = TBL(@"Device");
     NSMutableArray *rows = [NSMutableArray array];
     UIDevice *dev = [UIDevice currentDevice];
 
-    [rows addObject:@[@"Name", dev.name]];
-    [rows addObject:@[@"Model", dev.model]];
+    [rows addObject:@[TBL(@"Name"), dev.name]];
+    [rows addObject:@[TBL(@"Model"), dev.model]];
 
     struct utsname sys;
     uname(&sys);
-    [rows addObject:@[@"Identifier",
-                      [NSString stringWithUTF8String:sys.machine]]];
-    [rows addObject:@[@"iOS", [NSString stringWithFormat:@"%@", dev.systemVersion]]];
+    [rows addObject:@[TBL(@"Identifier"), [NSString stringWithUTF8String:sys.machine]]];
+    [rows addObject:@[TBL(@"iOS"), [NSString stringWithFormat:@"%@", dev.systemVersion]]];
 
     char build[64] = {0};
     size_t bs = sizeof(build);
     if (sysctlbyname("kern.osversion", build, &bs, NULL, 0) == 0) {
-        [rows addObject:@[@"Build", [NSString stringWithUTF8String:build]]];
+        [rows addObject:@[TBL(@"Build"), [NSString stringWithUTF8String:build]]];
     }
 
     // Uptime
@@ -278,8 +268,7 @@ extern CFDictionaryRef IOPSGetPowerSourceDescription(CFTypeRef blob, CFTypeRef p
         int days  = (int)(up / 86400);
         int hours = (int)((up - days * 86400) / 3600);
         int mins  = (int)((up - days * 86400 - hours * 3600) / 60);
-        [rows addObject:@[@"Uptime",
-                          [NSString stringWithFormat:@"%dd %dh %dm", days, hours, mins]]];
+        [rows addObject:@[TBL(@"Uptime"), [NSString stringWithFormat:@"%dd %dh %dm", days, hours, mins]]];
     }
 
     sec.rows = rows;
@@ -290,19 +279,19 @@ extern CFDictionaryRef IOPSGetPowerSourceDescription(CFTypeRef blob, CFTypeRef p
 
 - (ADSection *)cpuSection {
     ADSection *sec = [ADSection new];
-    sec.title = @"CPU";
+    sec.title = TBL(@"CPU");
     NSMutableArray *rows = [NSMutableArray array];
 
     int ncpu = 0, nactive = 0;
     size_t sz = sizeof(int);
     sysctlbyname("hw.physicalcpu", &ncpu, &sz, NULL, 0);
     sysctlbyname("hw.activecpu", &nactive, &sz, NULL, 0);
-    [rows addObject:@[@"Physical cores", [NSString stringWithFormat:@"%d", ncpu]]];
-    [rows addObject:@[@"Active cores",   [NSString stringWithFormat:@"%d", nactive]]];
+    [rows addObject:@[TBL(@"Physical cores"), [NSString stringWithFormat:@"%d", ncpu]]];
+    [rows addObject:@[TBL(@"Active cores"), [NSString stringWithFormat:@"%d", nactive]]];
 
     char brand[128] = {0}; size_t bs = sizeof(brand);
     if (sysctlbyname("machdep.cpu.brand_string", brand, &bs, NULL, 0) == 0 && brand[0]) {
-        [rows addObject:@[@"CPU", [NSString stringWithUTF8String:brand]]];
+        [rows addObject:@[TBL(@"CPU"), [NSString stringWithUTF8String:brand]]];
     }
 
     sec.rows = rows;
@@ -313,11 +302,11 @@ extern CFDictionaryRef IOPSGetPowerSourceDescription(CFTypeRef blob, CFTypeRef p
 
 - (ADSection *)memorySection {
     ADSection *sec = [ADSection new];
-    sec.title = @"Memory";
+    sec.title = TBL(@"Memory");
     NSMutableArray *rows = [NSMutableArray array];
 
     int64_t total = [NSProcessInfo processInfo].physicalMemory;
-    [rows addObject:@[@"Total RAM", [self humanBytes:total]]];
+    [rows addObject:@[TBL(@"Total RAM"), [self humanBytes:total]]];
 
     vm_size_t pageSize;
     vm_statistics64_data_t vm;
@@ -327,9 +316,9 @@ extern CFDictionaryRef IOPSGetPowerSourceDescription(CFTypeRef blob, CFTypeRef p
                           (host_info64_t)&vm, &count) == KERN_SUCCESS) {
         uint64_t used = ((uint64_t)vm.active_count + vm.inactive_count +
                           vm.wire_count + vm.compressor_page_count) * pageSize;
-        [rows addObject:@[@"Used", [self humanBytes:used]]];
+        [rows addObject:@[TBL(@"Used"), [self humanBytes:used]]];
         uint64_t free = (uint64_t)vm.free_count * pageSize;
-        [rows addObject:@[@"Free", [self humanBytes:free]]];
+        [rows addObject:@[TBL(@"Free"), [self humanBytes:free]]];
     }
 
     sec.rows = rows;
@@ -340,7 +329,7 @@ extern CFDictionaryRef IOPSGetPowerSourceDescription(CFTypeRef blob, CFTypeRef p
 
 - (ADSection *)storageSection {
     ADSection *sec = [ADSection new];
-    sec.title = @"Storage";
+    sec.title = TBL(@"Storage");
     NSMutableArray *rows = [NSMutableArray array];
 
     struct statfs sfs;
@@ -348,9 +337,9 @@ extern CFDictionaryRef IOPSGetPowerSourceDescription(CFTypeRef blob, CFTypeRef p
         uint64_t totalBytes = (uint64_t)sfs.f_blocks * sfs.f_bsize;
         uint64_t freeBytes  = (uint64_t)sfs.f_bavail * sfs.f_bsize;
         uint64_t usedBytes  = totalBytes - freeBytes;
-        [rows addObject:@[@"Total", [self humanBytes:totalBytes]]];
-        [rows addObject:@[@"Used",  [self humanBytes:usedBytes]]];
-        [rows addObject:@[@"Free",  [self humanBytes:freeBytes]]];
+        [rows addObject:@[TBL(@"Total"), [self humanBytes:totalBytes]]];
+        [rows addObject:@[TBL(@"Used"), [self humanBytes:usedBytes]]];
+        [rows addObject:@[TBL(@"Free"), [self humanBytes:freeBytes]]];
     }
 
     sec.rows = rows;
@@ -361,7 +350,7 @@ extern CFDictionaryRef IOPSGetPowerSourceDescription(CFTypeRef blob, CFTypeRef p
 
 - (ADSection *)networkSection {
     ADSection *sec = [ADSection new];
-    sec.title = @"Network";
+    sec.title = TBL(@"Network");
     NSMutableArray *rows = [NSMutableArray array];
 
     struct ifaddrs *ifa_list = NULL;
@@ -376,14 +365,14 @@ extern CFDictionaryRef IOPSGetPowerSourceDescription(CFTypeRef blob, CFTypeRef p
             inet_ntop(AF_INET,
                       &((struct sockaddr_in *)ifa->ifa_addr)->sin_addr,
                       ip, sizeof(ip));
-            NSString *label = [name hasPrefix:@"en"]  ? @"Wi-Fi"
-                            : [name hasPrefix:@"pdp"] ? @"Cellular"
+            NSString *label = [name hasPrefix:@"en"]  ? TBL(@"Wi-Fi")
+                            : [name hasPrefix:@"pdp"] ? TBL(@"Cellular")
                                                      : name;
             [rows addObject:@[label, [NSString stringWithUTF8String:ip]]];
         }
         freeifaddrs(ifa_list);
     }
-    if (rows.count == 0) [rows addObject:@[@"Status", @"Not connected"]];
+    if (rows.count == 0) [rows addObject:@[TBL(@"Status"), @"Not connected"]];
 
     sec.rows = rows;
     return sec;
@@ -417,13 +406,13 @@ extern CFDictionaryRef IOPSGetPowerSourceDescription(CFTypeRef blob, CFTypeRef p
     NSArray *r = self.sections[ip.section].rows[ip.row];
     cell.textLabel.text = r[0];
     cell.detailTextLabel.text = r[1];
-    cell.backgroundColor = [UIColor colorWithWhite:0.14 alpha:1.0];
-    cell.textLabel.textColor = [UIColor whiteColor];
-    cell.detailTextLabel.textColor = [UIColor lightGrayColor];
+    [TBTheme applyToTableCell:cell];
+    cell.textLabel.textColor = [TBTheme primaryText];
+    cell.detailTextLabel.textColor = [TBTheme secondaryText];
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
     cell.accessoryType = UITableViewCellAccessoryNone;
     // Diagnostics row looks tappable and gets a chevron.
-    if ([self.sections[ip.section].title isEqualToString:@"Diagnostics"]) {
+    if ([self.sections[ip.section].title isEqualToString:TBL(@"Diagnostics")]) {
         cell.textLabel.textColor = [UIColor systemBlueColor];
         cell.detailTextLabel.text = nil;
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
@@ -434,21 +423,21 @@ extern CFDictionaryRef IOPSGetPowerSourceDescription(CFTypeRef blob, CFTypeRef p
 
 - (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
     [tv deselectRowAtIndexPath:ip animated:YES];
-    if (![self.sections[ip.section].title isEqualToString:@"Diagnostics"]) return;
+    if (![self.sections[ip.section].title isEqualToString:TBL(@"Diagnostics")]) return;
     [self presentDiagnosticsReport];
 }
 
 #pragma mark - Diagnostics report sheet
 
 - (void)presentDiagnosticsReport {
-    NSString *report = [TBDiagnosticsManager fullReport] ?: @"(empty report)";
+    NSString *report = [TBDiagnosticsManager fullReport] ?: TBL(@"(empty report)");
 
     UIViewController *vc = [[UIViewController alloc] init];
-    vc.view.backgroundColor = [UIColor colorWithRed:0.08 green:0.08 blue:0.12 alpha:1.0];
+    vc.view.backgroundColor = [TBTheme background];
 
     UILabel *header = [[UILabel alloc] init];
-    header.text = @"Diagnostics";
-    header.textColor = [UIColor whiteColor];
+    header.text = TBL(@"Diagnostics");
+    header.textColor = [TBTheme primaryText];
     header.font = [UIFont systemFontOfSize:22 weight:UIFontWeightBold];
     header.translatesAutoresizingMaskIntoConstraints = NO;
     [vc.view addSubview:header];
@@ -456,8 +445,8 @@ extern CFDictionaryRef IOPSGetPowerSourceDescription(CFTypeRef blob, CFTypeRef p
     UITextView *tv = [[UITextView alloc] init];
     tv.text = report;
     tv.editable = NO;
-    tv.backgroundColor = [UIColor colorWithWhite:0.1 alpha:1.0];
-    tv.textColor = [UIColor whiteColor];
+    tv.backgroundColor = [TBTheme cellBackground];
+    tv.textColor = [TBTheme primaryText];
     tv.font = [UIFont fontWithName:@"Menlo" size:11];
     tv.layer.cornerRadius = 8;
     tv.textContainerInset = UIEdgeInsetsMake(10, 10, 10, 10);
@@ -465,7 +454,7 @@ extern CFDictionaryRef IOPSGetPowerSourceDescription(CFTypeRef blob, CFTypeRef p
     [vc.view addSubview:tv];
 
     UIButton *copy = [UIButton buttonWithType:UIButtonTypeSystem];
-    [copy setTitle:@"Copy" forState:UIControlStateNormal];
+    [copy setTitle:TBL(@"Copy") forState:UIControlStateNormal];
     [copy setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
     copy.backgroundColor = [UIColor systemBlueColor];
     copy.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
@@ -477,7 +466,7 @@ extern CFDictionaryRef IOPSGetPowerSourceDescription(CFTypeRef blob, CFTypeRef p
     [vc.view addSubview:copy];
 
     UIButton *share = [UIButton buttonWithType:UIButtonTypeSystem];
-    [share setTitle:@"Share" forState:UIControlStateNormal];
+    [share setTitle:TBL(@"Share") forState:UIControlStateNormal];
     [share setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
     share.backgroundColor = [UIColor systemGreenColor];
     share.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
@@ -489,7 +478,7 @@ extern CFDictionaryRef IOPSGetPowerSourceDescription(CFTypeRef blob, CFTypeRef p
     [vc.view addSubview:share];
 
     UIButton *close = [UIButton buttonWithType:UIButtonTypeSystem];
-    [close setTitle:@"Close" forState:UIControlStateNormal];
+    [close setTitle:TBL(@"Close") forState:UIControlStateNormal];
     [close setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
     close.backgroundColor = [UIColor colorWithWhite:0.25 alpha:1.0];
     close.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];

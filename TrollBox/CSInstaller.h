@@ -34,6 +34,9 @@ NS_ASSUME_NONNULL_BEGIN
 + (BOOL)installModuleReturningError:(NSError **)error;
 
 // --- Respring --------------------------------------------------------------
+// Removes both Control Center module bundles from the jbroot.
++ (BOOL)uninstallModulesReturningError:(NSError **)error;
+
 + (void)respring;
 
 // --- Test capture (same chain as CSModule uses in SpringBoard) ------------

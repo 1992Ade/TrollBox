@@ -1,4 +1,5 @@
 #import "CSInstaller.h"
+#import "TBBootstrapDetect.h"
 #import "TBProcessUtils.h"
 
 #import <Photos/Photos.h>
@@ -64,8 +65,18 @@ static CFStringRef cs_resolve_display_id(void) {
 
 #pragma mark - Paths
 
+// 2.1.0 — Control Center modules can only be loaded on a jailbroken
+// device (the stock /Library is read-only: errno 30). With a jailbreak
+// they live under the jbroot (roothide: /var/containers/Bundle/
+// Application/.jbroot-XXXX, rootless: /var/jb) and are loaded by a CC
+// module loader such as CCSupport from the user's package manager.
++ (NSString *)ccBundlesDir {
+    NSString *jb = [TBBootstrapDetect jbrootPath] ?: @"/var/jb";
+    return [jb stringByAppendingPathComponent:@"Library/ControlCenter/Bundles"];
+}
+
 + (NSString *)systemInstallPath {
-    return @"/Library/ControlCenter/Bundles/ClearShotModule.bundle";
+    return [[self ccBundlesDir] stringByAppendingPathComponent:@"ClearShotModule.bundle"];
 }
 
 + (NSString *)embeddedBundlePath {
@@ -78,7 +89,7 @@ static CFStringRef cs_resolve_display_id(void) {
 }
 
 + (NSString *)recordSystemInstallPath {
-    return @"/Library/ControlCenter/Bundles/ClearShotRecordModule.bundle";
+    return [[self ccBundlesDir] stringByAppendingPathComponent:@"ClearShotRecordModule.bundle"];
 }
 
 + (NSString *)recordEmbeddedBundlePath {
@@ -88,6 +99,21 @@ static CFStringRef cs_resolve_display_id(void) {
 
 + (BOOL)isRecordModuleInstalled {
     return [[NSFileManager defaultManager] fileExistsAtPath:[self recordSystemInstallPath]];
+}
+
+#pragma mark - Uninstall
+
++ (BOOL)uninstallModulesReturningError:(NSError **)error {
+    NSString *o = nil, *e = nil;
+    int rc = [TBProcessUtils rootSpawn:[TBBootstrapDetect jbTool:@"rm"]
+                                  args:@[@"-rf", [self systemInstallPath], [self recordSystemInstallPath]]
+                                stdOut:&o stdErr:&e];
+    if (rc != 0) {
+        if (error) *error = [NSError errorWithDomain:@"ClearShot" code:10 userInfo:@{
+            NSLocalizedDescriptionKey: [NSString stringWithFormat:@"rm exit=%d\n%@", rc, e ?: @""]}];
+        return NO;
+    }
+    return YES;
 }
 
 #pragma mark - Install
@@ -157,7 +183,7 @@ static CFStringRef cs_resolve_display_id(void) {
     // it via rootSpawn since the parent is root:wheel on a stock iOS 15/16.
     NSString *parent = [dst stringByDeletingLastPathComponent];
     if (![fm fileExistsAtPath:parent]) {
-        [TBProcessUtils rootSpawn:@"/bin/mkdir"
+        [TBProcessUtils rootSpawn:[TBBootstrapDetect jbTool:@"mkdir"]
                              args:@[@"-p", parent]
                            stdOut:NULL stdErr:NULL];
     }
@@ -167,7 +193,7 @@ static CFStringRef cs_resolve_display_id(void) {
     // euid=501.
     if ([fm fileExistsAtPath:dst]) {
         NSString *rmOut = nil, *rmErr = nil;
-        int rrc = [TBProcessUtils rootSpawn:@"/bin/rm"
+        int rrc = [TBProcessUtils rootSpawn:[TBBootstrapDetect jbTool:@"rm"]
                                        args:@[@"-rf", dst]
                                      stdOut:&rmOut stdErr:&rmErr];
         if (rrc != 0) {
@@ -189,7 +215,7 @@ static CFStringRef cs_resolve_display_id(void) {
     // parent process happens to be at euid=501; rootSpawn forces the child
     // persona to root via posix_spawnattr_set_persona_uid_np.
     NSString *spawnOut = nil, *spawnErr = nil;
-    int rc = [TBProcessUtils rootSpawn:@"/bin/cp"
+    int rc = [TBProcessUtils rootSpawn:[TBBootstrapDetect jbTool:@"cp"]
                                   args:@[@"-R", src, dst]
                                 stdOut:&spawnOut
                                 stdErr:&spawnErr];
@@ -207,17 +233,17 @@ static CFStringRef cs_resolve_display_id(void) {
 
     // Fix permissions via rootSpawn too so chmod works even if we are at
     // euid=501.
-    [TBProcessUtils rootSpawn:@"/bin/chmod" args:@[@"755", dst]
+    [TBProcessUtils rootSpawn:[TBBootstrapDetect jbTool:@"chmod"] args:@[@"755", dst]
                        stdOut:NULL stdErr:NULL];
     NSArray *contents = [fm contentsOfDirectoryAtPath:dst error:nil];
     for (NSString *name in contents) {
         NSString *child = [dst stringByAppendingPathComponent:name];
-        [TBProcessUtils rootSpawn:@"/bin/chmod" args:@[@"644", child]
+        [TBProcessUtils rootSpawn:[TBBootstrapDetect jbTool:@"chmod"] args:@[@"644", child]
                            stdOut:NULL stdErr:NULL];
     }
     NSString *binaryPath = [dst stringByAppendingPathComponent:binaryLeaf];
     if ([fm fileExistsAtPath:binaryPath]) {
-        [TBProcessUtils rootSpawn:@"/bin/chmod" args:@[@"755", binaryPath]
+        [TBProcessUtils rootSpawn:[TBBootstrapDetect jbTool:@"chmod"] args:@[@"755", binaryPath]
                            stdOut:NULL stdErr:NULL];
     }
 
@@ -453,10 +479,10 @@ static CFStringRef cs_resolve_display_id(void) {
      [self systemInstallPath]];
 
     // Can we even open the parent of the system install path?
-    BOOL ccParent = [fm fileExistsAtPath:@"/Library/ControlCenter/"];
-    BOOL ccBundles = [fm fileExistsAtPath:@"/Library/ControlCenter/Bundles/"];
-    [r appendFormat:@"/Library/ControlCenter present: %@\n", ccParent ? @"yes" : @"no"];
-    [r appendFormat:@"/Library/ControlCenter/Bundles present: %@\n\n",
+    BOOL ccParent = [fm fileExistsAtPath:[[self ccBundlesDir] stringByDeletingLastPathComponent]];
+    BOOL ccBundles = [fm fileExistsAtPath:[self ccBundlesDir]];
+    [r appendFormat:@"jbroot Library/ControlCenter present: %@\n", ccParent ? @"yes" : @"no"];
+    [r appendFormat:@"jbroot Library/ControlCenter/Bundles present: %@\n\n",
      ccBundles ? @"yes" : @"no"];
 
     // Explicit writability checks on the paths we touch. access(W_OK) is
@@ -498,7 +524,7 @@ static CFStringRef cs_resolve_display_id(void) {
 // explicit tap, not every time someone opens About Device → Diagnostics.
 + (NSString *)diagnosticInfo {
     NSMutableString *r = [NSMutableString string];
-    [r appendFormat:@"Module installed in /Library/ControlCenter/Bundles/: %@\n",
+    [r appendFormat:@"Module installed in jbroot Library/ControlCenter/Bundles: %@\n",
      [self isModuleInstalled] ? @"✅ yes" : @"❌ no"];
     RenderDisplayFn fn = cs_resolve_render();
     [r appendFormat:@"CARenderServerRenderDisplay symbol: %@\n",

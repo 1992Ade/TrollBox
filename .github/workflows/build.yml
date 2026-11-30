@@ -65,7 +65,7 @@ jobs:
           mkdir -p Resources/AdBlock/Templates
           cp MYbloXX/Templates/*.plist Resources/AdBlock/Templates/
 
-      - name: Pre-build the 8 Release .mobileconfigs
+      - name: Pre-build the 16 .mobileconfigs (4 filters x OTA x GitHub/local)
         run: |
           mkdir -p dist/mobileconfigs
           python3 MYbloXX/scripts/generate-mobileconfigs.py \
@@ -107,6 +107,10 @@ jobs:
         run: |
           cp -f Resources/AdBlock/PAC/*.pac       MYbloXX/PAC/
           cp -f Resources/AdBlock/Templates/*.plist MYbloXX/Templates/
+          # Signed profiles are embedded in the app: TrollBox serves the
+          # one matching the user's toggles (Safari / Files install).
+          mkdir -p MYbloXX/Profiles
+          cp -f dist/mobileconfigs/*.mobileconfig MYbloXX/Profiles/
 
       - name: Build
         run: |
@@ -144,12 +148,13 @@ jobs:
             echo "ERROR: ClearShotModule.bundle is NOT embedded inside the .app!"
             exit 1
           fi
-          if [ -d "$APP/AdBlock" ]; then
-            echo "== AdBlock assets =="
-            ls -la "$APP/AdBlock/PAC/" "$APP/AdBlock/Templates/"
-          else
-            echo "WARN: AdBlock/ not embedded — Ad Blocking won't be able to install profiles"
-          fi
+          for d in AdBlock/PAC AdBlock/Profiles Frameworks/LocSimUI.dylib PlugIns/TrollBoxWidget.appex; do
+            if [ ! -e "$APP/$d" ]; then
+              echo "ERROR: $d is missing from TrollBox.app"
+              exit 1
+            fi
+          done
+          ls -la "$APP/AdBlock/PAC/" "$APP/AdBlock/Profiles/" "$APP/PlugIns/"
           mkdir -p /tmp/tipa/Payload
           cp -R "$APP" /tmp/tipa/Payload/
           cd /tmp/tipa
@@ -193,9 +198,12 @@ jobs:
           on your iPhone (Safari / AirDrop → Settings → Profile Downloaded)."
 
           gh release delete latest --yes --cleanup-tag --repo "$REPO" 2>/dev/null || true
+          # The 4 PACs are release assets too: the "GitHub" blocklist
+          # source of the profiles points at them.
           gh release create latest \
             dist/TrollBox.tipa \
             dist/mobileconfigs/*.mobileconfig \
+            Resources/AdBlock/PAC/*.pac \
             --repo "$REPO" \
             --title "Latest build" \
             --notes "$NOTES" \
@@ -212,6 +220,7 @@ jobs:
           gh release create "$TAG" \
             dist/TrollBox.tipa \
             dist/mobileconfigs/*.mobileconfig \
+            Resources/AdBlock/PAC/*.pac \
             --repo "$REPO" \
             --title "$TAG" \
             --generate-notes

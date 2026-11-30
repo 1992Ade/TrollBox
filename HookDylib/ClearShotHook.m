@@ -1,6 +1,17 @@
 // ============================================================================
-// libClearShotHook.dylib — injected into SpringBoard via the Tweaks engine
-// (TFInjector → LC_LOAD_DYLIB in /Applications/SpringBoard.app/SpringBoard).
+// libClearShotHook.dylib — installed as a jailbreak tweak (jbroot
+// Library/MobileSubstrate/DynamicLibraries, filter com.apple.UIKit) so it
+// loads into SpringBoard AND every UIKit app. Requires an active jailbreak.
+//
+//   In SpringBoard: hooks the Power+Home screenshot path (when "Bypass
+//   forbidden screenshot" is ON) and listens for the capture Darwin
+//   notification posted by the swipe detector.
+//   In apps: watches touches in -[UIApplication sendEvent:] for the
+//   N-finger swipe (parameters modelled on hxreborn/three-finger-swipe:
+//   distance, edge exclusion, finger landing window, cooldown) and posts
+//   the capture notification. Apps are sandboxed and can't read
+//   TrollBox's prefs, so SpringBoard publishes the swipe parameters
+//   through notify state (64-bit) that every process can read.
 //
 // Hooks the SBScreenshotManager entry point that iOS calls after a user
 // does Power + Home (or the equivalent Side + Volume Up) screenshot
@@ -172,31 +183,260 @@ static void csh_replacement(id self, SEL _cmd, id arg1) {
 }
 
 // ----------------------------------------------------------------------------
-// Constructor — runs when SpringBoard dyld loads our dylib.
+// Preferences (TrollBox writes them; only SpringBoard can read them).
+// ----------------------------------------------------------------------------
+#import <notify.h>
+
+#define CSH_PREFS_DOMAIN   CFSTR("com.rockylabs.trollbox")
+#define CSH_NOTIFY_CAPTURE "com.rockylabs.trollbox.clearshot.capture"
+#define CSH_NOTIFY_PREFS   "com.rockylabs.trollbox.clearshot.prefs"
+#define CSH_NOTIFY_STATE   "com.rockylabs.trollbox.clearshot.swipestate"
+
+static BOOL csh_pref_bool(CFStringRef key, BOOL dflt) {
+    CFPreferencesAppSynchronize(CSH_PREFS_DOMAIN);
+    CFPropertyListRef v = CFPreferencesCopyAppValue(key, CSH_PREFS_DOMAIN);
+    if (!v) return dflt;
+    BOOL out = dflt;
+    if (CFGetTypeID(v) == CFBooleanGetTypeID()) out = CFBooleanGetValue((CFBooleanRef)v);
+    else if (CFGetTypeID(v) == CFNumberGetTypeID()) { int i = 0; CFNumberGetValue((CFNumberRef)v, kCFNumberIntType, &i); out = i != 0; }
+    CFRelease(v);
+    return out;
+}
+
+static long csh_pref_int(CFStringRef key, long dflt, long lo, long hi) {
+    CFPreferencesAppSynchronize(CSH_PREFS_DOMAIN);
+    CFPropertyListRef v = CFPreferencesCopyAppValue(key, CSH_PREFS_DOMAIN);
+    if (!v) return dflt;
+    long out = dflt;
+    if (CFGetTypeID(v) == CFNumberGetTypeID()) CFNumberGetValue((CFNumberRef)v, kCFNumberLongType, &out);
+    CFRelease(v);
+    if (out < lo || out > hi) out = dflt;
+    return out;
+}
+
+// Swipe parameters packed into one 64-bit notify state:
+//  bit 0      enabled
+//  bits 1-3   fingers (2..5)
+//  bits 4-5   direction (0 down, 1 up, 2 left, 3 right)
+//  bits 6-15  distance px (pt) 20..1000
+//  bits 16-23 edge exclusion pt 0..255
+//  bits 24-33 landing window ms 0..1000
+//  bits 34-47 cooldown ms 0..16000
+typedef struct {
+    BOOL enabled; long fingers, direction, distance, edge, landingMs, cooldownMs;
+} csh_swipe_params;
+
+static uint64_t csh_pack(csh_swipe_params p) {
+    return (uint64_t)(p.enabled ? 1 : 0)
+         | ((uint64_t)(p.fingers & 0x7) << 1)
+         | ((uint64_t)(p.direction & 0x3) << 4)
+         | ((uint64_t)(p.distance & 0x3FF) << 6)
+         | ((uint64_t)(p.edge & 0xFF) << 16)
+         | ((uint64_t)(p.landingMs & 0x3FF) << 24)
+         | ((uint64_t)(p.cooldownMs & 0x3FFF) << 34);
+}
+
+static csh_swipe_params csh_unpack(uint64_t v) {
+    csh_swipe_params p;
+    p.enabled    = (v & 1) != 0;
+    p.fingers    = (long)((v >> 1) & 0x7);
+    p.direction  = (long)((v >> 4) & 0x3);
+    p.distance   = (long)((v >> 6) & 0x3FF);
+    p.edge       = (long)((v >> 16) & 0xFF);
+    p.landingMs  = (long)((v >> 24) & 0x3FF);
+    p.cooldownMs = (long)((v >> 34) & 0x3FFF);
+    return p;
+}
+
+static csh_swipe_params csh_read_prefs(void) {
+    csh_swipe_params p;
+    p.enabled    = csh_pref_bool(CFSTR("TBCSSwipeEnabled"), YES);
+    p.fingers    = csh_pref_int(CFSTR("TBCSSwipeFingers"), 3, 2, 5);
+    p.direction  = csh_pref_int(CFSTR("TBCSSwipeDirection"), 0, 0, 3);
+    p.distance   = csh_pref_int(CFSTR("TBCSSwipeThreshold"), 120, 20, 1000);
+    p.edge       = csh_pref_int(CFSTR("TBCSSwipeEdgeExclusion"), 24, 0, 255);
+    p.landingMs  = csh_pref_int(CFSTR("TBCSSwipeLandingWindow"), 200, 0, 1000);
+    p.cooldownMs = csh_pref_int(CFSTR("TBCSSwipeCooldown"), 1000, 0, 16000);
+    return p;
+}
+
+// ----------------------------------------------------------------------------
+// SpringBoard side
+// ----------------------------------------------------------------------------
+static int csh_state_token = -1;
+
+static void csh_publish_swipe_state(void) {
+    if (csh_state_token < 0 &&
+        notify_register_check(CSH_NOTIFY_STATE, &csh_state_token) != NOTIFY_STATUS_OK) return;
+    notify_set_state(csh_state_token, csh_pack(csh_read_prefs()));
+    notify_post(CSH_NOTIFY_STATE);
+}
+
+static void csh_capture_now(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        @try {
+            UIImage *img = csh_capture();
+            if (img) csh_save_to_photos(img);
+            NSLog(@"[ClearShotHook] swipe capture %@", img ? @"saved" : @"failed");
+        } @catch (NSException *e) {
+            NSLog(@"[ClearShotHook] swipe capture threw: %@", e);
+        }
+    });
+}
+
+static void csh_springboard_init(void) {
+    // Power+Home bypass (default ON when the tweak is installed).
+    if (csh_pref_bool(CFSTR("TBCSBypassPowerHome"), YES)) {
+        Class smClass = NSClassFromString(@"SBScreenshotManager");
+        BOOL hooked = NO;
+        for (NSString *name in csh_candidates()) {
+            if (!smClass) break;
+            Method m = class_getInstanceMethod(smClass, NSSelectorFromString(name));
+            if (!m) continue;
+            method_setImplementation(m, (IMP)csh_replacement);
+            NSLog(@"[ClearShotHook] hooked -[SBScreenshotManager %@]", name);
+            hooked = YES;
+            break;
+        }
+        if (!hooked) NSLog(@"[ClearShotHook] no SBScreenshotManager candidate matched");
+    }
+
+    // Swipe → capture bridge.
+    int tok;
+    notify_register_dispatch(CSH_NOTIFY_CAPTURE, &tok, dispatch_get_main_queue(), ^(int t) {
+        csh_capture_now();
+    });
+    // TrollBox posts this after changing a ClearShot setting.
+    int tok2;
+    notify_register_dispatch(CSH_NOTIFY_PREFS, &tok2, dispatch_get_main_queue(), ^(int t) {
+        csh_publish_swipe_state();
+    });
+    csh_publish_swipe_state();
+}
+
+// ----------------------------------------------------------------------------
+// App side — N-finger swipe detector
+// ----------------------------------------------------------------------------
+static int csh_app_state_token = -1;
+static csh_swipe_params csh_app_params;
+static BOOL csh_tracking = NO, csh_fired = NO, csh_rejected = NO;
+static CFTimeInterval csh_first_down = 0, csh_last_fire = 0;
+static CGPoint csh_start_centroid;
+static NSUInteger csh_max_touches = 0;
+
+static void csh_app_refresh_params(void) {
+    uint64_t v = 0;
+    if (csh_app_state_token < 0 &&
+        notify_register_check(CSH_NOTIFY_STATE, &csh_app_state_token) != NOTIFY_STATUS_OK) {
+        csh_app_params.enabled = NO;
+        return;
+    }
+    notify_get_state(csh_app_state_token, &v);
+    csh_app_params = csh_unpack(v);
+    if (csh_app_params.fingers < 2) csh_app_params.enabled = NO;
+}
+
+static CGPoint csh_centroid(NSSet<UITouch *> *touches, UIView **viewOut) {
+    CGPoint sum = CGPointZero; NSUInteger n = 0;
+    for (UITouch *t in touches) {
+        CGPoint p = [t locationInView:nil];
+        sum.x += p.x; sum.y += p.y; n++;
+        if (viewOut && !*viewOut) *viewOut = t.window;
+    }
+    if (n) { sum.x /= n; sum.y /= n; }
+    return sum;
+}
+
+static void csh_handle_event(UIEvent *event) {
+    if (event.type != UIEventTypeTouches) return;
+    csh_swipe_params p = csh_app_params;
+    if (!p.enabled) return;
+
+    NSSet<UITouch *> *all = event.allTouches;
+    NSUInteger active = 0;
+    BOOL anyBegan = NO;
+    for (UITouch *t in all) {
+        if (t.phase == UITouchPhaseBegan) anyBegan = YES;
+        if (t.phase != UITouchPhaseEnded && t.phase != UITouchPhaseCancelled) active++;
+    }
+    CFTimeInterval now = CACurrentMediaTime();
+
+    if (active == 0) {   // everything lifted — reset
+        csh_tracking = NO; csh_fired = NO; csh_rejected = NO; csh_max_touches = 0;
+        return;
+    }
+    if (!csh_tracking && anyBegan) {
+        csh_tracking = YES; csh_fired = NO; csh_rejected = NO;
+        csh_first_down = now; csh_max_touches = 0;
+    }
+    if (!csh_tracking || csh_fired || csh_rejected) return;
+
+    if (active > csh_max_touches) {
+        // New finger landed: must be within the landing window and away
+        // from the screen edges.
+        CGRect screen = [UIScreen mainScreen].bounds;
+        for (UITouch *t in all) {
+            if (t.phase != UITouchPhaseBegan) continue;
+            CGPoint q = [t locationInView:nil];
+            if (q.x < p.edge || q.y < p.edge ||
+                q.x > screen.size.width - p.edge || q.y > screen.size.height - p.edge) {
+                csh_rejected = YES; return;
+            }
+        }
+        csh_max_touches = active;
+        if (active == (NSUInteger)p.fingers) {
+            if ((now - csh_first_down) * 1000.0 > p.landingMs) { csh_rejected = YES; return; }
+            csh_start_centroid = csh_centroid(all, NULL);
+        }
+    }
+    if (active > (NSUInteger)p.fingers) { csh_rejected = YES; return; }
+    if (active != (NSUInteger)p.fingers || csh_max_touches != (NSUInteger)p.fingers) return;
+
+    CGPoint c = csh_centroid(all, NULL);
+    CGFloat dx = c.x - csh_start_centroid.x, dy = c.y - csh_start_centroid.y;
+    CGFloat travel = 0;
+    switch (p.direction) {
+        case 0: travel = dy; break;    // down
+        case 1: travel = -dy; break;   // up
+        case 2: travel = -dx; break;   // left
+        default: travel = dx; break;   // right
+    }
+    if (travel < p.distance) return;
+    if ((now - csh_last_fire) * 1000.0 < p.cooldownMs) { csh_fired = YES; return; }
+    csh_fired = YES;
+    csh_last_fire = now;
+    notify_post(CSH_NOTIFY_CAPTURE);
+}
+
+static void (*csh_orig_sendEvent)(id, SEL, UIEvent *);
+static void csh_sendEvent(id self, SEL _cmd, UIEvent *event) {
+    @try { csh_handle_event(event); } @catch (NSException *e) {}
+    csh_orig_sendEvent(self, _cmd, event);
+}
+
+static void csh_app_init(void) {
+    csh_app_refresh_params();
+    int tok;
+    notify_register_dispatch(CSH_NOTIFY_STATE, &tok, dispatch_get_main_queue(), ^(int t) {
+        csh_app_refresh_params();
+    });
+    Method m = class_getInstanceMethod([UIApplication class], @selector(sendEvent:));
+    if (m) csh_orig_sendEvent = (void (*)(id, SEL, UIEvent *))method_setImplementation(m, (IMP)csh_sendEvent);
+}
+
+// ----------------------------------------------------------------------------
+// Constructor
 // ----------------------------------------------------------------------------
 __attribute__((constructor))
 static void csh_init(void) {
     @try {
-        Class smClass = NSClassFromString(@"SBScreenshotManager");
-        if (!smClass) {
-            NSLog(@"[ClearShotHook] SBScreenshotManager not found at load time");
-            return;
+        NSString *bid = [NSBundle mainBundle].bundleIdentifier;
+        if ([bid isEqualToString:@"com.apple.springboard"]) {
+            csh_springboard_init();
+        } else if (bid.length && ![bid isEqualToString:@"com.rockylabs.trollbox"]) {
+            csh_app_init();
         }
-        for (NSString *name in csh_candidates()) {
-            SEL sel = NSSelectorFromString(name);
-            Method m = class_getInstanceMethod(smClass, sel);
-            if (!m) continue;
-
-            // Install our replacement. Use method_setImplementation so the
-            // same selector still resolves; iOS's internal callers still
-            // land in our csh_replacement.
-            IMP previous = method_setImplementation(m, (IMP)csh_replacement);
-            (void)previous;
-            NSLog(@"[ClearShotHook] hooked -[SBScreenshotManager %@]", name);
-            return;
-        }
-        NSLog(@"[ClearShotHook] no SBScreenshotManager candidate matched");
     } @catch (NSException *e) {
-        NSLog(@"[ClearShotHook] init threw: %@ — SpringBoard untouched", e);
+        NSLog(@"[ClearShotHook] init threw: %@ — process untouched", e);
     }
 }

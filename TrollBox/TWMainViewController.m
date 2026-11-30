@@ -1,4 +1,6 @@
 #import "TWMainViewController.h"
+#import "TBTheme.h"
+#import "TBL10n.h"
 #import "TFInjector.h"
 #import "TFMachO.h"
 #import "TFCodesign.h"
@@ -37,9 +39,9 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.view.backgroundColor = [UIColor colorWithRed:0.08 green:0.08 blue:0.12 alpha:1.0];
+    [TBTheme applyToViewController:self];
     self.tableView.backgroundColor = self.view.backgroundColor;
-    self.title = self.appName ?: @"Tweaks";
+    self.title = self.appName ?: TBL(@"Tweaks");
     [self reload];
 }
 
@@ -61,21 +63,21 @@
 }
 
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {
-    if (s == 0) return @"Currently injected";
-    return @"Actions";
+    if (s == 0) return TBL(@"Currently injected");
+    return TBL(@"Actions");
 }
 
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
     if (s == 0 && self.injected.count > 0) {
-        return @"Swipe a row to eject. The target app re-signs itself and "
-               @"relaunches with the new load commands on next open.";
+        return TBL(@"Swipe a row to eject. The target app re-signs itself and "
+               @"relaunches with the new load commands on next open.");
     }
     if (s == 1) {
         NSString *ldid = [TFCodesign availableLdidPath];
         if (ldid) return [NSString stringWithFormat:@"ldid: %@", ldid];
-        return @"⚠ ldid not found on device. Install it (TrollFools bundles "
+        return TBL(@"⚠ ldid not found on device. Install it (TrollFools bundles "
                @"it, or Procursus / Dopamine repos ship it) so TrollBox can "
-               @"re-sign the modified executable.";
+               @"re-sign the modified executable.");
     }
     return nil;
 }
@@ -84,23 +86,23 @@
     UITableViewCell *cell = [[UITableViewCell alloc]
                               initWithStyle:UITableViewCellStyleSubtitle
                              reuseIdentifier:nil];
-    cell.backgroundColor = [UIColor colorWithWhite:0.14 alpha:1.0];
-    cell.textLabel.textColor = [UIColor whiteColor];
-    cell.detailTextLabel.textColor = [UIColor lightGrayColor];
+    [TBTheme applyToTableCell:cell];
+    cell.textLabel.textColor = [TBTheme primaryText];
+    cell.detailTextLabel.textColor = [TBTheme secondaryText];
 
     if (ip.section == 0) {
         if (self.injected.count == 0) {
-            cell.textLabel.text = @"No tweaks injected yet";
-            cell.textLabel.textColor = [UIColor lightGrayColor];
-            cell.detailTextLabel.text = @"Use \"Inject new…\" below to pick a .dylib.";
+            cell.textLabel.text = TBL(@"No tweaks injected yet");
+            cell.textLabel.textColor = [TBTheme secondaryText];
+            cell.detailTextLabel.text = TBL(@"Use \"Inject new…\" below to pick a .dylib.");
             cell.selectionStyle = UITableViewCellSelectionStyleNone;
         } else {
             cell.textLabel.text = self.injected[ip.row];
-            cell.detailTextLabel.text = @"Swipe to eject";
+            cell.detailTextLabel.text = TBL(@"Swipe to eject");
             cell.selectionStyle = UITableViewCellSelectionStyleNone;
         }
     } else {
-        cell.textLabel.text = @"Inject new .dylib / .bundle…";
+        cell.textLabel.text = TBL(@"Inject new .dylib / .bundle…");
         cell.textLabel.textColor = [UIColor systemBlueColor];
         cell.textLabel.textAlignment = NSTextAlignmentCenter;
     }
@@ -129,7 +131,7 @@
                                    fromAppID:self.bundleId
                                        error:&err];
         if (!ok) {
-            [self alert:@"Eject failed"
+            [self alert:TBL(@"Eject failed")
                 message:err.localizedDescription ?: @"unknown"];
         }
         [self reload];
@@ -157,7 +159,7 @@
         dp.delegate = self;
         [self presentViewController:dp animated:YES completion:nil];
     } else {
-        [self alert:@"iOS 14+ required" message:@"UIDocumentPicker needs iOS 14 or later."];
+        [self alert:TBL(@"iOS 14+ required") message:TBL(@"UIDocumentPicker needs iOS 14 or later.")];
     }
 }
 
@@ -175,10 +177,10 @@
         dispatch_async(dispatch_get_main_queue(), ^{
             [self dismissProgress:^{
                 if (!leaf) {
-                    [self alert:@"Injection failed"
+                    [self alert:TBL(@"Injection failed")
                         message:err.localizedDescription ?: @"unknown"];
                 } else {
-                    [self alert:@"Injected"
+                    [self alert:TBL(@"Injected")
                         message:[NSString stringWithFormat:
                                   @"%@ installed in %@'s Frameworks. "
                                   @"Force-quit and re-open the app to trigger it.",
@@ -194,7 +196,7 @@
 
 - (void)presentProgress:(NSString *)msg {
     UIAlertController *ac = [UIAlertController
-                              alertControllerWithTitle:@"Working"
+                              alertControllerWithTitle:TBL(@"Working")
                               message:msg
                               preferredStyle:UIAlertControllerStyleAlert];
     [self presentViewController:ac animated:YES completion:nil];
@@ -208,7 +210,7 @@
     UIAlertController *ac = [UIAlertController alertControllerWithTitle:title
                                                                 message:msg
                                                          preferredStyle:UIAlertControllerStyleAlert];
-    [ac addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"OK") style:UIAlertActionStyleDefault handler:nil]];
     [self presentViewController:ac animated:YES completion:nil];
 }
 
@@ -234,8 +236,8 @@ static NSString * const kTWOnlyInjectedKey = @"TBTweaksOnlyInjected";
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"Tweaks";
-    self.view.backgroundColor = [UIColor colorWithRed:0.08 green:0.08 blue:0.12 alpha:1.0];
+    self.title = TBL(@"Tweaks");
+    [TBTheme applyToViewController:self];
     self.tableView.backgroundColor = self.view.backgroundColor;
     [self reloadApps];
 }
@@ -287,7 +289,7 @@ static NSString * const kTWOnlyInjectedKey = @"TBTweaksOnlyInjected";
 }
 
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {
-    if (s == 1) return @"Filter";
+    if (s == 1) return TBL(@"Filter");
     if (s == 2) {
         return [self onlyInjected]
             ? [NSString stringWithFormat:@"Injected user apps (%lu)",
@@ -300,7 +302,7 @@ static NSString * const kTWOnlyInjectedKey = @"TBTweaksOnlyInjected";
 
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
     if (s == 0) {
-        return @"Inject dylibs or tweak bundles into installed apps. TrollBox "
+        return TBL(@"Inject dylibs or tweak bundles into installed apps. TrollBox "
                @"doesn't ship with tweaks — you provide the .dylib or .deb. "
                @"Known good TrollStore-compatible sources:\n\n"
                @"• YouTube: YTLite (dayanch96), YouTube Reborn (lillie-dev), uYouPlus (qnblackcat)\n"
@@ -308,7 +310,7 @@ static NSString * const kTWOnlyInjectedKey = @"TBTweaksOnlyInjected";
                @"• System: Choicy (opa334) — tweak injection control panel\n\n"
                @"Tap an app below to see its currently-injected tweaks and "
                @"inject new ones. Legality of each tweak depends on your "
-               @"jurisdiction and the target app's ToS.";
+               @"jurisdiction and the target app's ToS.");
     }
     return nil;
 }
@@ -317,24 +319,24 @@ static NSString * const kTWOnlyInjectedKey = @"TBTweaksOnlyInjected";
     UITableViewCell *cell = [[UITableViewCell alloc]
                               initWithStyle:UITableViewCellStyleSubtitle
                              reuseIdentifier:nil];
-    cell.backgroundColor = [UIColor colorWithWhite:0.14 alpha:1.0];
-    cell.textLabel.textColor = [UIColor whiteColor];
-    cell.detailTextLabel.textColor = [UIColor lightGrayColor];
+    [TBTheme applyToTableCell:cell];
+    cell.textLabel.textColor = [TBTheme primaryText];
+    cell.detailTextLabel.textColor = [TBTheme secondaryText];
 
     if (ip.section == 0) {
-        cell.textLabel.text = @"🔧  Pick dylibs from community repos";
+        cell.textLabel.text = TBL(@"🔧  Pick dylibs from community repos");
         cell.textLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
-        cell.detailTextLabel.text = @"Full details in the section footer below.";
+        cell.detailTextLabel.text = TBL(@"Full details in the section footer below.");
         cell.detailTextLabel.numberOfLines = 0;
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
         return cell;
     }
 
     if (ip.section == 1) {
-        cell.textLabel.text = @"Only injected apps";
+        cell.textLabel.text = TBL(@"Only injected apps");
         cell.detailTextLabel.text = [self onlyInjected]
-            ? @"Hiding apps with no TrollFools dylibs."
-            : @"Showing every installed user app.";
+            ? TBL(@"Hiding apps with no TrollFools dylibs.")
+            : TBL(@"Showing every installed user app.");
         UISwitch *sw = [[UISwitch alloc] init];
         sw.on = [self onlyInjected];
         [sw addTarget:self action:@selector(didToggleOnlyInjected:)
@@ -346,9 +348,9 @@ static NSString * const kTWOnlyInjectedKey = @"TBTweaksOnlyInjected";
 
     if (self.userApps.count == 0) {
         cell.textLabel.text = [self onlyInjected]
-            ? @"No injected apps yet"
-            : @"No user apps installed";
-        cell.textLabel.textColor = [UIColor lightGrayColor];
+            ? TBL(@"No injected apps yet")
+            : TBL(@"No user apps installed");
+        cell.textLabel.textColor = [TBTheme secondaryText];
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
         return cell;
     }

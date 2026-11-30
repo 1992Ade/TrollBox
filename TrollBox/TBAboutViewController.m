@@ -48,7 +48,7 @@
     y += settingsHeight + 20;
 
     UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(20, y, w - 40, 40)];
-    title.text = @"TrollBox";
+    title.text = TBL(@"TrollBox");
     title.textColor = [TBTheme primaryText];
     title.font = [UIFont systemFontOfSize:34 weight:UIFontWeightBold];
     [scroll addSubview:title];
@@ -66,14 +66,7 @@
     y += 30;
 
     UILabel *blurb = [[UILabel alloc] initWithFrame:CGRectMake(20, y, w - 40, 120)];
-    blurb.text = @"TrollBox is a re-bundle of various TrollStore utilities "
-                 @"that work on iOS 14 to 16 and that I use daily on an "
-                 @"iPhone SE 1st-gen. Other similar tools exist; these are "
-                 @"the ones I use and judge useful and functional. "
-                 @"Everything here runs with the TrollStore "
-                 @"platform-application entitlement — no jailbreak, no "
-                 @"tweak injection into SpringBoard, no MobileSubstrate / "
-                 @"ElleKit.";
+    blurb.text = TBL(@"TrollBox is a re-bundle of various TrollStore utilities that work on iOS 14 to 16 and that I use daily on an iPhone SE 1st-gen. Other similar tools exist; these are the ones I use and judge useful and functional. Everything runs with TrollStore alone, except the options marked \"Requires a jailbreak\" (ClearShot, Clear All in the app switcher), which stay greyed out until a jailbreak such as Dopamine-roothide is active.");
     blurb.textColor = [TBTheme secondaryText];
     blurb.font = [UIFont systemFontOfSize:14];
     blurb.numberOfLines = 0;
@@ -83,35 +76,37 @@
     y += blurb.frame.size.height + 20;
 
     // Sections included (post-2026-11-28 reorg).
-    y = [self appendSection:@"Sections included"
-                       body:@"• LocSim — simulated CLLocation (MapKit UI, favorites, re-center)\n"
-                            @"• Ad Blocking — MYbloXX-style blocker, PACs embedded locally\n"
-                            @"• Reclaim Space — delete logs, caches, orphan containers iOS forgets\n"
-                            @"• AppRepack — install older AND newer versions (Muffinstore + MinOS patcher)\n"
-                            @"• SpringBoard Tweaks — Badge Color + Clear All in app switcher + Don't lock mirror\n"
-                            @"• ResSetter — slider ×1.0→×1.5, write path ported from haoict's IPA, Reset via rootSpawn, boot-persistence LaunchDaemon\n"
-                            @"• ClearShot — CC Capture + Record, bypasses FLAG_SECURE, native-gesture hook\n"
+    y = [self appendSection:TBL(@"Sections included")
+                       body:TBL(@"• LocSim — Andromeda's LocSim (iOS 15+) with a recenter button and long-press pin\n"
+                            @"• Ad Blocking — MYbloXX mechanism, list from GitHub or served locally by TrollBox\n"
+                            @"• Reclaim Space — Clear All + delete logs, caches, orphan containers iOS forgets\n"
+                            @"• AppRepack — MuffinStore: add an app to your purchases, pick a version, patch an IPA\n"
+                            @"• SpringBoard Tweaks — Badge Color, Don't lock; Clear All in the app switcher (jailbreak)\n"
+                            @"• ResSetter — haoict's method (reverts at every reboot) + factor slider\n"
+                            @"• ClearShot — unprotected screenshots / recordings (jailbreak)\n"
                             @"• Supervise — toggle IsSupervised / OrganizationName\n"
                             @"• Tweaks — dylib / bundle injection (TrollFools engine ported)\n"
-                            @"• Saved WiFi — list, reveal, forget, export known networks\n"
-                            @"• About Device — battery, CPU, RAM, storage, network, diagnostics"
+                            @"• Saved WiFi — WiFiList: passwords, QR code, share\n"
+                            @"• About Device — battery, CPU, RAM, storage, network, diagnostics")
                       intoScroll:scroll
                                y:y
                                w:w];
 
     // Credits — upstream + collaborators. One entry per source, with what
     // we took from it.
-    y = [self appendSection:@"Credits & upstream sources"
+    y = [self appendSection:TBL(@"Credits & upstream sources")
                        body:@"TrollBox ports, adapts or reuses work from these projects. Thanks to their authors.\n\n"
                             @"• TrollStore (opa334) — platform-application ecosystem\n"
                             @"  github.com/opa334/TrollStore\n\n"
                             @"• TrollInstallerDark (rockylabs-dev) — TrollStore installer for iOS 15.8.x\n"
                             @"  github.com/rockylabs-dev/TrollInstallerDark\n\n"
-                            @"• Andromeda / Geranium (Son3ra1n) — LocSim MapKit UI, Supervise, respring, setuid(0) pattern, entitlements template\n"
+                            @"• Andromeda / Geranium (Son3ra1n) — the LocSim screen (reused as-is, GPL-3.0), Supervise, respring, setuid(0) pattern\n"
                             @"  github.com/Son3ra1n/Andromeda\n\n"
+                            @"• AlertKit (Ivan Vorobei / sparrowcode) — LocSim pop-up alerts (MIT)\n"
+                            @"  github.com/sparrowcode/AlertKit\n\n"
                             @"• TrollFools (Lessica) — Tweaks injection engine (TFInjector / TFMachO / TFCodesign ports)\n"
                             @"  github.com/Lessica/TrollFools\n\n"
-                            @"• ResolutionSetterSwift (haoict) — ResSetter mechanism\n"
+                            @"• ResolutionSetterSwift (haoict) — ResSetter mechanism (/var/tmp + symlink)\n"
                             @"  github.com/haoict/ResolutionSetterSwift\n\n"
                             @"• NiceBattery — About Device battery metrics + auto-refresh pattern\n\n"
                             @"• MYbloXX for iOS (pegakmupyem) — Ad Blocking mechanism + base PACs\n"
@@ -123,7 +118,11 @@
                             @"• Cowabunga (leminlimez, BadgeChanger by exerhythm) — Badge Color\n"
                             @"  github.com/leminlimez/Cowabunga\n\n"
                             @"• Jaility (haxi0) — SBDontLockAfterCrash mechanism migrated into ResSetter\n\n"
-                            @"• WiFiList (EthanArbuckle) — Saved WiFi plist layout + keychain query inspiration\n\n"
+                            @"• WiFiList (EthanArbuckle) — Saved WiFi (WiFiManager API, password, QR code)\n\n"
+                            @"• Dopamine-roothide / roothide Bootstrap (roothide) — the jailbreak cited for jailbreak-only options\n"
+                            @"  github.com/roothide/Dopamine-roothide\n\n"
+                            @"• Three Finger Swipe (hxreborn) — model for ClearShot's swipe settings\n"
+                            @"  github.com/hxreborn/three-finger-swipe\n\n"
                             @"• YTLite (dayanch96), BHInstagram, BHTwitter (BandarHL) — example tweak sources referenced in Tweaks\n\n"
                             @"• Apple Configurator 2 — documented path for non-TrollStore supervision (free, Mac App Store)\n\n"
                             @"• Amy While — SpringBoard respring-by-snapshot trick\n\n"
@@ -137,7 +136,7 @@
                                y:y
                                w:w];
 
-    y = [self appendSection:@"License"
+    y = [self appendSection:TBL(@"License")
                        body:@"GNU General Public License v3.0.\n\n"
                             @"TrollBox is distributed under the terms of the GPLv3 to preserve "
                             @"the licensing of its upstream components (Andromeda, TrollFools, "

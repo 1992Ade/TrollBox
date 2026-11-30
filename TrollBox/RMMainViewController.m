@@ -1,6 +1,8 @@
 #import "RMMainViewController.h"
+#import "TBTheme.h"
 #import "TBProcessUtils.h"
 #import "TBURLHandler.h"
+#import "TBL10n.h"
 
 @interface LSApplicationProxy : NSObject
 @property (readonly) NSString *bundleIdentifier;
@@ -60,8 +62,8 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"Reclaim Space";
-    self.view.backgroundColor = [UIColor colorWithRed:0.08 green:0.08 blue:0.12 alpha:1.0];
+    self.title = TBL(@"Reclaim Space");
+    [TBTheme applyToViewController:self];
     self.tableView.backgroundColor = self.view.backgroundColor;
 
     self.targets = [self buildTargets];
@@ -74,7 +76,7 @@
     // --- iOS-forgotten log piles ---
 
     RMTarget *analytics = [RMTarget new];
-    analytics.title = @"Analytics panics";
+    analytics.title = TBL(@"Analytics panics");
     analytics.footer = @"iOS collects crash diagnostics here but never deletes them.";
     analytics.directory = @"/private/var/mobile/Library/Logs/CrashReporter/Analytics";
     analytics.globPattern = @".synced";  // only *.synced files, iOS leaves these
@@ -82,7 +84,7 @@
     [arr addObject:analytics];
 
     RMTarget *crashes = [RMTarget new];
-    crashes.title = @"Crash reports";
+    crashes.title = TBL(@"Crash reports");
     crashes.footer = @"Per-app crash .ips files piled up in DiagnosticReports.";
     crashes.directory = @"/private/var/mobile/Library/Logs/CrashReporter";
     crashes.globPattern = @".synced";
@@ -90,7 +92,7 @@
     [arr addObject:crashes];
 
     RMTarget *support = [RMTarget new];
-    support.title = @"AppleSupport / Feedback logs";
+    support.title = TBL(@"AppleSupport / Feedback logs");
     support.footer = @"Logs produced by the Feedback Assistant.";
     support.directory = @"/private/var/mobile/Library/Logs/AppleSupport";
     support.globPattern = nil;
@@ -98,7 +100,7 @@
     [arr addObject:support];
 
     RMTarget *sysLogs = [RMTarget new];
-    sysLogs.title = @"Rotated system logs";
+    sysLogs.title = TBL(@"Rotated system logs");
     sysLogs.footer = @"Old /var/log/*.log.* files (needs root — works with setuid(0)).";
     sysLogs.directory = @"/private/var/log";
     sysLogs.globPattern = @".log.";  // only rotated ones
@@ -106,7 +108,7 @@
     [arr addObject:sysLogs];
 
     RMTarget *orphans = [RMTarget new];
-    orphans.title = @"Orphaned app containers";
+    orphans.title = TBL(@"Orphaned app containers");
     orphans.footer = @"Data left behind by apps that have been uninstalled.";
     orphans.directory = @"/private/var/mobile/Containers/Data/Application";
     orphans.globPattern = nil;
@@ -118,7 +120,7 @@
     //     → "App Data" in a bloated sum) ---
 
     RMTarget *appCaches = [RMTarget new];
-    appCaches.title = @"App caches";
+    appCaches.title = TBL(@"App caches");
     appCaches.footer = @"Library/Caches of every installed app — apps "
                         @"re-generate these transparently on next use.";
     appCaches.directory = @"/private/var/mobile/Containers/Data/Application";
@@ -127,7 +129,7 @@
     [arr addObject:appCaches];
 
     RMTarget *appTmp = [RMTarget new];
-    appTmp.title = @"App tmp";
+    appTmp.title = TBL(@"App tmp");
     appTmp.footer = @"tmp/ of every installed app (iOS is supposed to clean "
                      @"these on launch; it often doesn't).";
     appTmp.directory = @"/private/var/mobile/Containers/Data/Application";
@@ -138,7 +140,7 @@
     // --- System-wide caches (what makes "Système" balloon in Storage) ---
 
     RMTarget *systemCaches = [RMTarget new];
-    systemCaches.title = @"System caches";
+    systemCaches.title = TBL(@"System caches");
     systemCaches.footer = @"System-wide Apple caches — safe subset only "
                            @"(skip Spotlight, Photo thumbnails, Messages).";
     systemCaches.directory = @"/private/var/mobile/Library/Caches";
@@ -155,7 +157,7 @@
     [arr addObject:systemCaches];
 
     RMTarget *daemonCaches = [RMTarget new];
-    daemonCaches.title = @"Daemon caches (safe)";
+    daemonCaches.title = TBL(@"Daemon caches (safe)");
     daemonCaches.footer = @"WebKit / nsurlsessiond / Suggestions / CloudKit. "
                            @"Daemons re-build these automatically.";
     daemonCaches.directory = @"/private/var/mobile/Library/Caches";
@@ -191,30 +193,26 @@
 }
 
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {
-    if (s == 0) return @"Quick actions";
-    if (s == 2) return @"Targets";
+    if (s == 0) return TBL(@"Quick actions");
+    if (s == 2) return TBL(@"Targets");
     return nil;
 }
 
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
     if (s == 0) {
-        return @"Kill All Apps -9's every running app via the bundled "
-               @"TrollStore-platformised killall (uid=0). SpringBoard, "
-               @"TrollBox, backboardd and CommCenter are preserved so you "
-               @"don't lose cellular on your way home. Also exposed as "
-               @"trollbox://killall for Back Tap triple-tap.";
+        return TBL(@"Clear All closes every app (TrollBox and its local Ad Blocking server excepted), empties the app switcher and restarts SpringBoard — system services are never touched. Also available from the TrollBox widget.");
     }
     if (s == 1) {
-        return @"iOS 14+ clears many of its own caches on demand — most "
+        return TBL(@"iOS 14+ clears many of its own caches on demand — most "
                @"\"cleanup\" tools are placebo. These targets are the "
                @"ones iOS actually leaves lying around: analytics panics, "
                @"crash reports, support logs, rotated system logs, "
                @"containers from uninstalled apps, per-app caches / tmp, "
-               @"and safe system / daemon caches.";
+               @"and safe system / daemon caches.");
     }
     if (s == 2) {
-        if (!self.scanned) return @"Tap Scan to see how much each target currently holds.";
-        return @"Toggle what you want to purge, then tap Reclaim.";
+        if (!self.scanned) return TBL(@"Tap Scan to see how much each target currently holds.");
+        return TBL(@"Toggle what you want to purge, then tap Reclaim.");
     }
     return nil;
 }
@@ -223,20 +221,20 @@
     UITableViewCell *cell = [[UITableViewCell alloc]
                               initWithStyle:UITableViewCellStyleSubtitle
                              reuseIdentifier:nil];
-    cell.backgroundColor = [UIColor colorWithWhite:0.14 alpha:1.0];
-    cell.textLabel.textColor = [UIColor whiteColor];
-    cell.detailTextLabel.textColor = [UIColor lightGrayColor];
+    [TBTheme applyToTableCell:cell];
+    cell.textLabel.textColor = [TBTheme primaryText];
+    cell.detailTextLabel.textColor = [TBTheme secondaryText];
 
     if (ip.section == 0) {
-        cell.textLabel.text = @"Kill All Apps";
-        cell.detailTextLabel.text = @"Close every background app in one tap.";
+        cell.textLabel.text = TBL(@"Clear All");
+        cell.detailTextLabel.text = TBL(@"Close every app and empty the app switcher.");
         cell.textLabel.textColor = [UIColor systemRedColor];
         cell.textLabel.textAlignment = NSTextAlignmentLeft;
         cell.textLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;
 
     } else if (ip.section == 1) {
-        cell.textLabel.text = self.scanned ? @"Rescan" : @"Scan";
+        cell.textLabel.text = self.scanned ? TBL(@"Rescan") : TBL(@"Scan");
         cell.textLabel.textColor = [UIColor systemBlueColor];
         cell.textLabel.textAlignment = NSTextAlignmentCenter;
 
@@ -269,7 +267,7 @@
     } else {
         cell.textLabel.text = self.scanned
             ? [NSString stringWithFormat:@"Reclaim %@", [self humanBytes:[self selectedTotal]]]
-            : @"Scan first";
+            : TBL(@"Scan first");
         cell.textLabel.textColor = self.scanned
             ? [UIColor systemGreenColor] : [UIColor systemGrayColor];
         cell.textLabel.textAlignment = NSTextAlignmentCenter;
@@ -288,20 +286,15 @@
 
 - (void)confirmKillAllApps {
     UIAlertController *ac = [UIAlertController
-        alertControllerWithTitle:@"Kill All Apps"
-                         message:@"Send SIGKILL to every running user app. "
-                                 @"SpringBoard and TrollBox are spared. "
-                                 @"You'll briefly see the home screen."
+        alertControllerWithTitle:TBL(@"Clear All")
+                         message:TBL(@"Close every app, empty the app switcher and restart SpringBoard (the screen goes black for a few seconds).")
                   preferredStyle:UIAlertControllerStyleAlert];
-    [ac addAction:[UIAlertAction actionWithTitle:@"Cancel"
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Cancel")
                                            style:UIAlertActionStyleCancel handler:nil]];
-    [ac addAction:[UIAlertAction actionWithTitle:@"Kill all"
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Clear All")
                                            style:UIAlertActionStyleDestructive
                                          handler:^(UIAlertAction *a) {
-        // Uses the same URL-handler path Back Tap hits. Fire-and-forget:
-        // the handler schedules a suspend after the kills land, which is
-        // what the user wants here too (land back on SpringBoard instead
-        // of staying in TrollBox).
+        // Same sequence as the widget's Kill All (trollbox://killall).
         [TBURLHandler killAllAndSuspend];
     }]];
     [self presentViewController:ac animated:YES completion:nil];
@@ -324,8 +317,8 @@
 
 - (void)doScan {
     UIAlertController *progress = [UIAlertController
-        alertControllerWithTitle:@"Scanning"
-                         message:@"Walking filesystem…"
+        alertControllerWithTitle:TBL(@"Scanning")
+                         message:TBL(@"Walking filesystem…")
                   preferredStyle:UIAlertControllerStyleAlert];
     [self presentViewController:progress animated:YES completion:nil];
 
@@ -448,12 +441,12 @@
         [self humanBytes:total],
         (long)[[self.targets valueForKeyPath:@"@sum.selected"] integerValue]];
     UIAlertController *ac = [UIAlertController
-        alertControllerWithTitle:@"Reclaim space"
+        alertControllerWithTitle:TBL(@"Reclaim space")
                          message:msg
                   preferredStyle:UIAlertControllerStyleAlert];
-    [ac addAction:[UIAlertAction actionWithTitle:@"Cancel"
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Cancel")
                                            style:UIAlertActionStyleCancel handler:nil]];
-    [ac addAction:[UIAlertAction actionWithTitle:@"Reclaim"
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Reclaim")
                                            style:UIAlertActionStyleDestructive
                                          handler:^(UIAlertAction *a) {
         [self performReclaim];
@@ -480,7 +473,7 @@
                                              @"see About Device → Diagnostics.)",
                (unsigned long)failures];
     }
-    [self alert:@"Done" message:msg];
+    [self alert:TBL(@"Done") message:msg];
 }
 
 // Returns the number of files that failed to delete so we can report back to
@@ -602,7 +595,7 @@
     UIAlertController *ac = [UIAlertController alertControllerWithTitle:title
                                                                 message:msg
                                                          preferredStyle:UIAlertControllerStyleAlert];
-    [ac addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"OK") style:UIAlertActionStyleDefault handler:nil]];
     [self presentViewController:ac animated:YES completion:nil];
 }
 

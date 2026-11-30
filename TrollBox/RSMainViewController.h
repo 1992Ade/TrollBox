@@ -1,15 +1,21 @@
 #import <UIKit/UIKit.h>
 
-// ResSetter — display resolution multiplier.
+// ResSetter — display resolution multiplier (2.1.0).
 //
-// 2.0.2 rewrite: the write/reset path is now a verbatim port of haoict's
-// ResolutionSetterSwift (TrollStore version 1.1) — stage the plist in
-// /private/var/tmp/com.trollbox.iokit/, then rootSpawn /bin/cp -f to the
-// system destination. Our 2.0.0 shortcut (writeToURL: on the root-owned
-// path) failed silently at euid=501 and was the bricking cause. Our
-// additions on top of haoict's logic: a LaunchDaemon that re-applies the
-// last-saved size at every boot, an in-app Reset button that cleans all
-// three files, and the Don't-Lock-After-Respring mirror shared with the
-// other sections.
+// Write path = haoict's ResolutionSetterSwift 1.1 (TrollStore version),
+// reproduced from its binary:
+//   1. write {canvas_width, canvas_height} to
+//      /private/var/tmp/com.haoict.iokit.IOMobileGraphicsFamily/com.apple.iokit.IOMobileGraphicsFamily.plist
+//   2. replace /var/mobile/Library/Preferences/com.apple.iokit.IOMobileGraphicsFamily.plist
+//      with a symlink to it (relative: ../../../tmp/…)
+//   3. killall cfprefsd + backboardd (bundled TrollStore killall).
+// /var/tmp is wiped at every boot, so a reboot ALWAYS restores the native
+// resolution — the system file is never written permanently.
+//
+// TrollBox additions: factor slider + ON/OFF toggle, the native size saved
+// once (never overwritten), and re-applying the chosen size when TrollBox
+// launches after a reboot (with a countdown that lets you cancel).
 @interface RSMainViewController : UIViewController
+// Called from TBAppDelegate at launch.
++ (void)reapplyResolutionAtLaunchIfNeeded;
 @end

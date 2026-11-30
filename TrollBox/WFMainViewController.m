@@ -1,5 +1,7 @@
 #import "WFMainViewController.h"
 #import "TBTheme.h"
+#import "TBL10n.h"
+#import <CoreImage/CoreImage.h>
 #import <SystemConfiguration/CaptiveNetwork.h>
 #import <dlfcn.h>
 
@@ -12,7 +14,8 @@
 // context, and iOS 15 moved the WiFi credential storage behind the
 // WiFiManager daemon anyway.
 //
-// WiFiList (EthanArbuckle) uses these private C functions from the
+// WiFiList (EthanArbuckle; TrollStore build from Mikasa-san/TrollStore-Apps)
+// uses these private C functions from the
 // MobileWiFi private framework, which IS exposed when we claim the
 // com.apple.wifi.manager-access entitlement:
 //
@@ -45,6 +48,10 @@ typedef WiFiManagerClientRef (*WiFiManagerClientCreateFn)(CFAllocatorRef, int);
 typedef CFArrayRef           (*WiFiManagerClientCopyNetworksFn)(WiFiManagerClientRef);
 typedef CFStringRef          (*WiFiNetworkGetSSIDFn)(WiFiNetworkRef);
 typedef CFTypeRef            (*WiFiNetworkGetPropertyFn)(WiFiNetworkRef, CFStringRef);
+// 2.1.0 — the WiFiList functions that read the password and the type
+// (strings from WiFiList.ipa: _WiFiNetworkCopyPassword, _WiFiNetworkIsWPA/WEP/EAP).
+typedef CFStringRef          (*WiFiNetworkCopyPasswordFn)(WiFiNetworkRef);
+typedef Boolean              (*WiFiNetworkIsFn)(WiFiNetworkRef);
 
 @interface WFNetwork : NSObject
 @property (copy) NSString *ssid;
@@ -52,6 +59,8 @@ typedef CFTypeRef            (*WiFiNetworkGetPropertyFn)(WiFiNetworkRef, CFStrin
 @property (copy) NSString *security;
 @property (strong) NSDate *lastJoined;
 @property (assign) BOOL autoJoin;
+@property (copy) NSString *password;   // nil when none / not readable
+@property (copy) NSString *type;       // WPA / WEP / EAP / nopass
 @end
 @implementation WFNetwork
 @end
@@ -71,6 +80,137 @@ typedef CFTypeRef            (*WiFiNetworkGetPropertyFn)(WiFiNetworkRef, CFStrin
 @property (assign, nonatomic) WiFiManagerClientCopyNetworksFn fnCopy;
 @property (assign, nonatomic) WiFiNetworkGetSSIDFn fnGetSSID;
 @property (assign, nonatomic) WiFiNetworkGetPropertyFn fnGetProperty;
+@property (assign, nonatomic) WiFiNetworkCopyPasswordFn fnCopyPassword;
+@property (assign, nonatomic) WiFiNetworkIsFn fnIsWPA, fnIsWEP, fnIsEAP;
+@end
+
+// ============================================================================
+// Network detail — port of WiFiList's Network Info / Share screen:
+// SSID, password (copy), QR code ("WIFI:S:…;T:…;P:…;H:…;;" via
+// CIQRCodeGenerator) and the share sheet. Enterprise networks can't be
+// shared (same as WiFiList).
+// ============================================================================
+@interface WFDetailViewController : UITableViewController
+@property (strong) WFNetwork *network;
+@property (strong) UIImage *qrImage;
+@end
+
+@implementation WFDetailViewController
+
+- (instancetype)init { return [super initWithStyle:UITableViewStyleInsetGrouped]; }
+
+- (BOOL)isEAP { return [self.network.type isEqualToString:@"EAP"]; }
+
+static NSString *WFEscape(NSString *s) {
+    NSMutableString *m = [NSMutableString string];
+    for (NSUInteger i = 0; i < s.length; i++) {
+        unichar c = [s characterAtIndex:i];
+        if (c == '\\' || c == ';' || c == ',' || c == ':' || c == '"') [m appendString:@"\\"];
+        [m appendFormat:@"%C", c];
+    }
+    return m;
+}
+
+- (NSString *)qrMessage {
+    return [NSString stringWithFormat:@"WIFI:S:%@;T:%@;P:%@;H:%@;;",
+            WFEscape(self.network.ssid ?: @""), self.network.type ?: @"nopass",
+            WFEscape(self.network.password ?: @""), @"false"];
+}
+
+- (UIImage *)makeQR {
+    CIFilter *f = [CIFilter filterWithName:@"CIQRCodeGenerator"];
+    [f setValue:[[self qrMessage] dataUsingEncoding:NSUTF8StringEncoding] forKey:@"inputMessage"];
+    [f setValue:@"M" forKey:@"inputCorrectionLevel"];
+    CIImage *img = [f.outputImage imageByApplyingTransform:CGAffineTransformMakeScale(10, 10)];
+    if (!img) return nil;
+    CIContext *ctx = [CIContext context];
+    CGImageRef cg = [ctx createCGImage:img fromRect:img.extent];
+    if (!cg) return nil;
+    UIImage *out = [UIImage imageWithCGImage:cg];
+    CGImageRelease(cg);
+    return out;
+}
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = self.network.ssid;
+    [TBTheme applyToViewController:self];
+    self.tableView.backgroundColor = [TBTheme background];
+    if (![self isEAP]) self.qrImage = [self makeQR];
+    self.navigationItem.rightBarButtonItem =
+        [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAction
+                                                      target:self action:@selector(share)];
+}
+
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 2; }
+- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return s == 0 ? 3 : 1; }
+
+- (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {
+    return s == 0 ? TBL(@"Network Info") : TBL(@"Share WiFi Network");
+}
+
+- (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
+    if (s == 0) return TBL(@"Tap the password to copy it.");
+    return [self isEAP] ? TBL(@"Sharing Enterprise networks is not supported") : nil;
+}
+
+- (CGFloat)tableView:(UITableView *)tv heightForRowAtIndexPath:(NSIndexPath *)ip {
+    return (ip.section == 1 && self.qrImage) ? 260 : UITableViewAutomaticDimension;
+}
+
+- (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
+    UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
+    [TBTheme applyToTableCell:cell];
+    cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    if (ip.section == 0) {
+        if (ip.row == 0) { cell.textLabel.text = TBL(@"SSID"); cell.detailTextLabel.text = self.network.ssid; }
+        else if (ip.row == 1) {
+            cell.textLabel.text = TBL(@"Password");
+            cell.detailTextLabel.text = self.network.password.length ? self.network.password
+                : ([self.network.type isEqualToString:@"nopass"] ? TBL(@"(open network)") : TBL(@"(not available)"));
+            cell.detailTextLabel.numberOfLines = 0;
+            if (self.network.password.length) cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+        } else { cell.textLabel.text = TBL(@"Security"); cell.detailTextLabel.text = self.network.type; }
+        return cell;
+    }
+    if (self.qrImage) {
+        UIImageView *iv = [[UIImageView alloc] initWithImage:self.qrImage];
+        iv.contentMode = UIViewContentModeScaleAspectFit;
+        iv.layer.magnificationFilter = kCAFilterNearest;
+        iv.frame = CGRectMake(0, 10, tv.bounds.size.width - 40, 240);
+        iv.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+        [cell.contentView addSubview:iv];
+    } else {
+        cell.textLabel.text = TBL(@"Sharing Enterprise networks is not supported");
+    }
+    return cell;
+}
+
+- (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
+    [tv deselectRowAtIndexPath:ip animated:YES];
+    if (ip.section == 0 && ip.row == 1 && self.network.password.length) {
+        [UIPasteboard generalPasteboard].string = self.network.password;
+        UIAlertController *ac = [UIAlertController alertControllerWithTitle:TBL(@"Copied") message:nil
+                                                             preferredStyle:UIAlertControllerStyleAlert];
+        [self presentViewController:ac animated:YES completion:^{
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                [ac dismissViewControllerAnimated:YES completion:nil];
+            });
+        }];
+    }
+}
+
+- (void)share {
+    if ([self isEAP]) return;
+    NSMutableArray *items = [NSMutableArray array];
+    [items addObject:[NSString stringWithFormat:@"WiFi: %@\n%@: %@", self.network.ssid,
+                      TBL(@"Password"), self.network.password ?: @"—"]];
+    if (self.qrImage) [items addObject:self.qrImage];
+    UIActivityViewController *av = [[UIActivityViewController alloc] initWithActivityItems:items applicationActivities:nil];
+    av.popoverPresentationController.barButtonItem = self.navigationItem.rightBarButtonItem;
+    [self presentViewController:av animated:YES completion:nil];
+}
+
 @end
 
 @implementation WFMainViewController
@@ -78,7 +218,7 @@ typedef CFTypeRef            (*WiFiNetworkGetPropertyFn)(WiFiNetworkRef, CFStrin
 - (void)viewDidLoad {
     [super viewDidLoad];
     [TBTheme applyToViewController:self];
-    self.title = @"Saved WiFi";
+    self.title = TBL(@"Saved WiFi");
 
     [self loadMobileWiFiSymbols];
     [self buildUI];
@@ -98,7 +238,7 @@ typedef CFTypeRef            (*WiFiNetworkGetPropertyFn)(WiFiNetworkRef, CFStrin
     self.searchBar = [[UISearchBar alloc] initWithFrame:
                        CGRectMake(0, 100, b.size.width, 44)];
     self.searchBar.delegate = self;
-    self.searchBar.placeholder = @"Search SSID…";
+    self.searchBar.placeholder = TBL(@"Search SSID…");
     self.searchBar.searchBarStyle = UISearchBarStyleMinimal;
     self.searchBar.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     [self.view addSubview:self.searchBar];
@@ -137,6 +277,10 @@ typedef CFTypeRef            (*WiFiNetworkGetPropertyFn)(WiFiNetworkRef, CFStrin
     self.fnCopy        = (WiFiManagerClientCopyNetworksFn)dlsym(handle, "WiFiManagerClientCopyNetworks");
     self.fnGetSSID     = (WiFiNetworkGetSSIDFn)dlsym(handle, "WiFiNetworkGetSSID");
     self.fnGetProperty = (WiFiNetworkGetPropertyFn)dlsym(handle, "WiFiNetworkGetProperty");
+    self.fnCopyPassword = (WiFiNetworkCopyPasswordFn)dlsym(handle, "WiFiNetworkCopyPassword");
+    self.fnIsWPA = (WiFiNetworkIsFn)dlsym(handle, "WiFiNetworkIsWPA");
+    self.fnIsWEP = (WiFiNetworkIsFn)dlsym(handle, "WiFiNetworkIsWEP");
+    self.fnIsEAP = (WiFiNetworkIsFn)dlsym(handle, "WiFiNetworkIsEAP");
 }
 
 - (BOOL)symbolsReady {
@@ -149,8 +293,8 @@ typedef CFTypeRef            (*WiFiNetworkGetPropertyFn)(WiFiNetworkRef, CFStrin
     self.currentSSID = [self fetchCurrentSSID];
 
     if (![self symbolsReady]) {
-        self.statusLabel.text = @"MobileWiFi framework unavailable — "
-                                 @"check wifi.manager-access entitlement.";
+        self.statusLabel.text = TBL(@"MobileWiFi framework unavailable — "
+                                 @"check wifi.manager-access entitlement.");
         self.statusLabel.textColor = [UIColor systemOrangeColor];
         self.allNetworks = @[];
         self.filteredNetworks = @[];
@@ -160,7 +304,7 @@ typedef CFTypeRef            (*WiFiNetworkGetPropertyFn)(WiFiNetworkRef, CFStrin
 
     WiFiManagerClientRef client = self.fnCreate(kCFAllocatorDefault, 0);
     if (!client) {
-        self.statusLabel.text = @"WiFiManagerClientCreate returned NULL.";
+        self.statusLabel.text = TBL(@"WiFiManagerClientCreate returned NULL.");
         self.statusLabel.textColor = [UIColor systemRedColor];
         self.allNetworks = @[];
         self.filteredNetworks = @[];
@@ -197,6 +341,14 @@ typedef CFTypeRef            (*WiFiNetworkGetPropertyFn)(WiFiNetworkRef, CFStrin
                 if (aj && CFGetTypeID(aj) == CFBooleanGetTypeID()) {
                     w.autoJoin = CFBooleanGetValue((CFBooleanRef)aj);
                 }
+            }
+            if (self.fnIsEAP && self.fnIsEAP(net))      w.type = @"EAP";
+            else if (self.fnIsWPA && self.fnIsWPA(net)) w.type = @"WPA";
+            else if (self.fnIsWEP && self.fnIsWEP(net)) w.type = @"WEP";
+            else                                        w.type = @"nopass";
+            if (self.fnCopyPassword && ![w.type isEqualToString:@"nopass"]) {
+                CFStringRef pw = self.fnCopyPassword(net);
+                if (pw) w.password = CFBridgingRelease(pw);
             }
             if (w.ssid.length) [out addObject:w];
         }
@@ -250,7 +402,7 @@ typedef CFTypeRef            (*WiFiNetworkGetPropertyFn)(WiFiNetworkRef, CFStrin
     [TBTheme applyToTableCell:cell];
 
     if (self.filteredNetworks.count == 0) {
-        cell.textLabel.text = @"No saved networks";
+        cell.textLabel.text = TBL(@"No saved networks");
         cell.textLabel.textColor = [TBTheme secondaryText];
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
         return cell;
@@ -269,7 +421,16 @@ typedef CFTypeRef            (*WiFiNetworkGetPropertyFn)(WiFiNetworkRef, CFStrin
     if (w.autoJoin)        [bits addObject:@"auto-join"];
     cell.detailTextLabel.text = [bits componentsJoinedByString:@"  ·  "];
     cell.detailTextLabel.numberOfLines = 2;
+    cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     return cell;
+}
+
+- (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
+    [tv deselectRowAtIndexPath:ip animated:YES];
+    if (self.filteredNetworks.count == 0) return;
+    WFDetailViewController *vc = [[WFDetailViewController alloc] init];
+    vc.network = self.filteredNetworks[ip.row];
+    [self.navigationController pushViewController:vc animated:YES];
 }
 
 #pragma mark - Search

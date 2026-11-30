@@ -1,8 +1,8 @@
 // ============================================================================
 // TrollBoxWidget — iOS 14+ WidgetKit extension.
 //
-// Two tiles stacked in the small widget size:
-//   • Kill All Apps   — fires trollbox://killall through the main app
+// Two buttons side by side (medium size):
+//   • Kill All        — fires trollbox://killall (Clear All) through the main app
 //   • Clean up        — fires trollbox://reclaim through the main app
 //
 // Widgets can't invoke code outside their own process, so each button is
@@ -46,46 +46,36 @@ struct TrollBoxProvider: TimelineProvider {
 struct TrollBoxWidgetView: View {
     let entry: TrollBoxEntry
 
+    // Medium size: in a small widget iOS ignores Link buttons (the whole
+    // widget is one tap target), so two independent buttons need .systemMedium.
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 8) {
             Text("TrollBox")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundColor(.white.opacity(0.8))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 10)
-                .padding(.top, 10)
-
-            // iOS 17 adds Button(intent:) for in-widget actions. iOS 14-16
-            // only allows link-out, which is what we need anyway (the
-            // main app owns the privileged killall / reclaim paths).
-            if #available(iOS 17.0, *) {
+            HStack(spacing: 10) {
                 Link(destination: URL(string: "trollbox://killall")!) {
-                    tile(title: "Kill All Apps", color: .red)
+                    tile(title: "Kill All", symbol: "xmark.circle.fill", color: .red)
                 }
                 Link(destination: URL(string: "trollbox://reclaim")!) {
-                    tile(title: "Clean up", color: .green)
-                }
-            } else {
-                Link(destination: URL(string: "trollbox://killall")!) {
-                    tile(title: "Kill All Apps", color: .red)
-                }
-                Link(destination: URL(string: "trollbox://reclaim")!) {
-                    tile(title: "Clean up", color: .green)
+                    tile(title: "Clean up", symbol: "trash.fill", color: .green)
                 }
             }
         }
-        .padding(.bottom, 10)
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color(red: 0.08, green: 0.08, blue: 0.12))
     }
 
-    private func tile(title: String, color: Color) -> some View {
-        Text(title)
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundColor(.white)
-            .frame(maxWidth: .infinity, minHeight: 42)
-            .background(color)
-            .cornerRadius(10)
-            .padding(.horizontal, 10)
+    private func tile(title: String, symbol: String, color: Color) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: symbol).font(.system(size: 22, weight: .semibold))
+            Text(title).font(.system(size: 13, weight: .semibold))
+        }
+        .foregroundColor(.white)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(color)
+        .cornerRadius(12)
     }
 }
 
@@ -98,6 +88,6 @@ struct TrollBoxWidget: Widget {
         }
         .configurationDisplayName("TrollBox")
         .description("Kill all apps or clean up, straight from the home screen.")
-        .supportedFamilies([.systemSmall])
+        .supportedFamilies([.systemMedium])
     }
 }

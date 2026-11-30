@@ -4,8 +4,9 @@
 <dict>
     <!-- Mirrors the MYbloXX payload format verified to install on
          15.8.8. Keys (alphabetical, exactly as MYbloXX lays them out)
-         plus ProxyPACURL rewritten to point at our own GitHub release
-         asset so we don't depend on MYbloXX's server for the hosts. -->
+         plus ProxyPACURL rewritten to point at TrollBox's own list —
+         either the GitHub release asset or the local server on
+         127.0.0.1 — so we never depend on MYbloXX's server. -->
     <key>PayloadDisplayName</key>
     <string>Global HTTP Proxy</string>
     <key>PayloadIdentifier</key>
@@ -17,6 +18,11 @@
     <key>PayloadVersion</key>
     <integer>1</integer>
     <key>ProxyCaptiveLoginAllowed</key>
+    <true/>
+    <!-- 2.1.0: if the PAC can't be fetched (TrollBox local server not
+         running, GitHub unreachable) iOS connects DIRECT instead of
+         blocking all traffic. -->
+    <key>ProxyPACFallbackAllowed</key>
     <true/>
     <key>ProxyPACURL</key>
     <string>REPLACED_AT_RUNTIME</string>

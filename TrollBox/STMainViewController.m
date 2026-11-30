@@ -1,38 +1,40 @@
 #import "STMainViewController.h"
-#import "TFInjector.h"
+#import "TBTweakInstaller.h"
 #import "TBProcessUtils.h"
 #import "TBSpringBoardPrefs.h"
 #import "BCMainViewController.h"
 #import "TBBootstrapDetect.h"
+#import "TBJailbreakBanner.h"
+#import "TBTheme.h"
+#import "TBL10n.h"
 
-static NSString * const kSpringBoardBundleID = @"com.apple.springboard";
 static NSString * const kHookClearAll = @"libClearAllHook.dylib";
 
-// NSUserDefaults key consumed by TBURLHandler. When OFF, trollbox://killall
-// returns early without doing anything, so Back Tap triple-tap becomes a
-// no-op without needing the user to unbind it from Settings.
-static NSString * const kBackTapTripleTapKey = @"TBBackTapTripleTapKillAllEnabled";
-
+// SpringBoard Tweaks.
+//  0: Quick actions (respring)                  — TrollStore
+//  1: Appearance (Badge Color)                   — TrollStore
+//  2: Persistence (Don't lock after respring)   — TrollStore
+//  3: Jailbreak — Clear All in app switcher      — jailbreak only (banner)
+//  4: Installed tweaks + remove all              — jailbreak only
 @interface STMainViewController () <UITableViewDataSource, UITableViewDelegate>
 @property (strong, nonatomic) UITableView *table;
 @property (strong, nonatomic) UISwitch *clearAllSwitch;
-@property (strong, nonatomic) UISwitch *tripleTapSwitch;
 @property (strong, nonatomic) UISwitch *dontLockSwitch;
-@property (assign, nonatomic) BOOL bootstrapAvailable;
+@property (assign, nonatomic) BOOL jailbreakActive;
 @end
 
 @implementation STMainViewController
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"SpringBoard Tweaks";
-    self.view.backgroundColor = [UIColor colorWithRed:0.08 green:0.08 blue:0.12 alpha:1.0];
-    self.bootstrapAvailable = [TBBootstrapDetect isInstalled];
+    self.title = TBL(@"SpringBoard Tweaks");
+    [TBTheme applyToViewController:self];
+    self.jailbreakActive = [TBBootstrapDetect isActive];
 
     self.table = [[UITableView alloc] initWithFrame:self.view.bounds
                                               style:UITableViewStyleInsetGrouped];
     self.table.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    self.table.backgroundColor = self.view.backgroundColor;
+    self.table.backgroundColor = [TBTheme background];
     self.table.dataSource = self;
     self.table.delegate = self;
     [self.view addSubview:self.table];
@@ -40,83 +42,54 @@ static NSString * const kBackTapTripleTapKey = @"TBBackTapTripleTapKillAllEnable
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
-    self.bootstrapAvailable = [TBBootstrapDetect isInstalled];
+    self.jailbreakActive = [TBBootstrapDetect isActive];
+    [TBTheme applyToViewController:self];
+    self.table.backgroundColor = [TBTheme background];
     [self.table reloadData];
 }
 
-#pragma mark - Hook state
+#pragma mark - Table
 
-- (BOOL)isHookActive:(NSString *)leaf {
-    return [[TFInjector injectedDylibLeafsForAppID:kSpringBoardBundleID]
-             containsObject:leaf];
-}
-
-#pragma mark - Table layout
-// 0: Quick actions (respring)
-// 1: Appearance (Badge Color push)
-// 2: Hooks — Clear All toggle (Bootstrap-gated)
-// 3: Back Tap — triple-tap killall toggle (NOT gated)
-// 4: Persistence (Don't Lock mirror)
-// 5: SpringBoard state + uninject-all
-
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 6; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 5; }
 
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s {
-    if (s == 5) return 2;
+    if (s == 4) return 2;
     return 1;
 }
 
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {
-    if (s == 0) return @"Quick actions";
-    if (s == 1) return @"Appearance";
-    if (s == 2) return @"Hooks";
-    if (s == 3) return @"Back Tap";
-    if (s == 4) return @"Persistence";
-    return @"SpringBoard state";
+    if (s == 0) return TBL(@"Quick actions");
+    if (s == 1) return TBL(@"Appearance");
+    if (s == 2) return TBL(@"Persistence");
+    if (s == 4) return TBL(@"Installed TrollBox tweaks");
+    return nil;   // section 3 uses the jailbreak banner as header
+}
+
+- (UIView *)tableView:(UITableView *)tv viewForHeaderInSection:(NSInteger)s {
+    if (s != 3) return nil;
+    return [TBJailbreakBanner bannerWithWidth:tv.bounds.size.width];
+}
+
+- (CGFloat)tableView:(UITableView *)tv heightForHeaderInSection:(NSInteger)s {
+    if (s != 3) return UITableViewAutomaticDimension;
+    return [TBJailbreakBanner bannerWithWidth:tv.bounds.size.width].frame.size.height;
 }
 
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
     if (s == 0) {
-        return @"Kills SpringBoard immediately — pending visual changes are "
-               @"picked up on the next launch.";
+        return TBL(@"Kills SpringBoard immediately — pending visual changes are picked up on the next launch.");
     }
     if (s == 1) {
-        return @"Badge Color recolors SpringBoard notification pips system-wide. "
-               @"Writes a bitmap to the SpringBoard icon cache. Needs a respring.";
+        return TBL(@"Badge Color recolors SpringBoard notification badges system-wide. Needs a respring.");
     }
     if (s == 2) {
-        if (self.bootstrapAvailable) {
-            return @"Each toggle injects a dylib into SpringBoard via TFInjector. "
-                   @"A respring picks up the change. Toggle off to eject + respring.\n\n"
-                   @"⚠ Before updating iOS, use \"Uninject all SB hooks\" below "
-                   @"so SpringBoard launches clean on the new system version.";
-        }
-        return [NSString stringWithFormat:
-            @"Hooks greyed out — SpringBoard dylib injection isn't available on "
-            @"stock 15.8.8 (sealed system volume). Install a Bootstrap-class "
-            @"jailbreak (Dopamine-roothide, Bootstrap, palera1n) and these toggles "
-            @"come alive.\n\n%@",
-            [TBBootstrapDetect requirementMessage]];
+        return TBL(@"Same SBDontLockAfterCrash setting as in Badge Color, ResSetter and ClearShot — changing one changes all.");
     }
     if (s == 3) {
-        return @"When ON, trollbox://killall (bound to Back Tap triple-tap in "
-               @"Settings → Accessibility → Touch → Back Tap) terminates every "
-               @"user app except SpringBoard, backboardd, CommCenter, locationd "
-               @"and TrollBox. Works WITHOUT Bootstrap — relies on the TrollStore-"
-               @"platformised killall bundled in the .app, via sysctl + killall "
-               @"by name. Turn OFF to make Back Tap triple-tap a no-op without "
-               @"unbinding it from Settings.";
+        return TBL(@"Adds a Clear All button to the native app switcher. It closes every app (except TrollBox), empties the app switcher and restarts SpringBoard. Installed as a tweak in your jailbreak; a respring loads it.");
     }
     if (s == 4) {
-        return @"Mirrored toggle: this is the same SBDontLockAfterCrash key "
-               @"Badge Color and ClearShot write. Change any one, all three "
-               @"sections stay in sync.";
-    }
-    if (s == 5) {
-        NSArray *leafs = [TFInjector injectedDylibLeafsForAppID:kSpringBoardBundleID];
-        if (leafs.count == 0) return @"No TrollBox hooks are currently injected into SpringBoard.";
-        return [NSString stringWithFormat:@"Injected now: %@",
-                 [leafs componentsJoinedByString:@", "]];
+        return TBL(@"Before updating iOS, remove the TrollBox tweaks.");
     }
     return nil;
 }
@@ -125,86 +98,58 @@ static NSString * const kBackTapTripleTapKey = @"TBBackTapTripleTapKillAllEnable
     UITableViewCell *cell = [[UITableViewCell alloc]
                               initWithStyle:UITableViewCellStyleSubtitle
                              reuseIdentifier:nil];
-    cell.backgroundColor = [UIColor colorWithWhite:0.14 alpha:1.0];
-    cell.textLabel.textColor = [UIColor whiteColor];
-    cell.detailTextLabel.textColor = [UIColor lightGrayColor];
+    [TBTheme applyToTableCell:cell];
     cell.detailTextLabel.numberOfLines = 0;
+    UIColor *disabled = [[TBTheme secondaryText] colorWithAlphaComponent:0.6];
 
     if (ip.section == 0) {
-        cell.textLabel.text = @"Respring now";
+        cell.textLabel.text = TBL(@"Respring now");
         cell.textLabel.textColor = [UIColor systemBlueColor];
         cell.textLabel.textAlignment = NSTextAlignmentCenter;
         cell.textLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
-        cell.selectionStyle = UITableViewCellSelectionStyleDefault;
 
     } else if (ip.section == 1) {
-        cell.textLabel.text = @"Badge Color";
-        cell.detailTextLabel.text = @"Recolor SpringBoard notification badges";
+        cell.textLabel.text = TBL(@"Badge Color");
+        cell.detailTextLabel.text = TBL(@"Recolor SpringBoard notification badges");
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
-        cell.selectionStyle = UITableViewCellSelectionStyleDefault;
 
     } else if (ip.section == 2) {
-        cell.textLabel.text = @"Clear All in app switcher";
-        cell.detailTextLabel.text = self.bootstrapAvailable
-            ? @"Adds a Clear All button to the native app switcher."
-            : @"Requires Bootstrap — see footer.";
-        if (!self.clearAllSwitch) {
-            self.clearAllSwitch = [[UISwitch alloc] init];
-            [self.clearAllSwitch addTarget:self action:@selector(didToggleClearAll:)
-                            forControlEvents:UIControlEventValueChanged];
-        }
-        self.clearAllSwitch.on = [self isHookActive:kHookClearAll];
-        self.clearAllSwitch.enabled = self.bootstrapAvailable;
-        cell.accessoryView = self.clearAllSwitch;
-        cell.textLabel.textColor = self.bootstrapAvailable
-            ? [UIColor whiteColor] : [UIColor colorWithWhite:0.5 alpha:1.0];
-        cell.selectionStyle = UITableViewCellSelectionStyleNone;
-
-    } else if (ip.section == 3) {
-        cell.textLabel.text = @"Back Tap triple-tap → kill all apps";
-        BOOL on = [[NSUserDefaults standardUserDefaults] boolForKey:kBackTapTripleTapKey];
-        cell.detailTextLabel.text = on
-            ? @"Active — trollbox://killall closes every user app."
-            : @"Off — trollbox://killall is a no-op.";
-        if (!self.tripleTapSwitch) {
-            self.tripleTapSwitch = [[UISwitch alloc] init];
-            [self.tripleTapSwitch addTarget:self action:@selector(didToggleTripleTap:)
-                             forControlEvents:UIControlEventValueChanged];
-        }
-        self.tripleTapSwitch.on = on;
-        cell.accessoryView = self.tripleTapSwitch;
-        cell.selectionStyle = UITableViewCellSelectionStyleNone;
-
-    } else if (ip.section == 4) {
-        cell.textLabel.text = @"Don't lock device after respring";
+        cell.textLabel.text = TBL(@"Don't lock device after respring");
         BOOL on = [TBSpringBoardPrefs dontLockActive];
-        cell.detailTextLabel.text = on
-            ? @"SBDontLockAfterCrash = YES."
-            : @"Off — passcode prompt returns after respring.";
+        cell.detailTextLabel.text = on ? TBL(@"On") : TBL(@"Off");
         if (!self.dontLockSwitch) {
             self.dontLockSwitch = [[UISwitch alloc] init];
             [self.dontLockSwitch addTarget:self action:@selector(didToggleDontLock:)
-                           forControlEvents:UIControlEventValueChanged];
+                          forControlEvents:UIControlEventValueChanged];
         }
         self.dontLockSwitch.on = on;
         cell.accessoryView = self.dontLockSwitch;
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
 
+    } else if (ip.section == 3) {
+        cell.textLabel.text = TBL(@"Clear All in app switcher");
+        if (!self.clearAllSwitch) {
+            self.clearAllSwitch = [[UISwitch alloc] init];
+            [self.clearAllSwitch addTarget:self action:@selector(didToggleClearAll:)
+                          forControlEvents:UIControlEventValueChanged];
+        }
+        self.clearAllSwitch.on = [TBTweakInstaller isInstalled:kHookClearAll];
+        self.clearAllSwitch.enabled = self.jailbreakActive;
+        cell.accessoryView = self.clearAllSwitch;
+        if (!self.jailbreakActive) cell.textLabel.textColor = disabled;
+        cell.selectionStyle = UITableViewCellSelectionStyleNone;
+
     } else {
         if (ip.row == 0) {
-            NSArray *leafs = [TFInjector injectedDylibLeafsForAppID:kSpringBoardBundleID];
-            cell.textLabel.text = [NSString stringWithFormat:
-                @"%lu dylib%@ injected into SpringBoard",
-                (unsigned long)leafs.count, leafs.count == 1 ? @"" : @"s"];
-            cell.detailTextLabel.text = leafs.count
-                ? [leafs componentsJoinedByString:@"\n"]
-                : @"SpringBoard is untouched.";
+            NSArray *leafs = [TBTweakInstaller installedLeafs];
+            cell.textLabel.text = TBLF(@"%lu TrollBox tweak(s) installed", (unsigned long)leafs.count);
+            cell.detailTextLabel.text = leafs.count ? [leafs componentsJoinedByString:@"\n"] : @"—";
             cell.selectionStyle = UITableViewCellSelectionStyleNone;
         } else {
-            cell.textLabel.text = @"Uninject all SB hooks + respring";
-            cell.textLabel.textColor = [UIColor systemRedColor];
+            cell.textLabel.text = TBL(@"Remove all TrollBox tweaks + respring");
+            cell.textLabel.textColor = self.jailbreakActive ? [UIColor systemRedColor] : disabled;
             cell.textLabel.textAlignment = NSTextAlignmentCenter;
-            cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+            cell.userInteractionEnabled = self.jailbreakActive;
         }
     }
     return cell;
@@ -217,74 +162,48 @@ static NSString * const kBackTapTripleTapKey = @"TBBackTapTripleTapKillAllEnable
     } else if (ip.section == 1) {
         [self.navigationController pushViewController:[[BCMainViewController alloc] init]
                                              animated:YES];
-    } else if (ip.section == 5 && ip.row == 1) {
-        [self confirmNuke];
+    } else if (ip.section == 4 && ip.row == 1 && self.jailbreakActive) {
+        [self confirmRemoveAll];
     }
 }
 
 #pragma mark - Toggles
 
 - (void)didToggleClearAll:(UISwitch *)sw {
-    if (!self.bootstrapAvailable) {
-        sw.on = NO;
+    if (!self.jailbreakActive) { sw.on = NO; return; }
+    NSError *err = nil;
+    BOOL ok = sw.on
+        ? [TBTweakInstaller installDylibLeaf:kHookClearAll
+                               filterBundles:@[@"com.apple.springboard"] error:&err]
+        : [TBTweakInstaller removeDylibLeaf:kHookClearAll error:&err];
+    if (!ok) {
+        sw.on = !sw.on;
+        [self alert:TBL(@"Failed") message:err.localizedDescription ?: @"unknown"];
         return;
     }
-    [self toggleHook:kHookClearAll on:sw.on sender:sw];
-}
-
-- (void)didToggleTripleTap:(UISwitch *)sw {
-    [[NSUserDefaults standardUserDefaults] setBool:sw.on forKey:kBackTapTripleTapKey];
-    [[NSUserDefaults standardUserDefaults] synchronize];
-    [self.table reloadSections:[NSIndexSet indexSetWithIndex:3]
-              withRowAnimation:UITableViewRowAnimationNone];
+    [self.table reloadData];
+    [self promptRespring];
 }
 
 - (void)didToggleDontLock:(UISwitch *)sw {
     NSError *err = nil;
     if (![TBSpringBoardPrefs setDontLockActive:sw.on error:&err]) {
         sw.on = !sw.on;
-        [self alert:@"Write failed" message:err.localizedDescription ?: @"unknown"];
+        [self alert:TBL(@"Write failed") message:err.localizedDescription ?: @"unknown"];
         return;
     }
-    [self.table reloadSections:[NSIndexSet indexSetWithIndex:4]
+    [self.table reloadSections:[NSIndexSet indexSetWithIndex:2]
               withRowAnimation:UITableViewRowAnimationNone];
 }
 
-- (void)toggleHook:(NSString *)leaf on:(BOOL)on sender:(UISwitch *)sw {
-    NSString *src = [[[NSBundle mainBundle] bundlePath]
-                      stringByAppendingPathComponent:leaf];
-    if (on) {
-        NSError *err = nil;
-        NSString *out = [TFInjector injectDylibAtPath:src
-                                             intoAppID:kSpringBoardBundleID
-                                                 error:&err];
-        if (!out) {
-            sw.on = NO;
-            [self alert:@"Inject failed"
-                message:[NSString stringWithFormat:@"%@\n\nPath tried:\n%@",
-                         err.localizedDescription ?: @"unknown", src]];
-            return;
-        }
-    } else {
-        NSError *err = nil;
-        BOOL ok = [TFInjector ejectDylibLeaf:leaf
-                                   fromAppID:kSpringBoardBundleID
-                                       error:&err];
-        if (!ok) {
-            sw.on = YES;
-            [self alert:@"Eject failed"
-                message:err.localizedDescription ?: @"unknown"];
-            return;
-        }
-    }
-    // Propose a respring to apply the change immediately.
+- (void)promptRespring {
     UIAlertController *ac = [UIAlertController
-                              alertControllerWithTitle:@"Hook changed"
-                              message:@"Respring now to pick up the change?"
+                              alertControllerWithTitle:TBL(@"Tweak changed")
+                              message:TBL(@"Respring now to pick up the change?")
                               preferredStyle:UIAlertControllerStyleAlert];
-    [ac addAction:[UIAlertAction actionWithTitle:@"Later"
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Later")
                                            style:UIAlertActionStyleCancel handler:nil]];
-    [ac addAction:[UIAlertAction actionWithTitle:@"Respring now"
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Respring now")
                                            style:UIAlertActionStyleDefault
                                          handler:^(UIAlertAction *a) {
         [TBProcessUtils forceRespring];
@@ -292,22 +211,18 @@ static NSString * const kBackTapTripleTapKey = @"TBBackTapTripleTapKillAllEnable
     [self presentViewController:ac animated:YES completion:nil];
 }
 
-- (void)confirmNuke {
+- (void)confirmRemoveAll {
     UIAlertController *ac = [UIAlertController
-                              alertControllerWithTitle:@"Uninject all"
-                              message:@"Eject every TrollBox dylib currently "
-                                      @"injected into SpringBoard, then respring."
+                              alertControllerWithTitle:TBL(@"Remove all")
+                              message:TBL(@"Remove every TrollBox tweak from your jailbreak, then respring.")
                               preferredStyle:UIAlertControllerStyleAlert];
-    [ac addAction:[UIAlertAction actionWithTitle:@"Cancel"
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Cancel")
                                            style:UIAlertActionStyleCancel handler:nil]];
-    [ac addAction:[UIAlertAction actionWithTitle:@"Uninject + respring"
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Remove + respring")
                                            style:UIAlertActionStyleDestructive
                                          handler:^(UIAlertAction *a) {
-        NSArray *leafs = [TFInjector injectedDylibLeafsForAppID:kSpringBoardBundleID];
-        for (NSString *leaf in leafs) {
-            [TFInjector ejectDylibLeaf:leaf
-                             fromAppID:kSpringBoardBundleID
-                                 error:NULL];
+        for (NSString *leaf in [TBTweakInstaller installedLeafs]) {
+            [TBTweakInstaller removeDylibLeaf:leaf error:NULL];
         }
         [TBProcessUtils forceRespring];
     }]];
@@ -318,7 +233,7 @@ static NSString * const kBackTapTripleTapKey = @"TBBackTapTripleTapKillAllEnable
     UIAlertController *ac = [UIAlertController alertControllerWithTitle:title
                                                                 message:msg
                                                          preferredStyle:UIAlertControllerStyleAlert];
-    [ac addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"OK") style:UIAlertActionStyleDefault handler:nil]];
     [self presentViewController:ac animated:YES completion:nil];
 }
 

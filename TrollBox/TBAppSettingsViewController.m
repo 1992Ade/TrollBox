@@ -54,17 +54,12 @@
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {
     if (s == 0) return TBL(@"About.Theme");
     if (s == 1) return TBL(@"About.Language");
-    return @"Siri";
+    return TBL(@"Siri");
 }
 
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
     if (s == 2) {
-        return @"When ON, TrollBox donates three NSUserActivity shortcuts "
-               @"at every launch so Siri can offer \"Kill all apps\", "
-               @"\"Clean up\" and \"Screenshot\" as voice commands or "
-               @"surface them in Siri Suggestions. The underlying URLs "
-               @"are trollbox://killall, trollbox://reclaim and "
-               @"trollbox://capture.";
+        return TBL(@"When ON, TrollBox donates two NSUserActivity shortcuts at every launch so Siri can offer \"Kill all apps\" and \"Clean up\" as voice commands or surface them in Siri Suggestions. The underlying URLs are trollbox://killall and trollbox://reclaim.");
     }
     return nil;
 }
@@ -94,7 +89,7 @@
             ? UITableViewCellAccessoryCheckmark
             : UITableViewCellAccessoryNone;
     } else {
-        cell.textLabel.text = @"Voice commands";
+        cell.textLabel.text = TBL(@"Voice commands");
         UISwitch *sw = [[UISwitch alloc] init];
         sw.on = [TBURLHandler siriVoiceCommandsEnabled];
         [sw addTarget:self action:@selector(didToggleSiri:)

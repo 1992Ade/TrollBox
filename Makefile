@@ -17,7 +17,7 @@ LIBRARY_NAME     = libClearShotHook libClearAllHook
 # for shared cells on AppRepack's Settings-style UI) are linked here.
 # ============================================================================
 TrollBox_FILES = $(wildcard TrollBox/*.m)
-TrollBox_FRAMEWORKS = UIKit CoreGraphics QuartzCore Photos CoreLocation IOKit SystemConfiguration CoreServices Security MapKit
+TrollBox_FRAMEWORKS = UIKit CoreGraphics QuartzCore Photos CoreLocation IOKit SystemConfiguration CoreServices Security MapKit CoreImage
 TrollBox_PRIVATE_FRAMEWORKS = StoreKitUI Preferences StoreServices
 TrollBox_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -Wno-unguarded-availability-new -Wno-arc-performSelector-leaks
 TrollBox_CODESIGN_FLAGS = -Sentitlements.plist
@@ -30,6 +30,10 @@ include $(THEOS_MAKE_PATH)/application.mk
 # SpringBoard, which already has every entitlement we need for CARenderServer.
 # No custom entitlements on the bundle itself.
 # ============================================================================
+# 2.1.0 — everything that loads into SpringBoard / apps through the
+# jailbreak must also carry an arm64e slice (A12+ devices run SpringBoard
+# as arm64e and refuse arm64-only dylibs).
+ClearShotModule_ARCHS = arm64 arm64e
 ClearShotModule_FILES = $(wildcard ClearShotModule/*.m)
 ClearShotModule_FRAMEWORKS = UIKit Foundation QuartzCore CoreGraphics ImageIO Photos
 ClearShotModule_PRIVATE_FRAMEWORKS = ControlCenterUIKit
@@ -39,6 +43,7 @@ ClearShotModule_INSTALL_PATH = /Library/ControlCenter/Bundles
 # Second CC module bundle — the Record twin. Same install path, same
 # ControlCenterUIKit dependency, plus AVFoundation + CoreVideo + CoreMedia
 # for the AVAssetWriter pipeline.
+ClearShotRecordModule_ARCHS = arm64 arm64e
 ClearShotRecordModule_FILES = $(wildcard ClearShotRecordModule/*.m)
 ClearShotRecordModule_FRAMEWORKS = UIKit Foundation QuartzCore CoreGraphics ImageIO Photos AVFoundation CoreVideo CoreMedia IOSurface
 ClearShotRecordModule_PRIVATE_FRAMEWORKS = ControlCenterUIKit
@@ -48,16 +53,18 @@ ClearShotRecordModule_INSTALL_PATH = /Library/ControlCenter/Bundles
 include $(THEOS_MAKE_PATH)/bundle.mk
 
 # ============================================================================
-# 3) Hook dylibs injected into SpringBoard via the Tweaks engine (TFInjector).
-#    Both ship INSIDE TrollBox.app so the user can install them one tap
-#    from the relevant section (ClearShot → Native gesture bypass;
-#    SpringBoard Tweaks → Clear All).
+# 3) Hook dylibs — installed as jailbreak tweaks by TBTweakInstaller
+#    (jailbreak required). Both ship INSIDE TrollBox.app so the user can
+#    install them with one toggle (ClearShot → Gestures tweak;
+#    SpringBoard Tweaks → Clear All in app switcher).
 # ============================================================================
+libClearShotHook_ARCHS = arm64 arm64e
 libClearShotHook_FILES = HookDylib/ClearShotHook.m
 libClearShotHook_FRAMEWORKS = UIKit QuartzCore CoreGraphics Photos IOSurface
 libClearShotHook_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -Wno-unguarded-availability-new
 libClearShotHook_INSTALL_PATH = /Applications
 
+libClearAllHook_ARCHS = arm64 arm64e
 libClearAllHook_FILES = HookDylib/ClearAllHook.m
 libClearAllHook_FRAMEWORKS = UIKit Foundation
 libClearAllHook_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -Wno-unguarded-availability-new
@@ -181,6 +188,11 @@ after-stage::
 	@mkdir -p $(APP_BUNDLE)/AdBlock/Templates
 	@cp -f MYbloXX/PAC/*.pac           $(APP_BUNDLE)/AdBlock/PAC/   2>/dev/null || echo "WARN: MYbloXX/PAC/ missing"
 	@cp -f MYbloXX/Templates/*.plist   $(APP_BUNDLE)/AdBlock/Templates/ 2>/dev/null || echo "WARN: MYbloXX/Templates/ missing"
+	@# 2.1.0 — pre-signed profiles (16 variants, built + CMS-signed by CI)
+	@# and the build date of the bundled blocklist.
+	@mkdir -p $(APP_BUNDLE)/AdBlock/Profiles
+	@cp -f MYbloXX/Profiles/*.mobileconfig $(APP_BUNDLE)/AdBlock/Profiles/ 2>/dev/null || echo "WARN: MYbloXX/Profiles/ missing (CI generates them)"
+	@date -u +%Y-%m-%d > $(APP_BUNDLE)/AdBlock/PAC/BUILD_DATE
 	@# --- 4b) Embed the localisation bundles (8 languages, pre-generated).
 	@# TBL10n reads these at runtime: <App>/TBLocalizationBundles/<lang>.lproj/
 	@# TrollBox.strings. Keeping them under TBLocalizationBundles rather than
@@ -228,6 +240,7 @@ after-stage::
 	  xcrun -sdk iphoneos swiftc \
 	    -target arm64-apple-ios14.0 \
 	    -emit-executable \
+	    -parse-as-library \
 	    -F $$IOS_SDK/System/Library/Frameworks \
 	    -framework Foundation \
 	    -framework UIKit \
@@ -250,13 +263,38 @@ after-stage::
 	    fi; \
 	    echo "  ✅ Built and embedded TrollBoxWidget.appex ($$(stat -f%z $(APP_BUNDLE)/PlugIns/TrollBoxWidget.appex/TrollBoxWidget 2>/dev/null || stat -c%s $(APP_BUNDLE)/PlugIns/TrollBoxWidget.appex/TrollBoxWidget) bytes)."; \
 	  else \
-	    echo "  ❌ Widget swiftc failed (rc=$$RC). Main app ships without the widget."; \
-	    rm -rf $(APP_BUNDLE)/PlugIns/TrollBoxWidget.appex; \
-	    rmdir $(APP_BUNDLE)/PlugIns 2>/dev/null || true; \
+	    echo "  ❌ Widget swiftc failed (rc=$$RC)."; \
+	    exit 1; \
 	  fi; \
 	  echo "========== end widget build =========="; \
 	else \
-	  echo "NOTE: xcrun / iphoneos SDK unavailable or TrollBoxWidget/ missing — widget skipped."; \
+	  echo "ERROR: xcrun / iphoneos SDK unavailable — cannot build the widget."; \
+	  exit 1; \
+	fi
+	@# --- 4d) 2.1.0 — LocSimUI.dylib: Andromeda's SwiftUI LocSim (+ AlertKit)
+	@# compiled with the Xcode iOS toolchain into a dylib that TrollBox
+	@# dlopen()s on iOS 15+ (see LocSimUI/README.md). Any failure stops the
+	@# build — no silent skip.
+	@if [ "$(HAS_WIDGET_TOOLCHAIN)" = "yes" ]; then \
+	  echo "========== LocSimUI build =========="; \
+	  mkdir -p $(APP_BUNDLE)/Frameworks; \
+	  xcrun -sdk iphoneos swiftc \
+	    -target arm64-apple-ios15.0 \
+	    -emit-library \
+	    -parse-as-library \
+	    -module-name LocSimUI \
+	    -O \
+	    -import-objc-header LocSimUI/LocSimPrivateHeaders.h \
+	    -framework CoreLocation -framework MapKit -framework SwiftUI -framework UIKit \
+	    -Xlinker -install_name -Xlinker @rpath/LocSimUI.dylib \
+	    -Xlinker -rpath -Xlinker /usr/lib/swift \
+	    -o $(APP_BUNDLE)/Frameworks/LocSimUI.dylib \
+	    $$(find LocSimUI -name '*.swift' | sort) || exit 1; \
+	  ldid -S $(APP_BUNDLE)/Frameworks/LocSimUI.dylib || exit 1; \
+	  echo "  ✅ Built LocSimUI.dylib"; \
+	else \
+	  echo "ERROR: xcrun / iphoneos SDK unavailable — cannot build LocSimUI."; \
+	  exit 1; \
 	fi
 	@# --- 5) Convert to Payload/ layout for the .tipa. Theos stages the
 	@# dylibs standalone at Applications/libClearShotHook.dylib + the Clear

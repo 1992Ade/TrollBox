@@ -1,4 +1,5 @@
 #import "SVMainViewController.h"
+#import "TBL10n.h"
 #import "TBProcessUtils.h"
 #import "TBSupervisionManager.h"
 #import "TBTheme.h"
@@ -21,7 +22,7 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
     [TBTheme applyToViewController:self];
-    self.title = @"Supervise";
+    self.title = TBL(@"Supervise");
 
     self.table = [[UITableView alloc] initWithFrame:self.view.bounds
                                               style:UITableViewStyleInsetGrouped];
@@ -50,23 +51,23 @@
 }
 
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {
-    if (s == 0) return @"Status";
-    if (s == 1) return @"Organisation";
+    if (s == 0) return TBL(@"Status");
+    if (s == 1) return TBL(@"Organisation");
     return nil;
 }
 
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
     if (s == 1) {
-        return @"Optional display name iOS shows on the Lock Screen "
-               @"and in Settings → General → VPN & Device Management.";
+        return TBL(@"Optional display name iOS shows on the Lock Screen "
+               @"and in Settings → General → VPN & Device Management.");
     }
     if (s == 2) {
-        return @"Spoofs the supervision flag iOS reads locally — iOS "
+        return TBL(@"Spoofs the supervision flag iOS reads locally — iOS "
                @"treats this device as supervised in Settings, Lock "
                @"Screen, Global HTTP Proxy profile support (Ad Blocking "
                @"relies on this) and the 'Is Supervised' API. A real "
                @"MDM server would still see this device as unmanaged; "
-               @"the spoof is local only.";
+               @"the spoof is local only.");
     }
     return nil;
 }
@@ -85,21 +86,21 @@
         if (mdm) {
             cell.textLabel.text = org.length
                 ? [NSString stringWithFormat:@"⚠ External MDM (%@)", org]
-                : @"⚠ External MDM detected";
+                : TBL(@"⚠ External MDM detected");
             cell.textLabel.textColor = [UIColor systemOrangeColor];
         } else if (isSup) {
             cell.textLabel.text = org.length
                 ? [NSString stringWithFormat:@"✅ Spoofed as %@", org]
-                : @"✅ Spoofed (no organisation)";
+                : TBL(@"✅ Spoofed (no organisation)");
             cell.textLabel.textColor = [UIColor systemGreenColor];
         } else {
-            cell.textLabel.text = @"⚪ Not spoofed";
+            cell.textLabel.text = TBL(@"⚪ Not spoofed");
         }
 
     } else if (ip.section == 1) {
         if (!self.orgNameField) {
             self.orgNameField = [[UITextField alloc] init];
-            self.orgNameField.placeholder = @"Organisation name (optional)";
+            self.orgNameField.placeholder = TBL(@"Organisation name (optional)");
             self.orgNameField.autocapitalizationType = UITextAutocapitalizationTypeWords;
             self.orgNameField.autocorrectionType = UITextAutocorrectionTypeNo;
             self.orgNameField.returnKeyType = UIReturnKeyDone;
@@ -111,7 +112,7 @@
         [cell.contentView addSubview:self.orgNameField];
 
     } else {
-        cell.textLabel.text = @"Spoof supervision";
+        cell.textLabel.text = TBL(@"Spoof supervision");
         if (!self.spoofSwitch) {
             self.spoofSwitch = [[UISwitch alloc] init];
             [self.spoofSwitch addTarget:self action:@selector(didToggleSpoof:)
@@ -144,19 +145,19 @@
     }
     if (!ok) {
         sw.on = !sw.on;
-        [self alert:@"Write failed" message:err.localizedDescription ?: @"unknown"];
+        [self alert:TBL(@"Write failed") message:err.localizedDescription ?: @"unknown"];
         return;
     }
 
     UIAlertController *ac = [UIAlertController
-                              alertControllerWithTitle:@"Done"
+                              alertControllerWithTitle:TBL(@"Done")
                               message:sw.on
-                                ? @"Supervision spoofed. Respring to apply?"
+                                ? TBL(@"Supervision spoofed. Respring to apply?")
                                 : @"Spoof removed. Respring to apply?"
                               preferredStyle:UIAlertControllerStyleAlert];
-    [ac addAction:[UIAlertAction actionWithTitle:@"Later"
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Later")
                                            style:UIAlertActionStyleCancel handler:nil]];
-    [ac addAction:[UIAlertAction actionWithTitle:@"Respring now"
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Respring now")
                                            style:UIAlertActionStyleDefault
                                          handler:^(UIAlertAction *a) {
         [TBProcessUtils forceRespring];
@@ -170,7 +171,7 @@
     UIAlertController *ac = [UIAlertController alertControllerWithTitle:title
                                                                 message:msg
                                                          preferredStyle:UIAlertControllerStyleAlert];
-    [ac addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"OK") style:UIAlertActionStyleDefault handler:nil]];
     [self presentViewController:ac animated:YES completion:nil];
 }
 

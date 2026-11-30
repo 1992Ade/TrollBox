@@ -1,4 +1,5 @@
 #import "LSMainViewController.h"
+#import "TBL10n.h"
 #import "LSManager.h"
 #import "TBTheme.h"
 #import <MapKit/MapKit.h>
@@ -98,7 +99,7 @@ static NSString * const kTBLocSimTargetedAppsKey = @"TBLocSimTargetedApps";
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"Apps to spoof";
+    self.title = TBL(@"Apps to spoof");
     [TBTheme applyToViewController:self];
     self.tableView.backgroundColor = [TBTheme background];
 
@@ -133,9 +134,9 @@ static NSString * const kTBLocSimTargetedAppsKey = @"TBLocSimTargetedApps";
 }
 
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
-    return @"Toggle the apps you want to see the fake location. Current "
+    return TBL(@"Toggle the apps you want to see the fake location. Current "
            @"TrollBox simulation is system-wide; per-app targeting will "
-           @"route via injection when Bootstrap is available.";
+           @"route via injection when a jailbreak is available.");
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
@@ -146,7 +147,7 @@ static NSString * const kTBLocSimTargetedAppsKey = @"TBLocSimTargetedApps";
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
 
     if (self.userApps.count == 0) {
-        cell.textLabel.text = @"No user apps installed";
+        cell.textLabel.text = TBL(@"No user apps installed");
         cell.textLabel.textColor = [TBTheme secondaryText];
         return cell;
     }
@@ -200,7 +201,7 @@ static NSString * const kTBLocSimTargetedAppsKey = @"TBLocSimTargetedApps";
 - (void)viewDidLoad {
     [super viewDidLoad];
     [TBTheme applyToViewController:self];
-    self.title = @"LocSim";
+    self.title = TBL(@"LocSim");
     [self loadPersisted];
     [self buildUI];
 }
@@ -256,7 +257,7 @@ static NSString * const kTBLocSimTargetedAppsKey = @"TBLocSimTargetedApps";
     // Search bar floating at the top.
     self.searchBar = [[UISearchBar alloc] initWithFrame:
                        CGRectMake(12, 56, b.size.width - 24, 44)];
-    self.searchBar.placeholder = @"Search a place…";
+    self.searchBar.placeholder = TBL(@"Search a place…");
     self.searchBar.delegate = self;
     self.searchBar.searchBarStyle = UISearchBarStyleMinimal;
     self.searchBar.backgroundColor = [[TBTheme cellBackground] colorWithAlphaComponent:0.9];
@@ -302,7 +303,7 @@ static NSString * const kTBLocSimTargetedAppsKey = @"TBLocSimTargetedApps";
 
     // Simulation toggle row.
     UILabel *simLabel = [[UILabel alloc] initWithFrame:CGRectMake(14, 10, w - 100, 28)];
-    simLabel.text = @"Simulate location";
+    simLabel.text = TBL(@"Simulate location");
     simLabel.textColor = [TBTheme primaryText];
     simLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
     [self.controlCard addSubview:simLabel];
@@ -346,7 +347,7 @@ static NSString * const kTBLocSimTargetedAppsKey = @"TBLocSimTargetedApps";
     CGFloat row2W = (w - 14 * 2 - gap) / 2;
     UIButton *saveBtn = [UIButton buttonWithType:UIButtonTypeSystem];
     saveBtn.frame = CGRectMake(14, row2Y, row2W, row2H);
-    [saveBtn setTitle:@"Save pin as…" forState:UIControlStateNormal];
+    [saveBtn setTitle:TBL(@"Save pin as…") forState:UIControlStateNormal];
     [saveBtn setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
     saveBtn.backgroundColor = [UIColor colorWithWhite:0.3 alpha:1.0];
     saveBtn.layer.cornerRadius = 8;
@@ -357,7 +358,7 @@ static NSString * const kTBLocSimTargetedAppsKey = @"TBLocSimTargetedApps";
 
     UIButton *appsBtn = [UIButton buttonWithType:UIButtonTypeSystem];
     appsBtn.frame = CGRectMake(14 + row2W + gap, row2Y, row2W, row2H);
-    [appsBtn setTitle:@"Apps to spoof" forState:UIControlStateNormal];
+    [appsBtn setTitle:TBL(@"Apps to spoof") forState:UIControlStateNormal];
     [appsBtn setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
     appsBtn.backgroundColor = [UIColor colorWithWhite:0.3 alpha:1.0];
     appsBtn.layer.cornerRadius = 8;
@@ -367,10 +368,10 @@ static NSString * const kTBLocSimTargetedAppsKey = @"TBLocSimTargetedApps";
     [self.controlCard addSubview:appsBtn];
 
     UILabel *hint = [[UILabel alloc] initWithFrame:CGRectMake(14, 158, w - 28, 44)];
-    hint.text = @"Long-press the map to drop a pin. Toggle ON to simulate. "
+    hint.text = TBL(@"Long-press the map to drop a pin. Toggle ON to simulate. "
                 @"Current sim is system-wide; per-app targeting shown as a "
-                @"toggle list, will route via per-app injection when Bootstrap "
-                @"is available.";
+                @"toggle list, will route via per-app injection when a jailbreak "
+                @"is available.");
     hint.textColor = [TBTheme secondaryText];
     hint.font = [UIFont systemFontOfSize:10];
     hint.numberOfLines = 4;
@@ -410,8 +411,8 @@ static NSString * const kTBLocSimTargetedAppsKey = @"TBLocSimTargetedApps";
     if (sw.on) {
         if (!self.currentPin) {
             sw.on = NO;
-            [self alert:@"Drop a pin first"
-                message:@"Long-press the map or pick a Favorite / Bookmark / Path first."];
+            [self alert:TBL(@"Drop a pin first")
+                message:TBL(@"Long-press the map or pick a Favorite / Bookmark / Path first.")];
             return;
         }
         [LSManager startSimulationAt:self.currentPin.coordinate altitude:0];
@@ -431,8 +432,8 @@ static NSString * const kTBLocSimTargetedAppsKey = @"TBLocSimTargetedApps";
 - (void)didTapRecenter {
     CLLocation *loc = self.locMgr.location ?: self.mapView.userLocation.location;
     if (!loc) {
-        [self alert:@"No location"
-            message:@"CoreLocation hasn't produced a fix yet. Try again in a few seconds."];
+        [self alert:TBL(@"No location")
+            message:TBL(@"CoreLocation hasn't produced a fix yet. Try again in a few seconds.")];
         return;
     }
     MKCoordinateRegion r = MKCoordinateRegionMakeWithDistance(loc.coordinate, 500, 500);
@@ -443,7 +444,7 @@ static NSString * const kTBLocSimTargetedAppsKey = @"TBLocSimTargetedApps";
 
 - (void)didTapFavorites {
     UIAlertController *ac = [UIAlertController
-        alertControllerWithTitle:@"Favorites"
+        alertControllerWithTitle:TBL(@"Favorites")
                          message:self.favorites.count ? nil : @"No favorites yet."
                   preferredStyle:UIAlertControllerStyleActionSheet];
     for (LSSavedPoint *f in self.favorites) {
@@ -455,14 +456,14 @@ static NSString * const kTBLocSimTargetedAppsKey = @"TBLocSimTargetedApps";
             [self dropPinAt:CLLocationCoordinate2DMake(f.lat, f.lng) name:f.name];
         }]];
     }
-    [ac addAction:[UIAlertAction actionWithTitle:@"Cancel"
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Cancel")
                                            style:UIAlertActionStyleCancel handler:nil]];
     [self presentActionSheet:ac fromView:self.controlCard];
 }
 
 - (void)didTapBookmarks {
     UIAlertController *ac = [UIAlertController
-        alertControllerWithTitle:@"Bookmarks"
+        alertControllerWithTitle:TBL(@"Bookmarks")
                          message:self.bookmarks.count ? nil : @"No bookmarks yet."
                   preferredStyle:UIAlertControllerStyleActionSheet];
     for (LSSavedPoint *bm in self.bookmarks) {
@@ -474,19 +475,19 @@ static NSString * const kTBLocSimTargetedAppsKey = @"TBLocSimTargetedApps";
             [self dropPinAt:CLLocationCoordinate2DMake(bm.lat, bm.lng) name:bm.name];
         }]];
     }
-    [ac addAction:[UIAlertAction actionWithTitle:@"Cancel"
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Cancel")
                                            style:UIAlertActionStyleCancel handler:nil]];
     [self presentActionSheet:ac fromView:self.controlCard];
 }
 
 - (void)didTapPaths {
     if (self.paths.count == 0) {
-        [self alert:@"No paths"
-            message:@"Add favorites first, then build a path by picking them in order."];
+        [self alert:TBL(@"No paths")
+            message:TBL(@"Add favorites first, then build a path by picking them in order.")];
         return;
     }
     UIAlertController *ac = [UIAlertController
-        alertControllerWithTitle:@"Paths"
+        alertControllerWithTitle:TBL(@"Paths")
                          message:nil
                   preferredStyle:UIAlertControllerStyleActionSheet];
     for (NSDictionary *p in self.paths) {
@@ -500,7 +501,7 @@ static NSString * const kTBLocSimTargetedAppsKey = @"TBLocSimTargetedApps";
             [self startPathSimulation:wps];
         }]];
     }
-    [ac addAction:[UIAlertAction actionWithTitle:@"Cancel"
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Cancel")
                                            style:UIAlertActionStyleCancel handler:nil]];
     [self presentActionSheet:ac fromView:self.controlCard];
 }
@@ -509,7 +510,7 @@ static NSString * const kTBLocSimTargetedAppsKey = @"TBLocSimTargetedApps";
 // (1.4 m/s) using a timer that interpolates each second.
 - (void)startPathSimulation:(NSArray<NSDictionary *> *)waypoints {
     if (waypoints.count < 2) {
-        [self alert:@"Path too short" message:@"A path needs at least two waypoints."];
+        [self alert:TBL(@"Path too short") message:TBL(@"A path needs at least two waypoints.")];
         return;
     }
     CLLocationCoordinate2D start = CLLocationCoordinate2DMake(
@@ -545,20 +546,20 @@ static NSString * const kTBLocSimTargetedAppsKey = @"TBLocSimTargetedApps";
 
 - (void)didTapEnterCoords {
     UIAlertController *ac = [UIAlertController
-        alertControllerWithTitle:@"Enter coordinates"
+        alertControllerWithTitle:TBL(@"Enter coordinates")
                          message:nil
                   preferredStyle:UIAlertControllerStyleAlert];
     [ac addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"Latitude (e.g. 48.8566)";
+        tf.placeholder = TBL(@"Latitude (e.g. 48.8566)");
         tf.keyboardType = UIKeyboardTypeNumbersAndPunctuation;
     }];
     [ac addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"Longitude (e.g. 2.3522)";
+        tf.placeholder = TBL(@"Longitude (e.g. 2.3522)");
         tf.keyboardType = UIKeyboardTypeNumbersAndPunctuation;
     }];
-    [ac addAction:[UIAlertAction actionWithTitle:@"Cancel"
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Cancel")
                                            style:UIAlertActionStyleCancel handler:nil]];
-    [ac addAction:[UIAlertAction actionWithTitle:@"Drop pin"
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Drop pin")
                                            style:UIAlertActionStyleDefault
                                          handler:^(UIAlertAction *a) {
         double lat = ac.textFields[0].text.doubleValue;
@@ -571,14 +572,14 @@ static NSString * const kTBLocSimTargetedAppsKey = @"TBLocSimTargetedApps";
 
 - (void)didTapSaveCurrentPin {
     if (!self.currentPin) {
-        [self alert:@"No pin" message:@"Long-press the map or enter coordinates first."];
+        [self alert:TBL(@"No pin") message:TBL(@"Long-press the map or enter coordinates first.")];
         return;
     }
     UIAlertController *ac = [UIAlertController
-        alertControllerWithTitle:@"Save pin"
-                         message:@"Save to Favorites or Bookmarks?"
+        alertControllerWithTitle:TBL(@"Save pin")
+                         message:TBL(@"Save to Favorites or Bookmarks?")
                   preferredStyle:UIAlertControllerStyleActionSheet];
-    [ac addAction:[UIAlertAction actionWithTitle:@"Save to Favorites"
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Save to Favorites")
                                            style:UIAlertActionStyleDefault
                                          handler:^(UIAlertAction *a) {
         [self promptName:^(NSString *name) {
@@ -590,7 +591,7 @@ static NSString * const kTBLocSimTargetedAppsKey = @"TBLocSimTargetedApps";
             [self persistFavorites];
         }];
     }]];
-    [ac addAction:[UIAlertAction actionWithTitle:@"Save to Bookmarks"
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Save to Bookmarks")
                                            style:UIAlertActionStyleDefault
                                          handler:^(UIAlertAction *a) {
         [self promptName:^(NSString *name) {
@@ -602,22 +603,22 @@ static NSString * const kTBLocSimTargetedAppsKey = @"TBLocSimTargetedApps";
             [self persistBookmarks];
         }];
     }]];
-    [ac addAction:[UIAlertAction actionWithTitle:@"Cancel"
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Cancel")
                                            style:UIAlertActionStyleCancel handler:nil]];
     [self presentActionSheet:ac fromView:self.controlCard];
 }
 
 - (void)promptName:(void (^)(NSString *name))onName {
     UIAlertController *ac = [UIAlertController
-        alertControllerWithTitle:@"Name"
+        alertControllerWithTitle:TBL(@"Name")
                          message:nil
                   preferredStyle:UIAlertControllerStyleAlert];
     [ac addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"Name";
+        tf.placeholder = TBL(@"Name");
     }];
-    [ac addAction:[UIAlertAction actionWithTitle:@"Cancel"
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Cancel")
                                            style:UIAlertActionStyleCancel handler:nil]];
-    [ac addAction:[UIAlertAction actionWithTitle:@"Save"
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Save")
                                            style:UIAlertActionStyleDefault
                                          handler:^(UIAlertAction *a) {
         NSString *n = ac.textFields.firstObject.text;
@@ -657,7 +658,7 @@ static NSString * const kTBLocSimTargetedAppsKey = @"TBLocSimTargetedApps";
     UIAlertController *ac = [UIAlertController alertControllerWithTitle:title
                                                                 message:msg
                                                          preferredStyle:UIAlertControllerStyleAlert];
-    [ac addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"OK") style:UIAlertActionStyleDefault handler:nil]];
     [self presentViewController:ac animated:YES completion:nil];
 }
 

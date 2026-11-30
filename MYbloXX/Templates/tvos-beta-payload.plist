@@ -1,38 +1,76 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- "Block iOS updates": the tvOS Beta Software Profile payload, copied
+     verbatim from MYbloXX's MYbloXXnoOTA.mobileconfig
+     (github.com/pegakmupyem/myxxdev). Software Update then looks for
+     tvOS seeds and stops offering iOS updates. Remove the profile to
+     re-enable updates. PayloadUUID is replaced at generation time. -->
 <plist version="1.0">
 <dict>
-    <!-- The classic "iOS update blocker" : advertise ourselves as a tvOS
-         Beta Software Profile. Software Update then stops offering iOS
-         updates because it believes the device is enrolled in a tvOS beta.
-         Reversible by removing the profile from Settings > General > VPN &
-         Device Management. -->
-    <key>PayloadType</key>
-    <string>com.apple.defaults.managed</string>
-    <key>PayloadVersion</key>
-    <integer>1</integer>
-    <key>PayloadIdentifier</key>
-    <string>com.trollbox.adblock.notv</string>
-    <key>PayloadUUID</key>
-    <string>a1c2e3f4-5678-90ab-cdef-trollbox-no-ota</string>
-    <key>PayloadDisplayName</key>
-    <string>tvOS Beta Software Profile</string>
-    <key>PayloadDescription</key>
-    <string>Installing this profile makes iOS Software Update treat the device as enrolled in a tvOS beta programme, which stops it from offering iOS updates. This is a well-known reversible trick; remove the profile to re-enable updates.</string>
-    <key>PayloadOrganization</key>
-    <string>Apple Beta Software Program</string>
-
-    <key>PayloadContent</key>
-    <array>
-        <dict>
-            <key>DefaultsDomain</key>
-            <string>com.apple.coreservices.useractivityd.plist</string>
-            <key>DefaultsData</key>
-            <dict>
-                <key>SeedProgram</key>
-                <string>AppleTVSoftwareSeed</string>
-            </dict>
-        </dict>
-    </array>
+	<key>PayloadContent</key>
+	<array>
+		<dict>
+			<key>DefaultsData</key>
+			<dict>
+				<key>SeedGroup</key>
+				<string>PublicBeta</string>
+			</dict>
+			<key>DefaultsDomainName</key>
+			<string>.GlobalPreferences</string>
+		</dict>
+		<dict>
+			<key>DefaultsData</key>
+			<dict>
+				<key>SeedProgram</key>
+				<string>AppleSeed</string>
+			</dict>
+			<key>DefaultsDomainName</key>
+			<string>com.apple.seeding</string>
+		</dict>
+		<dict>
+			<key>DefaultsData</key>
+			<dict>
+				<key>SBIconVisibility</key>
+				<true/>
+			</dict>
+			<key>DefaultsDomainName</key>
+			<string>com.apple.appleseed.FeedbackAssistant</string>
+		</dict>
+		<dict>
+			<key>DefaultsData</key>
+			<dict>
+				<key>MobileAssetAssetAudience</key>
+				<string>a46c2f97-0afb-4a36-bcf6-8c0d74ec21be</string>
+				<key>MobileAssetSUAllowOSVersionChange</key>
+				<false/>
+				<key>MobileAssetSUAllowSameVersionFullReplacement</key>
+				<false/>
+				<key>MobileAssetServerURL-com.apple.MobileAsset.MobileSoftwareUpdate.UpdateBrain</key>
+				<string>https://mesu.apple.com/assets/tvOS14DeveloperSeed</string>
+				<key>MobileAssetServerURL-com.apple.MobileAsset.RecoveryOSUpdate</key>
+				<string>https://mesu.apple.com/assets/tvOS14DeveloperSeed</string>
+				<key>MobileAssetServerURL-com.apple.MobileAsset.RecoveryOSUpdateBrain</key>
+				<string>https://mesu.apple.com/assets/tvOS14DeveloperSeed</string>
+				<key>MobileAssetServerURL-com.apple.MobileAsset.SoftwareUpdate</key>
+				<string>https://mesu.apple.com/assets/tvOS14DeveloperSeed</string>
+			</dict>
+			<key>DefaultsDomainName</key>
+			<string>com.apple.MobileAsset</string>
+		</dict>
+	</array>
+	<key>PayloadDescription</key>
+	<string>Configures tvOS Software Update for tvOS beta</string>
+	<key>PayloadDisplayName</key>
+	<string>tvOS Beta Software Profile</string>
+	<key>PayloadIdentifier</key>
+	<string>com.apple.tvos.developersoftware</string>
+	<key>PayloadOrganization</key>
+	<string>Apple Inc.</string>
+	<key>PayloadType</key>
+	<string>com.apple.defaults.managed</string>
+	<key>PayloadUUID</key>
+	<string>2EB7BC17-272D-4793-9A25-B4DE1530599A</string>
+	<key>PayloadVersion</key>
+	<integer>1</integer>
 </dict>
 </plist>

@@ -1,553 +1,384 @@
 #import "CSMainViewController.h"
 #import "CSInstaller.h"
-#import "CSBootstrapFeaturesViewController.h"
-#import "TBProcessUtils.h"
-#import <objc/runtime.h>
 #import "CSRecordSettingsViewController.h"
-#import "TFInjector.h"
+#import "TBProcessUtils.h"
 #import "TBSpringBoardPrefs.h"
 #import "TBBootstrapDetect.h"
-#import "TBURLHandler.h"
+#import "TBJailbreakBanner.h"
+#import "TBTweakInstaller.h"
+#import "TBTheme.h"
+#import "TBL10n.h"
+#import <notify.h>
 
-@interface CSMainViewController ()
-@property (strong, nonatomic) UIScrollView *scrollView;
-@property (strong, nonatomic) UILabel *statusLabel;
-@property (strong, nonatomic) UIButton *installBtn;
-@property (strong, nonatomic) UIButton *respringBtn;
-@property (strong, nonatomic) UIButton *openSettingsBtn;
-@property (strong, nonatomic) UIButton *testCaptureBtn;
-@property (strong, nonatomic) UIButton *nativeHookBtn;
-@property (assign, nonatomic) BOOL bootstrapAvailable;
+// ClearShot — screenshots / recordings that ignore the "forbidden
+// screenshot" protection of banking, auth and messenger apps.
+//
+// 2.1.0: the whole section requires a jailbreak. Without one there is no
+// way to trigger a capture while the protected app is on screen on
+// TrollStore-era devices (no Back Tap on the iPhone SE 1st gen / X-class
+// lineup we target, Voice Control needs a free microphone, a widget makes
+// you leave the app). Every row is greyed until a jailbreak is active.
+//
+//  0: [banner] Control Center modules (Capture + Record) + respring + CC settings
+//  1: Gestures tweak — install, Power+Home bypass, N-finger swipe
+//  2: Swipe parameters (modelled on hxreborn/three-finger-swipe)
+//  3: Video recording settings
+//  4: Utilities — test capture, don't lock after respring
+
+static NSString * const kHookClearShot = @"libClearShotHook.dylib";
+
+static NSString * const kBypassPowerHomeKey = @"TBCSBypassPowerHome";
+static NSString * const kSwipeEnabledKey    = @"TBCSSwipeEnabled";
+static NSString * const kSwipeFingersKey    = @"TBCSSwipeFingers";
+static NSString * const kSwipeDirectionKey  = @"TBCSSwipeDirection";
+static NSString * const kSwipeDistanceKey   = @"TBCSSwipeThreshold";
+static NSString * const kSwipeEdgeKey       = @"TBCSSwipeEdgeExclusion";
+static NSString * const kSwipeLandingKey    = @"TBCSSwipeLandingWindow";
+static NSString * const kSwipeCooldownKey   = @"TBCSSwipeCooldown";
+
+@interface CSMainViewController () <UITableViewDataSource, UITableViewDelegate>
+@property (strong, nonatomic) UITableView *table;
+@property (assign, nonatomic) BOOL jailbreakActive;
 @end
 
 @implementation CSMainViewController
 
++ (void)initialize {
+    if (self != [CSMainViewController class]) return;
+    [[NSUserDefaults standardUserDefaults] registerDefaults:@{
+        kBypassPowerHomeKey: @YES, kSwipeEnabledKey: @YES,
+        kSwipeFingersKey: @3, kSwipeDirectionKey: @0, kSwipeDistanceKey: @120,
+        kSwipeEdgeKey: @24, kSwipeLandingKey: @200, kSwipeCooldownKey: @1000,
+    }];
+}
+
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.view.backgroundColor = [UIColor colorWithRed:0.08 green:0.08 blue:0.12 alpha:1.0];
-    // Bootstrap detection drives whether the Native-gesture-bypass button
-    // is grey or active. Captured once here and refreshed on every
-    // viewWillAppear in case the user went off to install Bootstrap.
-    self.bootstrapAvailable = [TBBootstrapDetect isInstalled];
-    [self buildUI];
-    [self refreshStatus];
+    self.title = TBL(@"ClearShot");
+    [TBTheme applyToViewController:self];
+    self.table = [[UITableView alloc] initWithFrame:self.view.bounds
+                                              style:UITableViewStyleInsetGrouped];
+    self.table.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    self.table.dataSource = self;
+    self.table.delegate = self;
+    [self.view addSubview:self.table];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
-    self.bootstrapAvailable = [TBBootstrapDetect isInstalled];
-    [self refreshNativeHookButton];
-    [self refreshStatus];
+    self.jailbreakActive = [TBBootstrapDetect isActive];
+    [TBTheme applyToViewController:self];
+    self.table.backgroundColor = [TBTheme background];
+    [self.table reloadData];
 }
 
-- (void)buildUI {
-    // Wrap everything in a scroll view so the Diagnostics button fits on
-    // the iPhone SE 1st-gen screen (4-inch).
-    self.scrollView = [[UIScrollView alloc] initWithFrame:self.view.bounds];
-    self.scrollView.autoresizingMask = UIViewAutoresizingFlexibleWidth |
-                                       UIViewAutoresizingFlexibleHeight;
-    self.scrollView.alwaysBounceVertical = YES;
-    [self.view addSubview:self.scrollView];
+#pragma mark - Swipe params
 
-    CGFloat w = self.view.bounds.size.width;
-    CGFloat y = 70;
-
-    UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(20, y, w - 40, 44)];
-    title.text = @"ClearShot";
-    title.textColor = [UIColor whiteColor];
-    title.font = [UIFont systemFontOfSize:34 weight:UIFontWeightBold];
-    [self.scrollView addSubview:title];
-    y += 50;
-
-    UILabel *sub = [[UILabel alloc] initWithFrame:CGRectMake(20, y, w - 40, 80)];
-    sub.text = @"Control Center screenshot that bypasses the FLAG_SECURE / "
-               @"protected-content filter used by banking, auth and messenger apps.";
-    sub.textColor = [UIColor lightGrayColor];
-    sub.font = [UIFont systemFontOfSize:14];
-    sub.numberOfLines = 0;
-    [self.scrollView addSubview:sub];
-    y += 90;
-
-    UIView *card = [[UIView alloc] initWithFrame:CGRectMake(20, y, w - 40, 110)];
-    card.backgroundColor = [UIColor colorWithWhite:0.15 alpha:1.0];
-    card.layer.cornerRadius = 14;
-    [self.scrollView addSubview:card];
-
-    self.statusLabel = [[UILabel alloc] initWithFrame:CGRectMake(14, 10, card.bounds.size.width - 28, 90)];
-    self.statusLabel.textColor = [UIColor whiteColor];
-    self.statusLabel.font = [UIFont systemFontOfSize:14];
-    self.statusLabel.numberOfLines = 0;
-    self.statusLabel.textAlignment = NSTextAlignmentCenter;
-    [card addSubview:self.statusLabel];
-    y += 124;
-
-    self.installBtn = [self makeButton:@"1 · Install Control Center module"
-                                     y:y
-                                 color:[UIColor systemBlueColor]
-                                action:@selector(didTapInstall)];
-    y += 62;
-
-    self.respringBtn = [self makeButton:@"2 · Respring now"
-                                      y:y
-                                  color:[UIColor systemOrangeColor]
-                                 action:@selector(didTapRespring)];
-    y += 62;
-
-    self.openSettingsBtn = [self makeButton:@"3 · Open Control Center settings"
-                                          y:y
-                                      color:[UIColor colorWithWhite:0.22 alpha:1.0]
-                                     action:@selector(didTapOpenSettings)];
-    y += 62;
-
-    self.testCaptureBtn = [self makeButton:@"Test · Capture current screen"
-                                         y:y
-                                     color:[UIColor colorWithWhite:0.18 alpha:1.0]
-                                    action:@selector(didTapTestCapture)];
-    y += 62;
-
-    // Bootstrap features submenu — pushes to CSBootstrapFeaturesViewController
-    // where CC module installs, SpringBoard hook, swipe gesture params and
-    // record settings all live. Grisé (via the destination VC's own gating)
-    // when Bootstrap isn't detected.
-    [self makeButton:@"Bootstrap features…"
-                   y:y
-               color:[UIColor colorWithRed:0.18 green:0.14 blue:0.28 alpha:1.0]
-              action:@selector(didTapBootstrapFeatures)];
-    y += 62;
-
-    [self makeButton:@"Record settings…"
-                   y:y
-               color:[UIColor colorWithWhite:0.18 alpha:1.0]
-              action:@selector(didTapRecordSettings)];
-    y += 62;
-
-    self.nativeHookBtn = [self makeButton:@"Native gesture bypass (via Tweaks)"
-                   y:y
-               color:[UIColor colorWithRed:0.18 green:0.14 blue:0.28 alpha:1.0]
-              action:@selector(didTapNativeHook)];
-    [self refreshNativeHookButton];
-    y += 72;
-
-    // Three persistent toggles that gate ClearShot behaviors. Wired
-    // to NSUserDefaults keys that TBURLHandler and the hook dylib
-    // consult at runtime.
-    [self appendToggleRow:@"Bypass forbidden screenshot (Power+Home)"
-                       key:@"TBCSBypassPowerHome"
-                         y:&y
-                         w:w];
-    [self appendToggleRow:@"Back Tap double-tap capture"
-                       key:@"TBCSBackTapCaptureEnabled"
-                         y:&y
-                         w:w];
-    [self appendToggleRow:@"Bypass forbidden content on Back Tap"
-                       key:@"TBCSBackTapBypass"
-                         y:&y
-                         w:w];
-    y += 8;
-
-    // Back Tap bridge card. Tells the user how to wire up double-tap
-    // for the capture flow (trollbox://capture) and triple-tap for killall
-    // (trollbox://killall), since Shortcuts isn't available from the
-    // Accessibility Shortcut dialog on 15.8.8 (user confirmed).
-    UILabel *backTapTitle = [[UILabel alloc] initWithFrame:
-                              CGRectMake(20, y, w - 40, 22)];
-    backTapTitle.text = @"Back Tap bridge";
-    backTapTitle.textColor = [UIColor whiteColor];
-    backTapTitle.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
-    [self.scrollView addSubview:backTapTitle];
-    y += 26;
-
-    UILabel *backTapBody = [[UILabel alloc] initWithFrame:
-                             CGRectMake(20, y, w - 40, 110)];
-    backTapBody.text = @"Settings → Accessibility → Touch → Back Tap:\n"
-                       @"  • Double Tap → Open URL — trollbox://capture\n"
-                       @"  • Triple Tap → Open URL — trollbox://killall\n"
-                       @"iOS launches TrollBox with the URL in launch options; "
-                       @"CARenderServer reads the display buffer before our "
-                       @"launch screen takes over, saves the frame to Photos "
-                       @"and suspends. FLAG_SECURE-protected content comes "
-                       @"through.";
-    backTapBody.textColor = [UIColor lightGrayColor];
-    backTapBody.font = [UIFont systemFontOfSize:12];
-    backTapBody.numberOfLines = 0;
-    [self.scrollView addSubview:backTapBody];
-    y += 110;
-
-    // Don't-lock-after-respring mirror. ClearShot's "Install Control Center
-    // module" triggers a respring; same toggle lives in ResSetter, Badge
-    // Color and SpringBoard Tweaks. TBSpringBoardPrefs keeps them in sync.
-    UILabel *dlLabel = [[UILabel alloc] initWithFrame:
-                         CGRectMake(20, y, w - 40 - 60, 32)];
-    dlLabel.text = @"Don't lock after respring";
-    dlLabel.textColor = [UIColor whiteColor];
-    dlLabel.font = [UIFont systemFontOfSize:14];
-    [self.scrollView addSubview:dlLabel];
-
-    UISwitch *dlSwitch = [[UISwitch alloc] initWithFrame:
-                           CGRectMake(w - 20 - 50, y, 50, 32)];
-    dlSwitch.on = [TBSpringBoardPrefs dontLockActive];
-    [dlSwitch addTarget:self action:@selector(didToggleDontLock:)
-         forControlEvents:UIControlEventValueChanged];
-    [self.scrollView addSubview:dlSwitch];
-    y += 42;
-
-    UILabel *footer = [[UILabel alloc] initWithFrame:CGRectMake(20, y, w - 40, 160)];
-    footer.text = @"After step 1 + 2, open Settings → Control Center and add "
-                  @"'ClearShot' and 'ClearShot Record' to your included "
-                  @"controls. Swipe into Control Center from any app and tap "
-                  @"the tile to capture or start a video.\n\n"
-                  @"Native gesture bypass injects libClearShotHook.dylib into "
-                  @"SpringBoard via the Tweaks engine, so Power + Home "
-                  @"screenshots bypass FLAG_SECURE system-wide. ⚠ Before "
-                  @"updating iOS, uninject the hook via Tweaks → SpringBoard.\n\n"
-                  @"Full diagnostics for every section live in About Device "
-                  @"→ Diagnostics.";
-    footer.textColor = [UIColor grayColor];
-    footer.font = [UIFont systemFontOfSize:12];
-    footer.numberOfLines = 0;
-    [self.scrollView addSubview:footer];
-    y += 90;
-
-    self.scrollView.contentSize = CGSizeMake(w, y);
+- (NSArray<NSDictionary *> *)swipeRows {
+    return @[
+        @{@"key": kSwipeFingersKey,  @"label": TBL(@"Fingers"),                @"unit": @"",   @"lo": @2,  @"hi": @5},
+        @{@"key": kSwipeDirectionKey, @"label": TBL(@"Direction"),             @"unit": @"",   @"lo": @0,  @"hi": @3},
+        @{@"key": kSwipeDistanceKey, @"label": TBL(@"Swipe distance"),         @"unit": @"pt", @"lo": @20, @"hi": @1000},
+        @{@"key": kSwipeEdgeKey,     @"label": TBL(@"Edge exclusion"),         @"unit": @"pt", @"lo": @0,  @"hi": @255},
+        @{@"key": kSwipeLandingKey,  @"label": TBL(@"Finger landing window"),  @"unit": @"ms", @"lo": @0,  @"hi": @1000},
+        @{@"key": kSwipeCooldownKey, @"label": TBL(@"Trigger cooldown"),       @"unit": @"ms", @"lo": @0,  @"hi": @16000},
+    ];
 }
 
-// Renders one `Label   [switch]` row at *y, persists state in NSUserDefaults,
-// advances *y to the row below. Other code reads the key via
-// [NSUserDefaults standardUserDefaults] boolForKey:…] at runtime.
-- (void)appendToggleRow:(NSString *)label
-                     key:(NSString *)defaultsKey
-                       y:(CGFloat *)yRef
-                       w:(CGFloat)w {
-    CGFloat y = *yRef;
-    UILabel *lbl = [[UILabel alloc] initWithFrame:
-                      CGRectMake(20, y, w - 40 - 60, 36)];
-    lbl.text = label;
-    lbl.textColor = [UIColor whiteColor];
-    lbl.font = [UIFont systemFontOfSize:14];
-    lbl.numberOfLines = 2;
-    [self.scrollView addSubview:lbl];
-
-    UISwitch *sw = [[UISwitch alloc] initWithFrame:
-                      CGRectMake(w - 20 - 50, y + 2, 50, 32)];
-    sw.on = [[NSUserDefaults standardUserDefaults] boolForKey:defaultsKey];
-    objc_setAssociatedObject(sw, "tbDefaultsKey", defaultsKey, OBJC_ASSOCIATION_RETAIN);
-    [sw addTarget:self action:@selector(didToggleCSSwitch:)
-       forControlEvents:UIControlEventValueChanged];
-    [self.scrollView addSubview:sw];
-    *yRef = y + 42;
+- (NSArray<NSString *> *)directionNames {
+    return @[TBL(@"Down"), TBL(@"Up"), TBL(@"Left"), TBL(@"Right")];
 }
 
-- (void)didToggleCSSwitch:(UISwitch *)sw {
-    NSString *key = objc_getAssociatedObject(sw, "tbDefaultsKey");
-    if (key.length) {
-        [[NSUserDefaults standardUserDefaults] setBool:sw.on forKey:key];
-        [[NSUserDefaults standardUserDefaults] synchronize];
+- (void)prefsChanged {
+    [[NSUserDefaults standardUserDefaults] synchronize];
+    // SpringBoard (with the tweak loaded) re-reads and republishes the
+    // swipe parameters to every app.
+    notify_post("com.rockylabs.trollbox.clearshot.prefs");
+}
+
+#pragma mark - Table
+
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 5; }
+
+- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s {
+    switch (s) {
+        case 0: return 3;
+        case 1: return 3;
+        case 2: return [self swipeRows].count;
+        case 3: return 1;
+        default: return 2;
     }
 }
 
-- (UIButton *)makeButton:(NSString *)title y:(CGFloat)y color:(UIColor *)color action:(SEL)sel {
-    CGFloat w = self.view.bounds.size.width;
-    UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
-    b.frame = CGRectMake(20, y, w - 40, 52);
-    [b setTitle:title forState:UIControlStateNormal];
-    [b setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
-    b.backgroundColor = color;
-    b.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
-    b.layer.cornerRadius = 12;
-    [b addTarget:self action:sel forControlEvents:UIControlEventTouchUpInside];
-    [self.scrollView addSubview:b];
-    return b;
+- (UIView *)tableView:(UITableView *)tv viewForHeaderInSection:(NSInteger)s {
+    if (s != 0) return nil;
+    UIView *wrap = [[UIView alloc] init];
+    TBJailbreakBanner *b = [TBJailbreakBanner bannerWithWidth:tv.bounds.size.width];
+    UILabel *intro = [[UILabel alloc] init];
+    intro.text = TBL(@"Screenshots and screen recordings that ignore the \"forbidden screenshot\" protection used by banking, authentication and messaging apps.");
+    intro.numberOfLines = 0;
+    intro.font = [UIFont systemFontOfSize:13];
+    intro.textColor = [TBTheme secondaryText];
+    CGFloat w = tv.bounds.size.width - 40;
+    CGSize fit = [intro sizeThatFits:CGSizeMake(w, CGFLOAT_MAX)];
+    intro.frame = CGRectMake(20, 8, w, ceil(fit.height));
+    CGRect bf = b.frame; bf.origin.y = CGRectGetMaxY(intro.frame); b.frame = bf;
+    UILabel *hdr = [[UILabel alloc] initWithFrame:CGRectMake(20, CGRectGetMaxY(bf) + 6, w, 20)];
+    hdr.text = [TBL(@"Control Center modules") uppercaseString];
+    hdr.font = [UIFont systemFontOfSize:13];
+    hdr.textColor = [TBTheme secondaryText];
+    [wrap addSubview:intro]; [wrap addSubview:b]; [wrap addSubview:hdr];
+    wrap.frame = CGRectMake(0, 0, tv.bounds.size.width, CGRectGetMaxY(hdr.frame) + 4);
+    return wrap;
 }
 
-#pragma mark - Status
+- (CGFloat)tableView:(UITableView *)tv heightForHeaderInSection:(NSInteger)s {
+    if (s != 0) return UITableViewAutomaticDimension;
+    return [self tableView:tv viewForHeaderInSection:0].frame.size.height;
+}
 
-- (void)refreshStatus {
-    BOOL cap = [CSInstaller isModuleInstalled];
-    BOOL rec = [CSInstaller isRecordModuleInstalled];
-    if (cap && rec) {
-        self.statusLabel.text = @"✅ Capture + Record modules installed in\n/Library/ControlCenter/Bundles/\n\nIf they don't appear in Settings yet, respring.";
-        self.statusLabel.textColor = [UIColor systemGreenColor];
-    } else if (cap) {
-        self.statusLabel.text = @"✅ Capture module installed.\n⚠️ Record module missing — tap step 1 again.";
-        self.statusLabel.textColor = [UIColor systemYellowColor];
+- (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {
+    if (s == 1) return TBL(@"Gestures");
+    if (s == 2) return TBL(@"Swipe parameters");
+    if (s == 3) return TBL(@"Video recording");
+    if (s == 4) return TBL(@"Utilities");
+    return nil;
+}
+
+- (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
+    if (s == 0) {
+        return TBL(@"Installs the Capture and Record tiles into your jailbreak. They also need a Control Center module loader from your package manager (e.g. CCSupport). After the respring, add them in Settings → Control Center.");
+    }
+    if (s == 1) {
+        return TBL(@"The gestures tweak is installed into your jailbreak and loaded by SpringBoard and apps. Power + Home: the normal screenshot is replaced by an unprotected one. Swipe: the multi-finger swipe below takes an unprotected screenshot from any app.");
+    }
+    if (s == 2) {
+        return TBL(@"Distance: how far the fingers must travel. Edge exclusion: touches starting this close to a screen edge are ignored. Landing window: all fingers must land within this time. Cooldown: minimum time between two captures.");
+    }
+    if (s == 4) {
+        return TBL(@"Test capture grabs the current screen from inside TrollBox — useful to check that capturing works on this device.");
+    }
+    return nil;
+}
+
+- (UISwitch *)switchOn:(BOOL)on enabled:(BOOL)enabled tag:(NSInteger)tag {
+    UISwitch *sw = [[UISwitch alloc] init];
+    sw.on = on;
+    sw.enabled = enabled;
+    sw.tag = tag;
+    [sw addTarget:self action:@selector(didToggle:) forControlEvents:UIControlEventValueChanged];
+    return sw;
+}
+
+- (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
+    UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1
+                                                   reuseIdentifier:nil];
+    [TBTheme applyToTableCell:cell];
+    cell.textLabel.numberOfLines = 0;
+    cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    BOOL jb = self.jailbreakActive;
+    UIColor *disabled = [[TBTheme secondaryText] colorWithAlphaComponent:0.6];
+    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+    BOOL tweakOn = [TBTweakInstaller isInstalled:kHookClearShot];
+
+    if (ip.section == 0) {
+        if (ip.row == 0) {
+            BOOL cap = [CSInstaller isModuleInstalled], rec = [CSInstaller isRecordModuleInstalled];
+            cell.textLabel.text = TBL(@"Capture + Record modules");
+            cell.accessoryView = [self switchOn:(cap || rec) enabled:jb tag:100];
+        } else if (ip.row == 1) {
+            cell.textLabel.text = TBL(@"Respring now");
+            cell.textLabel.textColor = jb ? [UIColor systemOrangeColor] : disabled;
+            cell.selectionStyle = jb ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
+        } else {
+            cell.textLabel.text = TBL(@"Open Control Center settings");
+            cell.textLabel.textColor = jb ? [UIColor systemBlueColor] : disabled;
+            cell.selectionStyle = jb ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
+        }
+        if (!jb && ip.row == 0) cell.textLabel.textColor = disabled;
+
+    } else if (ip.section == 1) {
+        if (ip.row == 0) {
+            cell.textLabel.text = TBL(@"Gestures tweak installed");
+            cell.accessoryView = [self switchOn:tweakOn enabled:jb tag:110];
+            if (!jb) cell.textLabel.textColor = disabled;
+        } else if (ip.row == 1) {
+            cell.textLabel.text = TBL(@"Bypass on Power + Home screenshot");
+            cell.accessoryView = [self switchOn:[d boolForKey:kBypassPowerHomeKey] enabled:(jb && tweakOn) tag:111];
+            if (!(jb && tweakOn)) cell.textLabel.textColor = disabled;
+        } else {
+            cell.textLabel.text = TBLF(@"%ld-finger swipe capture", (long)[d integerForKey:kSwipeFingersKey]);
+            cell.accessoryView = [self switchOn:[d boolForKey:kSwipeEnabledKey] enabled:(jb && tweakOn) tag:112];
+            if (!(jb && tweakOn)) cell.textLabel.textColor = disabled;
+        }
+
+    } else if (ip.section == 2) {
+        NSDictionary *row = [self swipeRows][ip.row];
+        long v = [d integerForKey:row[@"key"]];
+        cell.textLabel.text = row[@"label"];
+        if ([row[@"key"] isEqualToString:kSwipeDirectionKey]) {
+            NSArray *names = [self directionNames];
+            cell.detailTextLabel.text = names[MAX(0, MIN(3, v))];
+        } else {
+            cell.detailTextLabel.text = [NSString stringWithFormat:@"%ld %@", v, row[@"unit"]];
+        }
+        BOOL en = jb && tweakOn;
+        if (!en) cell.textLabel.textColor = disabled;
+        cell.accessoryType = en ? UITableViewCellAccessoryDisclosureIndicator : UITableViewCellAccessoryNone;
+        cell.selectionStyle = en ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
+
+    } else if (ip.section == 3) {
+        cell.textLabel.text = TBL(@"Record settings");
+        BOOL en = jb && [CSInstaller isRecordModuleInstalled];
+        if (!en) cell.textLabel.textColor = disabled;
+        cell.accessoryType = en ? UITableViewCellAccessoryDisclosureIndicator : UITableViewCellAccessoryNone;
+        cell.selectionStyle = en ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
+
     } else {
-        self.statusLabel.text = @"⚠️ Modules not installed yet.\n\nTap step 1 to copy ClearShotModule + ClearShotRecordModule to the system Control Center directory.";
-        self.statusLabel.textColor = [UIColor systemOrangeColor];
+        if (ip.row == 0) {
+            cell.textLabel.text = TBL(@"Test capture");
+            cell.textLabel.textColor = [UIColor systemBlueColor];
+            cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+        } else {
+            cell.textLabel.text = TBL(@"Don't lock device after respring");
+            cell.accessoryView = [self switchOn:[TBSpringBoardPrefs dontLockActive] enabled:YES tag:140];
+        }
+    }
+    return cell;
+}
+
+- (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
+    [tv deselectRowAtIndexPath:ip animated:YES];
+    BOOL jb = self.jailbreakActive;
+    BOOL tweakOn = [TBTweakInstaller isInstalled:kHookClearShot];
+    if (ip.section == 0 && jb) {
+        if (ip.row == 1) [CSInstaller respring];
+        if (ip.row == 2) {
+            NSURL *u = [NSURL URLWithString:@"App-Prefs:root=ControlCenter"];
+            [[UIApplication sharedApplication] openURL:u options:@{} completionHandler:nil];
+        }
+    } else if (ip.section == 2 && jb && tweakOn) {
+        [self editSwipeRow:[self swipeRows][ip.row]];
+    } else if (ip.section == 3 && jb && [CSInstaller isRecordModuleInstalled]) {
+        [self.navigationController pushViewController:[[CSRecordSettingsViewController alloc] init]
+                                             animated:YES];
+    } else if (ip.section == 4 && ip.row == 0) {
+        [self testCapture];
     }
 }
 
 #pragma mark - Actions
 
-- (void)didTapInstall {
+- (void)didToggle:(UISwitch *)sw {
+    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
     NSError *err = nil;
-    BOOL ok = [CSInstaller installModuleReturningError:&err];
-    if (ok) {
-        [self alert:@"Installed"
-            message:@"Module copied to /Library/ControlCenter/Bundles/.\n\nNow respring (step 2)."];
-    } else {
-        // Verbose error — the user can screenshot the whole thing.
-        [self longMessageSheet:@"Install failed"
-                       message:(err.localizedDescription ?: @"unknown")];
+    switch (sw.tag) {
+        case 100: {
+            BOOL ok = sw.on ? [CSInstaller installModuleReturningError:&err]
+                            : [CSInstaller uninstallModulesReturningError:&err];
+            if (!ok) { sw.on = !sw.on; [self alert:TBL(@"Failed") message:err.localizedDescription]; return; }
+            [self promptRespring];
+            break;
+        }
+        case 110: {
+            BOOL ok = sw.on
+                ? [TBTweakInstaller installDylibLeaf:kHookClearShot filterBundles:@[@"com.apple.UIKit"] error:&err]
+                : [TBTweakInstaller removeDylibLeaf:kHookClearShot error:&err];
+            if (!ok) { sw.on = !sw.on; [self alert:TBL(@"Failed") message:err.localizedDescription]; return; }
+            [self promptRespring];
+            break;
+        }
+        case 111:
+            [d setBool:sw.on forKey:kBypassPowerHomeKey];
+            [self prefsChanged];
+            [self promptRespring];   // the Power+Home hook is installed at SpringBoard launch
+            break;
+        case 112:
+            [d setBool:sw.on forKey:kSwipeEnabledKey];
+            [self prefsChanged];
+            break;
+        case 140:
+            if (![TBSpringBoardPrefs setDontLockActive:sw.on error:&err]) {
+                sw.on = !sw.on;
+                [self alert:TBL(@"Write failed") message:err.localizedDescription];
+            }
+            return;
     }
-    [self refreshStatus];
+    [self.table reloadData];
 }
 
-- (void)didTapRespring {
-    [self alert:@"Respring"
-         message:@"SpringBoard will be restarted. Your screen will go black for ~3 s."
-    confirmTitle:@"Respring"
-   confirmHandler:^{
-        [CSInstaller respring];
+- (void)editSwipeRow:(NSDictionary *)row {
+    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+    NSString *key = row[@"key"];
+    if ([key isEqualToString:kSwipeDirectionKey]) {
+        UIAlertController *ac = [UIAlertController alertControllerWithTitle:row[@"label"] message:nil
+                                                             preferredStyle:UIAlertControllerStyleActionSheet];
+        NSArray *names = [self directionNames];
+        for (NSInteger i = 0; i < (NSInteger)names.count; i++) {
+            [ac addAction:[UIAlertAction actionWithTitle:names[i] style:UIAlertActionStyleDefault
+                                                 handler:^(UIAlertAction *a) {
+                [d setInteger:i forKey:key];
+                [self prefsChanged];
+                [self.table reloadData];
+            }]];
+        }
+        [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+        ac.popoverPresentationController.sourceView = self.view;
+        [self presentViewController:ac animated:YES completion:nil];
+        return;
+    }
+    long lo = [row[@"lo"] longValue], hi = [row[@"hi"] longValue];
+    UIAlertController *ac = [UIAlertController
+        alertControllerWithTitle:row[@"label"]
+                         message:[NSString stringWithFormat:@"%ld – %ld %@", lo, hi, row[@"unit"]]
+                  preferredStyle:UIAlertControllerStyleAlert];
+    [ac addTextFieldWithConfigurationHandler:^(UITextField *tf) {
+        tf.keyboardType = UIKeyboardTypeNumberPad;
+        tf.text = [NSString stringWithFormat:@"%ld", (long)[d integerForKey:key]];
     }];
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Save") style:UIAlertActionStyleDefault
+                                         handler:^(UIAlertAction *a) {
+        long v = ac.textFields.firstObject.text.integerValue;
+        v = MAX(lo, MIN(hi, v));
+        [d setInteger:v forKey:key];
+        [self prefsChanged];
+        [self.table reloadData];
+    }]];
+    [self presentViewController:ac animated:YES completion:nil];
 }
 
-- (void)didTapOpenSettings {
-    NSURL *u = [NSURL URLWithString:@"App-Prefs:root=ControlCenter"];
-    if ([[UIApplication sharedApplication] canOpenURL:u]) {
-        [[UIApplication sharedApplication] openURL:u options:@{} completionHandler:nil];
-    } else {
-        [[UIApplication sharedApplication] openURL:[NSURL URLWithString:UIApplicationOpenSettingsURLString]
-                                           options:@{}
-                                 completionHandler:nil];
-    }
-}
-
-- (void)didTapTestCapture {
+- (void)testCapture {
     NSString *path = nil;
     UIImage *shot = [CSInstaller captureCurrentScreenReportingPath:&path];
     if (!shot) {
-        [self longMessageSheet:@"Capture failed"
-                       message:[NSString stringWithFormat:
-                                @"No capture method produced an image.\n\n%@\n\n"
-                                @"If this persists, tap Diagnostics for details.",
-                                path ?: @"(no path)"]];
+        [self alert:TBL(@"Capture failed") message:path ?: @"—"];
         return;
     }
     [CSInstaller saveImageToPhotos:shot completion:^(BOOL ok, NSError *err) {
         dispatch_async(dispatch_get_main_queue(), ^{
-            NSString *title = ok ? @"Saved" : @"Save failed";
-            NSString *msg;
-            if (ok) {
-                msg = [NSString stringWithFormat:
-                       @"Screenshot saved to your Photos library.\n\nPath used:\n%@",
-                       path];
-            } else {
-                msg = [NSString stringWithFormat:
-                       @"Photos save error: %@\n\nCapture path used:\n%@",
-                       err.localizedDescription ?: @"unknown", path];
-            }
-            [self longMessageSheet:title message:msg];
+            [self alert:ok ? TBL(@"Saved to Photos") : TBL(@"Save failed")
+                message:ok ? path : (err.localizedDescription ?: @"unknown")];
         });
     }];
 }
 
-- (void)didTapRecordSettings {
-    CSRecordSettingsViewController *vc = [[CSRecordSettingsViewController alloc] init];
-    [self.navigationController pushViewController:vc animated:YES];
-}
-
-- (void)didTapBootstrapFeatures {
-    CSBootstrapFeaturesViewController *vc = [[CSBootstrapFeaturesViewController alloc] init];
-    [self.navigationController pushViewController:vc animated:YES];
-}
-
-- (void)didToggleDontLock:(UISwitch *)sw {
-    NSError *err = nil;
-    if (![TBSpringBoardPrefs setDontLockActive:sw.on error:&err]) {
-        sw.on = !sw.on;
-        [self alert:@"Write failed" message:err.localizedDescription ?: @"unknown"];
-    }
-}
-
-// 2.0.7 — Native-gesture-bypass button state. Bootstrap-only on 15.8.8:
-// without roothide the TFInjector call to SpringBoard will fail because
-// the sealed system volume blocks writing to the cache the injector
-// stages dylibs through. We grey the button out and swap its title to
-// hint at the requirement, instead of letting it fail silently.
-- (void)refreshNativeHookButton {
-    if (!self.nativeHookBtn) return;
-    if (self.bootstrapAvailable) {
-        [self.nativeHookBtn setTitle:@"Native gesture bypass (via Tweaks)"
-                            forState:UIControlStateNormal];
-        self.nativeHookBtn.enabled = YES;
-        self.nativeHookBtn.alpha = 1.0;
-        self.nativeHookBtn.backgroundColor =
-            [UIColor colorWithRed:0.18 green:0.14 blue:0.28 alpha:1.0];
-    } else {
-        [self.nativeHookBtn setTitle:
-            @"Native bypass — requires Bootstrap" forState:UIControlStateNormal];
-        self.nativeHookBtn.enabled = NO;
-        self.nativeHookBtn.alpha = 0.5;
-        self.nativeHookBtn.backgroundColor =
-            [UIColor colorWithWhite:0.22 alpha:1.0];
-    }
-}
-
-- (void)didTapNativeHook {
-    // Belt-and-braces: viewWillAppear already greys the button out, but
-    // if the state slipped we catch it here too.
-    if (!self.bootstrapAvailable) {
-        [self longMessageSheet:@"Bootstrap required"
-                       message:[TBBootstrapDetect requirementMessage]];
-        return;
-    }
-
-    // The hook dylib lives in our bundle as libClearShotHook.dylib. We
-    // hand it off to TFInjector targeting SpringBoard. The user gets a
-    // status alert with what happened.
-    //
-    // No fileExistsAtPath: pre-check here — Filza confirmed the dylib
-    // IS in the bundle but NSFileManager was returning NO on SE1 /
-    // 15.8.8. TFInjector resolves the path itself; we surface the exact
-    // path in the error message if inject fails.
-    NSString *src = [[[NSBundle mainBundle] bundlePath]
-                      stringByAppendingPathComponent:@"libClearShotHook.dylib"];
-
-    UIAlertController *ac = [UIAlertController
-                              alertControllerWithTitle:@"Native gesture bypass"
-                              message:@"Inject libClearShotHook.dylib into SpringBoard?\n\n"
-                                      @"Every subsequent Power + Home screenshot will "
-                                      @"bypass FLAG_SECURE system-wide. A respring "
-                                      @"happens right after.\n\n"
-                                      @"⚠ Install Ad Blocking's \"Block iOS updates\" "
-                                      @"first to keep the hook safe through future iOS "
-                                      @"software update prompts."
-                              preferredStyle:UIAlertControllerStyleAlert];
-    [ac addAction:[UIAlertAction actionWithTitle:@"Cancel"
-                                           style:UIAlertActionStyleCancel handler:nil]];
-    [ac addAction:[UIAlertAction actionWithTitle:@"Inject + respring"
-                                           style:UIAlertActionStyleDestructive
-                                         handler:^(UIAlertAction *a) {
-        NSError *err = nil;
-        NSString *leaf = [TFInjector injectDylibAtPath:src
-                                             intoAppID:@"com.apple.springboard"
-                                                 error:&err];
-        if (!leaf) {
-            NSString *msg = [NSString stringWithFormat:@"%@\n\nPath tried:\n%@",
-                             err.localizedDescription ?: @"unknown", src];
-            [self longMessageSheet:@"Inject failed" message:msg];
-            return;
-        }
-        [TBProcessUtils forceRespring];
-    }]];
+- (void)promptRespring {
+    UIAlertController *ac = [UIAlertController alertControllerWithTitle:TBL(@"Respring")
+                                                                message:TBL(@"Respring now to apply the change?")
+                                                         preferredStyle:UIAlertControllerStyleAlert];
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Later") style:UIAlertActionStyleCancel handler:nil]];
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Respring now") style:UIAlertActionStyleDefault
+                                         handler:^(UIAlertAction *a) { [CSInstaller respring]; }]];
     [self presentViewController:ac animated:YES completion:nil];
 }
-
-#pragma mark - Helpers
 
 - (void)alert:(NSString *)title message:(NSString *)msg {
     UIAlertController *ac = [UIAlertController alertControllerWithTitle:title
-                                                                message:msg
+                                                                message:msg ?: @""
                                                          preferredStyle:UIAlertControllerStyleAlert];
-    [ac addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"OK") style:UIAlertActionStyleDefault handler:nil]];
     [self presentViewController:ac animated:YES completion:nil];
-}
-
-- (void)alert:(NSString *)title
-       message:(NSString *)msg
-  confirmTitle:(NSString *)confirmTitle
-confirmHandler:(void (^)(void))handler {
-    UIAlertController *ac = [UIAlertController alertControllerWithTitle:title
-                                                                message:msg
-                                                         preferredStyle:UIAlertControllerStyleAlert];
-    [ac addAction:[UIAlertAction actionWithTitle:@"Cancel"
-                                           style:UIAlertActionStyleCancel
-                                         handler:nil]];
-    [ac addAction:[UIAlertAction actionWithTitle:confirmTitle
-                                           style:UIAlertActionStyleDestructive
-                                         handler:^(UIAlertAction * _Nonnull action) {
-        if (handler) handler();
-    }]];
-    [self presentViewController:ac animated:YES completion:nil];
-}
-
-// For diagnostics / install errors: a full-height modal with the message in
-// a scrollable UITextView so even long reports are readable (UIAlertController
-// truncates long bodies on small screens).
-- (void)longMessageSheet:(NSString *)title message:(NSString *)msg {
-    UIViewController *vc = [[UIViewController alloc] init];
-    vc.view.backgroundColor = [UIColor colorWithRed:0.08 green:0.08 blue:0.12 alpha:1.0];
-
-    UILabel *header = [[UILabel alloc] init];
-    header.text = title;
-    header.textColor = [UIColor whiteColor];
-    header.font = [UIFont systemFontOfSize:22 weight:UIFontWeightBold];
-    header.translatesAutoresizingMaskIntoConstraints = NO;
-    [vc.view addSubview:header];
-
-    UITextView *tv = [[UITextView alloc] init];
-    tv.text = msg;
-    tv.editable = NO;
-    tv.backgroundColor = [UIColor colorWithWhite:0.1 alpha:1.0];
-    tv.textColor = [UIColor whiteColor];
-    tv.font = [UIFont fontWithName:@"Menlo" size:12];
-    tv.layer.cornerRadius = 8;
-    tv.textContainerInset = UIEdgeInsetsMake(10, 10, 10, 10);
-    tv.translatesAutoresizingMaskIntoConstraints = NO;
-    [vc.view addSubview:tv];
-
-    UIButton *copy = [UIButton buttonWithType:UIButtonTypeSystem];
-    [copy setTitle:@"Copy" forState:UIControlStateNormal];
-    [copy setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
-    copy.backgroundColor = [UIColor systemBlueColor];
-    copy.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
-    copy.layer.cornerRadius = 10;
-    copy.translatesAutoresizingMaskIntoConstraints = NO;
-    [copy addTarget:self action:@selector(copyFromTextView:) forControlEvents:UIControlEventTouchUpInside];
-    copy.accessibilityValue = msg;    // stash the text for the action handler
-    [vc.view addSubview:copy];
-
-    UIButton *close = [UIButton buttonWithType:UIButtonTypeSystem];
-    [close setTitle:@"Close" forState:UIControlStateNormal];
-    [close setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
-    close.backgroundColor = [UIColor colorWithWhite:0.25 alpha:1.0];
-    close.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
-    close.layer.cornerRadius = 10;
-    close.translatesAutoresizingMaskIntoConstraints = NO;
-    [close addTarget:self action:@selector(dismissSheet:) forControlEvents:UIControlEventTouchUpInside];
-    [vc.view addSubview:close];
-
-    UILayoutGuide *g = vc.view.safeAreaLayoutGuide;
-    [NSLayoutConstraint activateConstraints:@[
-        [header.topAnchor      constraintEqualToAnchor:g.topAnchor constant:20],
-        [header.leadingAnchor  constraintEqualToAnchor:g.leadingAnchor constant:20],
-        [header.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-20],
-
-        [tv.topAnchor      constraintEqualToAnchor:header.bottomAnchor constant:16],
-        [tv.leadingAnchor  constraintEqualToAnchor:g.leadingAnchor constant:16],
-        [tv.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-16],
-        [tv.bottomAnchor   constraintEqualToAnchor:copy.topAnchor constant:-12],
-
-        [copy.leadingAnchor  constraintEqualToAnchor:g.leadingAnchor constant:16],
-        [copy.trailingAnchor constraintEqualToAnchor:close.leadingAnchor constant:-12],
-        [copy.heightAnchor   constraintEqualToConstant:48],
-        [copy.widthAnchor    constraintEqualToAnchor:close.widthAnchor],
-
-        [close.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-16],
-        [close.heightAnchor   constraintEqualToConstant:48],
-        [close.bottomAnchor   constraintEqualToAnchor:g.bottomAnchor constant:-16],
-    ]];
-
-    vc.modalPresentationStyle = UIModalPresentationFullScreen;
-    [self presentViewController:vc animated:YES completion:nil];
-}
-
-- (void)copyFromTextView:(UIButton *)sender {
-    NSString *txt = sender.accessibilityValue;
-    if (txt) [UIPasteboard generalPasteboard].string = txt;
-    // Flash button to confirm.
-    UIColor *orig = sender.backgroundColor;
-    [UIView animateWithDuration:0.1 animations:^{
-        sender.backgroundColor = [UIColor systemGreenColor];
-    } completion:^(BOOL finished) {
-        [UIView animateWithDuration:0.3 delay:0.2 options:0 animations:^{
-            sender.backgroundColor = orig;
-        } completion:nil];
-    }];
-}
-
-- (void)dismissSheet:(UIButton *)sender {
-    [self dismissViewControllerAnimated:YES completion:nil];
 }
 
 @end

@@ -1,4 +1,6 @@
 #import "BCMainViewController.h"
+#import "TBTheme.h"
+#import "TBL10n.h"
 #import "TBProcessUtils.h"
 #import "TBSpringBoardPrefs.h"
 
@@ -75,8 +77,8 @@ static UIColor *BCHexToColor(NSString *hex) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.view.backgroundColor = [UIColor colorWithRed:0.08 green:0.08 blue:0.12 alpha:1.0];
-    self.title = @"Badge Color";
+    [TBTheme applyToViewController:self];
+    self.title = TBL(@"Badge Color");
 
     // Restore last-applied choice first; fall back to defaults only if the
     // user has never tapped Apply (= no persisted values yet).
@@ -85,7 +87,8 @@ static UIColor *BCHexToColor(NSString *hex) {
     UIColor *savedColor = savedHex ? BCHexToColor(savedHex) : nil;
     self.chosenColor  = savedColor ?: [UIColor systemRedColor];
     CGFloat savedRadius = [d doubleForKey:kBCPersistRadiusKey];
-    self.chosenRadius = (savedRadius > 0 ? savedRadius : 24);
+    // Default = the centre of the slider, the perfect-circle detent.
+    self.chosenRadius = (savedRadius > 0 ? savedRadius : kBCCircleRadius);
 
     if (@available(iOS 10.0, *)) {
         self.circleHaptic = [[UIImpactFeedbackGenerator alloc]
@@ -125,17 +128,17 @@ static UIColor *BCHexToColor(NSString *hex) {
     CGFloat y = 20;
 
     UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(20, y, w - 40, 40)];
-    title.text = @"Badge Color";
-    title.textColor = [UIColor whiteColor];
+    title.text = TBL(@"Badge Color");
+    title.textColor = [TBTheme primaryText];
     title.font = [UIFont systemFontOfSize:30 weight:UIFontWeightBold];
     [self.contentView addSubview:title];
     y += 48;
 
     UILabel *sub = [[UILabel alloc] initWithFrame:CGRectMake(20, y, w - 40, 80)];
-    sub.text = @"Replaces the system badge bitmap SpringBoard uses for "
+    sub.text = TBL(@"Replaces the system badge bitmap SpringBoard uses for "
                @"notification pips, system-wide. Pick a colour and a radius, "
-               @"tap Apply, then respring.";
-    sub.textColor = [UIColor lightGrayColor];
+               @"tap Apply, then respring.");
+    sub.textColor = [TBTheme secondaryText];
     sub.font = [UIFont systemFontOfSize:14];
     sub.numberOfLines = 0;
     [self.contentView addSubview:sub];
@@ -145,9 +148,9 @@ static UIColor *BCHexToColor(NSString *hex) {
     // keep it visible but tell the user so they're not surprised.
     if (@available(iOS 16.0, *)) {
         UILabel *warn = [[UILabel alloc] initWithFrame:CGRectMake(20, y, w - 40, 40)];
-        warn.text = @"⚠️ iOS 16+ no longer honours this cache for most "
+        warn.text = TBL(@"⚠️ iOS 16+ no longer honours this cache for most "
                     @"badges. You can still try — the file will be written "
-                    @"— but you may see no change after respring.";
+                    @"— but you may see no change after respring.");
         warn.textColor = [UIColor systemYellowColor];
         warn.font = [UIFont systemFontOfSize:12];
         warn.numberOfLines = 0;
@@ -194,7 +197,7 @@ static UIColor *BCHexToColor(NSString *hex) {
 
     self.badgeCount = [[UILabel alloc] initWithFrame:self.badgeDot.bounds];
     self.badgeCount.text = @"1";
-    self.badgeCount.textColor = [UIColor whiteColor];
+    self.badgeCount.textColor = [TBTheme primaryText];
     self.badgeCount.font = [UIFont systemFontOfSize:22 weight:UIFontWeightSemibold];
     self.badgeCount.textAlignment = NSTextAlignmentCenter;
     [self.badgeDot addSubview:self.badgeCount];
@@ -210,8 +213,8 @@ static UIColor *BCHexToColor(NSString *hex) {
 
     // Color picker row.
     UILabel *colLabel = [[UILabel alloc] initWithFrame:CGRectMake(20, y, 140, 44)];
-    colLabel.text = @"Badge colour";
-    colLabel.textColor = [UIColor whiteColor];
+    colLabel.text = TBL(@"Badge colour");
+    colLabel.textColor = [TBTheme primaryText];
     colLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
     [self.contentView addSubview:colLabel];
 
@@ -231,8 +234,8 @@ static UIColor *BCHexToColor(NSString *hex) {
     // detent at value 12 (perfect circle) — see didChangeRadius: for the
     // snap + haptic logic.
     UILabel *radLabel = [[UILabel alloc] initWithFrame:CGRectMake(20, y, 240, 20)];
-    radLabel.text = @"Corner radius (12 = perfect circle)";
-    radLabel.textColor = [UIColor whiteColor];
+    radLabel.text = TBL(@"Corner radius (12 = perfect circle)");
+    radLabel.textColor = [TBTheme primaryText];
     radLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
     [self.contentView addSubview:radLabel];
 
@@ -269,14 +272,14 @@ static UIColor *BCHexToColor(NSString *hex) {
     y += 76;
 
     // Apply + Reset buttons.
-    UIButton *apply = [self makeButton:@"Apply"
+    UIButton *apply = [self makeButton:TBL(@"Apply")
                                      y:y
                                  color:[UIColor systemBlueColor]
                                 action:@selector(didTapApply)];
     (void)apply;
     y += 62;
 
-    [self makeButton:@"Reset (delete badge bitmap)"
+    [self makeButton:TBL(@"Reset (delete badge bitmap)")
                    y:y
                color:[UIColor colorWithWhite:0.22 alpha:1.0]
               action:@selector(didTapReset)];
@@ -289,8 +292,8 @@ static UIColor *BCHexToColor(NSString *hex) {
     // sync automatically.
     UILabel *dlLabel = [[UILabel alloc] initWithFrame:
                          CGRectMake(20, y, w - 40 - 60, 32)];
-    dlLabel.text = @"Don't lock after respring";
-    dlLabel.textColor = [UIColor whiteColor];
+    dlLabel.text = TBL(@"Don't lock after respring");
+    dlLabel.textColor = [TBTheme primaryText];
     dlLabel.font = [UIFont systemFontOfSize:14];
     [self.contentView addSubview:dlLabel];
 
@@ -303,10 +306,10 @@ static UIColor *BCHexToColor(NSString *hex) {
     y += 42;
 
     UILabel *footer = [[UILabel alloc] initWithFrame:CGRectMake(20, y, w - 40, 80)];
-    footer.text = @"Apply writes the new bitmap, then prompts for a respring. "
+    footer.text = TBL(@"Apply writes the new bitmap, then prompts for a respring. "
                   @"Reset deletes the file so iOS falls back to the default red. "
-                  @"Don't-lock toggle is mirrored from SpringBoard Tweaks.";
-    footer.textColor = [UIColor grayColor];
+                  @"Don't-lock toggle is mirrored from SpringBoard Tweaks.");
+    footer.textColor = [TBTheme secondaryText];
     footer.font = [UIFont systemFontOfSize:12];
     footer.numberOfLines = 0;
     [self.contentView addSubview:footer];
@@ -324,7 +327,7 @@ static UIColor *BCHexToColor(NSString *hex) {
     NSError *err = nil;
     if (![TBSpringBoardPrefs setDontLockActive:sw.on error:&err]) {
         sw.on = !sw.on;
-        [self alert:@"Write failed" message:err.localizedDescription ?: @"unknown"];
+        [self alert:TBL(@"Write failed") message:err.localizedDescription ?: @"unknown"];
     }
 }
 
@@ -357,11 +360,11 @@ static UIColor *BCHexToColor(NSString *hex) {
 - (void)refreshStatus {
     BOOL present = [[NSFileManager defaultManager] fileExistsAtPath:kBadgeBitmapPath];
     if (present) {
-        self.statusLabel.text = @"Badge bitmap currently overridden.";
+        self.statusLabel.text = TBL(@"Badge bitmap currently overridden.");
         self.statusLabel.textColor = [UIColor systemGreenColor];
     } else {
-        self.statusLabel.text = @"No override — iOS is drawing the default badge.";
-        self.statusLabel.textColor = [UIColor lightGrayColor];
+        self.statusLabel.text = TBL(@"No override — iOS is drawing the default badge.");
+        self.statusLabel.textColor = [TBTheme secondaryText];
     }
 }
 
@@ -410,8 +413,8 @@ static UIColor *BCHexToColor(NSString *hex) {
         pc.delegate = (id<UIColorPickerViewControllerDelegate>)self;
         [self presentViewController:pc animated:YES completion:nil];
     } else {
-        [self alert:@"Needs iOS 14+"
-            message:@"System colour picker requires iOS 14 or later."];
+        [self alert:TBL(@"Needs iOS 14+")
+            message:TBL(@"System colour picker requires iOS 14 or later.")];
     }
 }
 
@@ -428,7 +431,7 @@ static UIColor *BCHexToColor(NSString *hex) {
 
     UIImage *circle = [self circleImageOfSize:drawSize color:self.chosenColor];
     if (!circle) {
-        [self alert:@"Draw failed" message:@"Couldn't render the badge image."];
+        [self alert:TBL(@"Draw failed") message:TBL(@"Couldn't render the badge image.")];
         return;
     }
 
@@ -440,9 +443,9 @@ static UIColor *BCHexToColor(NSString *hex) {
     }
 
     if (![circle respondsToSelector:@selector(writeToCPBitmapFile:flags:)]) {
-        [self alert:@"Write unavailable"
-            message:@"The private UIImage CPBitmap writer isn't exposed on "
-                    @"this iOS version."];
+        [self alert:TBL(@"Write unavailable")
+            message:TBL(@"The private UIImage CPBitmap writer isn't exposed on "
+                    @"this iOS version.")];
         return;
     }
     [circle writeToCPBitmapFile:kBadgeBitmapPath flags:1];
@@ -459,20 +462,20 @@ static UIColor *BCHexToColor(NSString *hex) {
         [d synchronize];
     }
     if (!wrote) {
-        [self alert:@"Write didn't take"
+        [self alert:TBL(@"Write didn't take")
             message:[NSString stringWithFormat:@"The file wasn't created at:\n%@",
                      kBadgeBitmapPath]];
         return;
     }
 
     UIAlertController *ac = [UIAlertController
-                              alertControllerWithTitle:@"Applied"
-                              message:@"Respring now to see the new badge?"
+                              alertControllerWithTitle:TBL(@"Applied")
+                              message:TBL(@"Respring now to see the new badge?")
                               preferredStyle:UIAlertControllerStyleAlert];
-    [ac addAction:[UIAlertAction actionWithTitle:@"Later"
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Later")
                                            style:UIAlertActionStyleCancel
                                          handler:nil]];
-    [ac addAction:[UIAlertAction actionWithTitle:@"Respring now"
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Respring now")
                                            style:UIAlertActionStyleDefault
                                          handler:^(UIAlertAction *a) {
         [TBProcessUtils forceRespring];
@@ -485,12 +488,12 @@ static UIColor *BCHexToColor(NSString *hex) {
     BOOL ok = [[NSFileManager defaultManager] removeItemAtPath:kBadgeBitmapPath
                                                           error:&err];
     if (!ok && err && err.code != NSFileNoSuchFileError) {
-        [self alert:@"Remove failed"
+        [self alert:TBL(@"Remove failed")
             message:err.localizedDescription ?: @"unknown"];
         return;
     }
     // Clear the persisted choice too, so a fresh open of the section comes
-    // back to the stock red/24 defaults.
+    // back to the stock red + perfect-circle defaults.
     NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
     [d removeObjectForKey:kBCPersistHexKey];
     [d removeObjectForKey:kBCPersistRadiusKey];
@@ -502,7 +505,7 @@ static UIColor *BCHexToColor(NSString *hex) {
     // came back — which triggered viewDidLoad and re-read the (now empty)
     // NSUserDefaults. Refresh in place instead.
     self.chosenColor  = [UIColor systemRedColor];
-    self.chosenRadius = 24;
+    self.chosenRadius = kBCCircleRadius;   // slider back to the centre (the circle)
     UIButton *colBtn = (UIButton *)[self.contentView viewWithTag:1001];
     if ([colBtn isKindOfClass:[UIButton class]]) {
         colBtn.backgroundColor = self.chosenColor;
@@ -514,7 +517,7 @@ static UIColor *BCHexToColor(NSString *hex) {
     [self refreshPreview];
     [self refreshStatus];
 
-    [self alert:@"Reset" message:@"Badge override removed. Respring to see the default badge."];
+    [self alert:TBL(@"Reset") message:TBL(@"Badge override removed. Respring to see the default badge.")];
 }
 
 #pragma mark - Drawing
@@ -538,7 +541,7 @@ static UIColor *BCHexToColor(NSString *hex) {
     UIAlertController *ac = [UIAlertController alertControllerWithTitle:title
                                                                 message:msg
                                                          preferredStyle:UIAlertControllerStyleAlert];
-    [ac addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"OK") style:UIAlertActionStyleDefault handler:nil]];
     [self presentViewController:ac animated:YES completion:nil];
 }
 

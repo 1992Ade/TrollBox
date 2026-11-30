@@ -2,39 +2,27 @@
 #import "TBProcessUtils.h"
 #import "TBSpringBoardPrefs.h"
 #import "TBTheme.h"
+#import "TBL10n.h"
+#import <dlfcn.h>
 #import <sys/stat.h>
 #import <unistd.h>
 
-// ============================================================================
-// ResSetter — rewritten around a single ON/OFF toggle.
-//
-// Reference: haoict ResolutionSetterSwift 1.1 (uploaded IPA probed for the
-// real paths + keys). The binary targets:
-//   /private/var/mobile/Library/Preferences/com.apple.iokit.IOMobileGraphicsFamily.plist
-// with 4 keys: canvas_width / canvas_height / screenWidth / screenHeight.
-//
-// The write is direct — /var/mobile/Library/Preferences is W_OK at euid=501
-// (confirmed by Diagnostics), so no rootSpawn needed.
-//
-// Factor is bounded [1.0, 1.5] — anything below 1.0 is useless.
-// Factor applies to BOTH axes so the native panel ratio is preserved.
-//
-// UI model: a single toggle "Apply scale factor".
-//   OFF -> delete the plist, slider snaps back to ×1.0.
-//   ON  -> write the plist with the slider's current factor applied to
-//          both axes, propose a respring.
-// No separate Apply / Reset buttons — the toggle IS the apply/reset.
-// ============================================================================
-
 static NSString * const kGfxPlist =
     @"/var/mobile/Library/Preferences/com.apple.iokit.IOMobileGraphicsFamily.plist";
-
-static NSString * const kFactorKey = @"TBResSetterFactor";
+static NSString * const kTmpDir =
+    @"/private/var/tmp/com.haoict.iokit.IOMobileGraphicsFamily";
+static NSString * const kTmpPlist =
+    @"/private/var/tmp/com.haoict.iokit.IOMobileGraphicsFamily/com.apple.iokit.IOMobileGraphicsFamily.plist";
+static NSString * const kSymlinkTarget =
+    @"../../../tmp/com.haoict.iokit.IOMobileGraphicsFamily/com.apple.iokit.IOMobileGraphicsFamily.plist";
 
 static NSString * const kGfxCanvasWidth  = @"canvas_width";
 static NSString * const kGfxCanvasHeight = @"canvas_height";
-static NSString * const kGfxScreenWidth  = @"screenWidth";
-static NSString * const kGfxScreenHeight = @"screenHeight";
+
+static NSString * const kFactorKey   = @"TBResSetterFactor";
+static NSString * const kEnabledKey  = @"TBResSetterEnabled";   // auto re-apply at launch
+static NSString * const kNativeWKey  = @"TBResSetterNativeWidth";
+static NSString * const kNativeHKey  = @"TBResSetterNativeHeight";
 
 static const double kFactorMin = 1.0;
 static const double kFactorMax = 1.5;
@@ -50,11 +38,166 @@ static const double kFactorMax = 1.5;
 
 @implementation RSMainViewController
 
+#pragma mark - Model (class side, shared with the launch check)
+
++ (NSUserDefaults *)d { return [NSUserDefaults standardUserDefaults]; }
+
+// YES when the system plist is our symlink into /var/tmp.
++ (BOOL)overrideActive {
+    struct stat st;
+    if (lstat(kGfxPlist.fileSystemRepresentation, &st) != 0) return NO;
+    return S_ISLNK(st.st_mode);
+}
+
+// Values currently in effect (following the symlink); zero if none.
++ (CGSize)activeSize {
+    NSDictionary *dict = [NSDictionary dictionaryWithContentsOfFile:kGfxPlist];
+    double w = [dict[kGfxCanvasWidth] doubleValue], h = [dict[kGfxCanvasHeight] doubleValue];
+    if (w <= 0 || h <= 0) return CGSizeZero;
+    return CGSizeMake(w, h);
+}
+
+// MobileGestalt physical panel size — used only if no native was saved
+// while a custom resolution is already in effect.
++ (CGSize)gestaltPanelSize {
+    void *mg = dlopen("/usr/lib/libMobileGestalt.dylib", RTLD_LAZY);
+    if (!mg) return CGSizeZero;
+    CFTypeRef (*MGCopyAnswer)(CFStringRef) = dlsym(mg, "MGCopyAnswer");
+    if (!MGCopyAnswer) return CGSizeZero;
+    CFTypeRef w = MGCopyAnswer(CFSTR("main-screen-width"));
+    CFTypeRef h = MGCopyAnswer(CFSTR("main-screen-height"));
+    double ww = 0, hh = 0;
+    if (w && CFGetTypeID(w) == CFNumberGetTypeID()) CFNumberGetValue(w, kCFNumberDoubleType, &ww);
+    if (h && CFGetTypeID(h) == CFNumberGetTypeID()) CFNumberGetValue(h, kCFNumberDoubleType, &hh);
+    if (w) CFRelease(w);
+    if (h) CFRelease(h);
+    return (ww > 0 && hh > 0) ? CGSizeMake(ww, hh) : CGSizeZero;
+}
+
++ (CGSize)portrait:(CGSize)s {
+    return CGSizeMake(MIN(s.width, s.height), MAX(s.width, s.height));
+}
+
+// Native resolution, portrait (width < height). Saved once — the first
+// time it's measured with no TrollBox resolution in effect — and never
+// overwritten afterwards, whatever the factor.
++ (CGSize)nativeSize {
+    double w = [[self d] doubleForKey:kNativeWKey], h = [[self d] doubleForKey:kNativeHKey];
+    if (w > 0 && h > 0) return CGSizeMake(w, h);
+    CGSize n = CGSizeZero;
+    struct stat st;
+    BOOL anyFile = lstat(kGfxPlist.fileSystemRepresentation, &st) == 0;   // symlink or older real file
+    if (!anyFile) {
+        n = [self portrait:[UIScreen mainScreen].nativeBounds.size];
+    } else {
+        n = [self portrait:[self gestaltPanelSize]];
+        if (n.width <= 0) n = [self portrait:[UIScreen mainScreen].nativeBounds.size];
+    }
+    if (n.width > 0) {
+        [[self d] setDouble:n.width forKey:kNativeWKey];
+        [[self d] setDouble:n.height forKey:kNativeHKey];
+    }
+    return n;
+}
+
++ (double)savedFactor {
+    double f = [[self d] doubleForKey:kFactorKey];
+    return (f < kFactorMin || f > kFactorMax) ? kFactorMin : f;
+}
+
++ (CGSize)targetForFactor:(double)f {
+    CGSize n = [self nativeSize];
+    return CGSizeMake(round(n.width * f), round(n.height * f));
+}
+
++ (void)restartDisplayServices {
+    NSString *killall = [[[NSBundle mainBundle] bundlePath] stringByAppendingPathComponent:@"killall"];
+    [TBProcessUtils rootSpawn:killall args:@[@"cfprefsd"] stdOut:NULL stdErr:NULL];
+    [TBProcessUtils rootSpawn:killall args:@[@"backboardd"] stdOut:NULL stdErr:NULL];
+}
+
+// haoict write: /var/tmp plist + symlink. Returns an error string or nil.
++ (NSString *)writeSize:(CGSize)size {
+    NSFileManager *fm = [NSFileManager defaultManager];
+    [fm createDirectoryAtPath:kTmpDir withIntermediateDirectories:YES attributes:nil error:nil];
+    NSDictionary *dict = @{ kGfxCanvasWidth: @((NSInteger)size.width),
+                            kGfxCanvasHeight: @((NSInteger)size.height) };
+    if (![dict writeToFile:kTmpPlist atomically:YES]) {
+        return [NSString stringWithFormat:@"Could not write %@", kTmpPlist];
+    }
+    // Replace whatever is at the system path (an older real file — e.g. one
+    // written permanently by TrollBox ≤ 2.0.9 — or a previous symlink).
+    unlink(kGfxPlist.fileSystemRepresentation);
+    if (symlink(kSymlinkTarget.fileSystemRepresentation, kGfxPlist.fileSystemRepresentation) != 0) {
+        return [NSString stringWithFormat:@"symlink failed: %s", strerror(errno)];
+    }
+    CGSize back = [self activeSize];
+    if ((NSInteger)back.width != (NSInteger)size.width || (NSInteger)back.height != (NSInteger)size.height) {
+        return [NSString stringWithFormat:@"Readback mismatch: wrote %d × %d, read %d × %d",
+                (int)size.width, (int)size.height, (int)back.width, (int)back.height];
+    }
+    return nil;
+}
+
++ (void)removeOverride {
+    unlink(kGfxPlist.fileSystemRepresentation);
+    unlink(kTmpPlist.fileSystemRepresentation);
+}
+
++ (void)reapplyResolutionAtLaunchIfNeeded {
+    if (![[self d] boolForKey:kEnabledKey]) return;
+    CGSize target = [self targetForFactor:[self savedFactor]];
+    CGSize active = [self activeSize];
+    if ((NSInteger)active.width == (NSInteger)target.width &&
+        (NSInteger)active.height == (NSInteger)target.height && [self overrideActive]) return;
+
+    // Different (typically: after a reboot) → re-apply, with a 10 s
+    // countdown so a bad resolution can never lock you out.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        UIViewController *top = UIApplication.sharedApplication.windows.firstObject.rootViewController;
+        while (top.presentedViewController) top = top.presentedViewController;
+        if (!top) return;
+        __block int remaining = 10;
+        NSString *(^msg)(void) = ^NSString *{
+            return TBLF(@"Re-applying %d × %d in %d s (the screen restarts).", (int)target.width, (int)target.height, remaining);
+        };
+        UIAlertController *ac = [UIAlertController alertControllerWithTitle:TBL(@"ResSetter")
+                                                                    message:msg()
+                                                             preferredStyle:UIAlertControllerStyleAlert];
+        __block NSTimer *timer = nil;
+        void (^apply)(void) = ^{
+            [timer invalidate];
+            NSString *err = [self writeSize:target];
+            if (err) { NSLog(@"[TrollBox/ResSetter] %@", err); return; }
+            [self restartDisplayServices];
+        };
+        [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Cancel and turn off") style:UIAlertActionStyleCancel
+                                             handler:^(UIAlertAction *a) {
+            [timer invalidate];
+            [[self d] setBool:NO forKey:kEnabledKey];
+        }]];
+        [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Apply now") style:UIAlertActionStyleDefault
+                                             handler:^(UIAlertAction *a) { apply(); }]];
+        [top presentViewController:ac animated:YES completion:nil];
+        timer = [NSTimer scheduledTimerWithTimeInterval:1.0 repeats:YES block:^(NSTimer *t) {
+            remaining--;
+            ac.message = msg();
+            if (remaining <= 0) {
+                [t invalidate];
+                [ac dismissViewControllerAnimated:YES completion:^{ apply(); }];
+            }
+        }];
+    });
+}
+
+#pragma mark - View
+
 - (void)viewDidLoad {
     [super viewDidLoad];
     [TBTheme applyToViewController:self];
-    self.title = @"ResSetter";
-    self.factor = [self loadSavedFactor];
+    self.title = TBL(@"ResSetter");
+    self.factor = [RSMainViewController savedFactor];
+    [RSMainViewController nativeSize];   // capture + save native now if not yet saved
 
     self.table = [[UITableView alloc] initWithFrame:self.view.bounds
                                               style:UITableViewStyleInsetGrouped];
@@ -70,87 +213,42 @@ static const double kFactorMax = 1.5;
     [self.table reloadData];
 }
 
-#pragma mark - Factor persistence
-
-- (double)loadSavedFactor {
-    double f = [[NSUserDefaults standardUserDefaults] doubleForKey:kFactorKey];
-    if (f < kFactorMin || f > kFactorMax) f = kFactorMin;
-    return f;
-}
-
-- (void)persistFactor:(double)f {
-    self.factor = f;
-    [[NSUserDefaults standardUserDefaults] setDouble:f forKey:kFactorKey];
-    [[NSUserDefaults standardUserDefaults] synchronize];
-}
-
-#pragma mark - Device native + target
-
-// Landscape form — iOS writes canvas_width as the long side.
-- (CGSize)deviceNativeSize {
-    UIScreen *s = [UIScreen mainScreen];
-    CGRect nb = [s respondsToSelector:@selector(nativeBounds)] ? s.nativeBounds : s.bounds;
-    CGFloat longer  = MAX(nb.size.width, nb.size.height);
-    CGFloat shorter = MIN(nb.size.width, nb.size.height);
-    return CGSizeMake(longer, shorter);
-}
-
-- (CGSize)currentPixelSize {
-    NSDictionary *d = [NSDictionary dictionaryWithContentsOfFile:kGfxPlist];
-    NSNumber *w = d[kGfxCanvasWidth];
-    NSNumber *h = d[kGfxCanvasHeight];
-    if (w.doubleValue > 0 && h.doubleValue > 0) {
-        CGFloat longer  = MAX(w.doubleValue, h.doubleValue);
-        CGFloat shorter = MIN(w.doubleValue, h.doubleValue);
-        return CGSizeMake(longer, shorter);
-    }
-    return [self deviceNativeSize];
-}
-
-// Target = native × factor, ON BOTH AXES — ratio preserved.
-- (CGSize)targetPixelSize {
-    CGSize n = [self deviceNativeSize];
-    return CGSizeMake(round(n.width  * self.factor),
-                      round(n.height * self.factor));
-}
-
-- (BOOL)isCurrentlyApplied {
-    return [[NSFileManager defaultManager] fileExistsAtPath:kGfxPlist];
-}
+- (BOOL)enabled { return [[NSUserDefaults standardUserDefaults] boolForKey:kEnabledKey]; }
 
 #pragma mark - Table
-
 // 0: This device (native + current)
 // 1: Factor slider
-// 2: Target preview + Apply toggle
+// 2: Target + Apply toggle (+ "apply new size" when ON and changed)
 // 3: Don't-lock mirror
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 4; }
 
+- (BOOL)targetDiffersFromActive {
+    CGSize t = [RSMainViewController targetForFactor:self.factor];
+    CGSize a = [RSMainViewController activeSize];
+    return (NSInteger)t.width != (NSInteger)a.width || (NSInteger)t.height != (NSInteger)a.height;
+}
+
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s {
     if (s == 0) return 2;
     if (s == 1) return 1;
-    if (s == 2) return 2;
+    if (s == 2) return ([self enabled] && [self targetDiffersFromActive]) ? 3 : 2;
     return 1;
 }
 
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {
-    if (s == 0) return @"This device";
-    if (s == 1) return @"Factor";
-    if (s == 2) return @"Apply";
-    return @"Persistence";
+    if (s == 0) return TBL(@"This device");
+    if (s == 1) return TBL(@"Factor");
+    if (s == 2) return TBL(@"Apply");
+    return TBL(@"Persistence");
 }
 
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
     if (s == 1) {
-        return @"Factor is applied to BOTH axes so the native panel ratio "
-               @"is preserved. Range: ×1.00 to ×1.50.";
+        return TBL(@"Applied to both axes so the screen ratio is preserved. Range ×1.00 – ×1.50.");
     }
     if (s == 2) {
-        return @"ON writes the gfx plist and prompts for a respring. "
-               @"OFF deletes the plist (reset to native) and resets the "
-               @"slider to ×1.00. A respring is needed either way for iOS "
-               @"to pick up the change.";
+        return TBL(@"ON applies the target resolution (the screen restarts for a few seconds). A reboot always restores the native resolution; while this toggle is ON, TrollBox re-applies your resolution when you open it after a reboot — with a 10-second countdown you can cancel. OFF restores the native resolution.");
     }
     return nil;
 }
@@ -164,20 +262,16 @@ static const double kFactorMax = 1.5;
 
     if (ip.section == 0) {
         if (ip.row == 0) {
-            CGSize n = [self deviceNativeSize];
-            cell.textLabel.text = @"Native hardware panel";
-            cell.detailTextLabel.text = [NSString stringWithFormat:
-                                         @"%d × %d pixels",
-                                         (int)n.width, (int)n.height];
+            CGSize n = [RSMainViewController nativeSize];
+            cell.textLabel.text = TBL(@"Native resolution");
+            cell.detailTextLabel.text = [NSString stringWithFormat:@"%d × %d", (int)n.width, (int)n.height];
         } else {
-            CGSize c = [self currentPixelSize];
-            cell.textLabel.text = @"Current";
-            cell.detailTextLabel.text = [NSString stringWithFormat:
-                                         @"%d × %d pixels%@",
-                                         (int)c.width, (int)c.height,
-                                         [self isCurrentlyApplied]
-                                           ? @"  (TrollBox applied)"
-                                           : @"  (native)"];
+            BOOL ov = [RSMainViewController overrideActive];
+            CGSize a = [RSMainViewController activeSize];
+            cell.textLabel.text = TBL(@"Current");
+            cell.detailTextLabel.text = (ov && a.width > 0)
+                ? [NSString stringWithFormat:@"%d × %d  (%@)", (int)a.width, (int)a.height, TBL(@"TrollBox")]
+                : TBL(@"native");
         }
 
     } else if (ip.section == 1) {
@@ -185,33 +279,33 @@ static const double kFactorMax = 1.5;
 
     } else if (ip.section == 2) {
         if (ip.row == 0) {
-            CGSize t = [self targetPixelSize];
-            cell.textLabel.text = @"Target";
-            cell.detailTextLabel.text = [NSString stringWithFormat:
-                                         @"%d × %d pixels  (×%.2f both axes)",
-                                         (int)t.width, (int)t.height,
-                                         self.factor];
-        } else {
-            cell.textLabel.text = @"Apply scale factor";
+            CGSize t = [RSMainViewController targetForFactor:self.factor];
+            cell.textLabel.text = TBL(@"Target");
+            cell.detailTextLabel.text = [NSString stringWithFormat:@"%d × %d  (×%.2f)",
+                                         (int)t.width, (int)t.height, self.factor];
+        } else if (ip.row == 1) {
+            cell.textLabel.text = TBL(@"Apply resolution");
             if (!self.applySwitch) {
                 self.applySwitch = [[UISwitch alloc] init];
                 [self.applySwitch addTarget:self action:@selector(didToggleApply:)
                             forControlEvents:UIControlEventValueChanged];
             }
-            self.applySwitch.on = [self isCurrentlyApplied];
+            self.applySwitch.on = [self enabled];
             cell.accessoryView = self.applySwitch;
+        } else {
+            cell.textLabel.text = TBL(@"Apply the new target now");
+            cell.textLabel.textColor = [UIColor systemBlueColor];
+            cell.selectionStyle = UITableViewCellSelectionStyleDefault;
         }
 
     } else {
-        cell.textLabel.text = @"Don't lock device after respring";
+        cell.textLabel.text = TBL(@"Don't lock device after respring");
         BOOL on = [TBSpringBoardPrefs dontLockActive];
-        cell.detailTextLabel.text = on
-            ? @"SBDontLockAfterCrash = YES."
-            : @"Off — passcode prompt returns after respring.";
+        cell.detailTextLabel.text = on ? TBL(@"On") : TBL(@"Off");
         if (!self.dontLockSwitch) {
             self.dontLockSwitch = [[UISwitch alloc] init];
             [self.dontLockSwitch addTarget:self action:@selector(didToggleDontLock:)
-                           forControlEvents:UIControlEventValueChanged];
+                          forControlEvents:UIControlEventValueChanged];
         }
         self.dontLockSwitch.on = on;
         cell.accessoryView = self.dontLockSwitch;
@@ -222,6 +316,11 @@ static const double kFactorMax = 1.5;
 - (CGFloat)tableView:(UITableView *)tv heightForRowAtIndexPath:(NSIndexPath *)ip {
     if (ip.section == 1) return 72;
     return UITableViewAutomaticDimension;
+}
+
+- (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
+    [tv deselectRowAtIndexPath:ip animated:YES];
+    if (ip.section == 2 && ip.row == 2) [self confirmApply];
 }
 
 #pragma mark - Slider
@@ -238,14 +337,13 @@ static const double kFactorMax = 1.5;
                  forControlEvents:UIControlEventValueChanged];
 
     self.factorReadout = [[UILabel alloc] init];
-    self.factorReadout.font = [UIFont monospacedDigitSystemFontOfSize:17
-                                                               weight:UIFontWeightSemibold];
+    self.factorReadout.font = [UIFont monospacedDigitSystemFontOfSize:17 weight:UIFontWeightSemibold];
     self.factorReadout.textColor = [TBTheme primaryText];
     self.factorReadout.textAlignment = NSTextAlignmentRight;
     self.factorReadout.text = [NSString stringWithFormat:@"×%.2f", self.factor];
 
     UILabel *header = [[UILabel alloc] init];
-    header.text = @"Factor (both axes)";
+    header.text = TBL(@"Factor (both axes)");
     header.textColor = [TBTheme primaryText];
     header.font = [UIFont systemFontOfSize:15];
 
@@ -253,15 +351,12 @@ static const double kFactorMax = 1.5;
         v.translatesAutoresizingMaskIntoConstraints = NO;
         [cell.contentView addSubview:v];
     }
-
     [NSLayoutConstraint activateConstraints:@[
         [header.leadingAnchor constraintEqualToAnchor:cell.contentView.leadingAnchor constant:20],
         [header.topAnchor     constraintEqualToAnchor:cell.contentView.topAnchor constant:10],
-
         [self.factorReadout.trailingAnchor constraintEqualToAnchor:cell.contentView.trailingAnchor constant:-20],
         [self.factorReadout.centerYAnchor  constraintEqualToAnchor:header.centerYAnchor],
         [self.factorReadout.widthAnchor    constraintEqualToConstant:72],
-
         [self.factorSlider.leadingAnchor  constraintEqualToAnchor:cell.contentView.leadingAnchor constant:20],
         [self.factorSlider.trailingAnchor constraintEqualToAnchor:cell.contentView.trailingAnchor constant:-20],
         [self.factorSlider.topAnchor      constraintEqualToAnchor:header.bottomAnchor constant:8],
@@ -271,130 +366,71 @@ static const double kFactorMax = 1.5;
 
 - (void)didSlide:(UISlider *)s {
     double v = round(s.value * 100.0) / 100.0;
-    if (v < kFactorMin) v = kFactorMin;
-    if (v > kFactorMax) v = kFactorMax;
-    [self persistFactor:v];
-    self.factorReadout.text = [NSString stringWithFormat:@"×%.2f", self.factor];
-    // Target row reflects the new factor.
-    [self.table reloadRowsAtIndexPaths:@[[NSIndexPath indexPathForRow:0 inSection:2]]
-                      withRowAnimation:UITableViewRowAnimationNone];
+    v = MAX(kFactorMin, MIN(kFactorMax, v));
+    self.factor = v;
+    [[NSUserDefaults standardUserDefaults] setDouble:v forKey:kFactorKey];
+    self.factorReadout.text = [NSString stringWithFormat:@"×%.2f", v];
+    [self.table reloadSections:[NSIndexSet indexSetWithIndex:2]
+              withRowAnimation:UITableViewRowAnimationNone];
 }
 
-#pragma mark - Apply toggle
+#pragma mark - Apply / reset
 
 - (void)didToggleApply:(UISwitch *)sw {
     if (sw.on) {
-        [self applyFactor];
+        [self confirmApply];
     } else {
-        [self removePlistAndResetSlider];
+        [[NSUserDefaults standardUserDefaults] setBool:NO forKey:kEnabledKey];
+        [RSMainViewController removeOverride];
+        self.factor = kFactorMin;
+        [[NSUserDefaults standardUserDefaults] setDouble:kFactorMin forKey:kFactorKey];
+        [self.table reloadData];
+        [self alert:TBL(@"Native resolution")
+            message:TBL(@"The screen restarts to apply the native resolution.")
+           continue:^{ [RSMainViewController restartDisplayServices]; }];
     }
 }
 
-- (void)applyFactor {
-    CGSize t = [self targetPixelSize];
-    NSInteger w = (NSInteger)t.width;
-    NSInteger h = (NSInteger)t.height;
-
-    // Merge with whatever is already there so we don't blow away sibling
-    // keys iOS may have added.
-    NSMutableDictionary *d = [NSMutableDictionary dictionary];
-    NSDictionary *existing = [NSDictionary dictionaryWithContentsOfFile:kGfxPlist];
-    if (existing) [d addEntriesFromDictionary:existing];
-    // Four keys, same two numbers — exactly what haoict writes.
-    d[kGfxCanvasWidth]  = @(w);
-    d[kGfxCanvasHeight] = @(h);
-    d[kGfxScreenWidth]  = @(w);
-    d[kGfxScreenHeight] = @(h);
-
-    NSError *err = nil;
-    if (![d writeToURL:[NSURL fileURLWithPath:kGfxPlist] error:&err]) {
-        [self alert:@"Write failed"
-            message:[NSString stringWithFormat:@"%@\nPath: %@",
-                     err.localizedDescription ?: @"unknown", kGfxPlist]];
-        self.applySwitch.on = NO;
-        return;
-    }
-
-    // Readback sanity: did the 4 keys land exactly as we wrote them?
-    NSDictionary *back = [NSDictionary dictionaryWithContentsOfURL:
-                          [NSURL fileURLWithPath:kGfxPlist] error:nil];
-    for (NSString *k in @[kGfxCanvasWidth, kGfxCanvasHeight,
-                          kGfxScreenWidth, kGfxScreenHeight]) {
-        NSNumber *want = d[k];
-        NSNumber *got  = back[k];
-        if (!got || ![got isEqualToNumber:want]) {
-            [self alert:@"Readback mismatch"
-                message:[NSString stringWithFormat:@"%@: wrote %@, read %@",
-                         k, want, got ?: @"(missing)"]];
-            self.applySwitch.on = NO;
-            return;
-        }
-    }
-
-    [self.table reloadData];
-    [self promptRespringWithMessage:
-        [NSString stringWithFormat:@"%d × %d written and verified. "
-                                    @"Respring now to pick up the new size?",
-                                    (int)w, (int)h]];
-}
-
-- (void)removePlistAndResetSlider {
-    if (access([kGfxPlist fileSystemRepresentation], F_OK) == 0) {
-        NSError *err = nil;
-        if (![[NSFileManager defaultManager] removeItemAtPath:kGfxPlist error:&err]) {
-            [self alert:@"Remove failed"
-                message:err.localizedDescription ?: @"unknown"];
-            self.applySwitch.on = YES;   // snap back to show it's still applied
-            return;
-        }
-    }
-
-    // Slider back to ×1.00.
-    [self persistFactor:kFactorMin];
-    if (self.factorSlider) self.factorSlider.value = (float)kFactorMin;
-    if (self.factorReadout) {
-        self.factorReadout.text = [NSString stringWithFormat:@"×%.2f", self.factor];
-    }
-
-    [self.table reloadData];
-    [self promptRespringWithMessage:@"Reset to native. Respring now?"];
-}
-
-- (void)promptRespringWithMessage:(NSString *)msg {
+- (void)confirmApply {
+    CGSize t = [RSMainViewController targetForFactor:self.factor];
     UIAlertController *ac = [UIAlertController
-                              alertControllerWithTitle:@"Done"
-                              message:msg
-                              preferredStyle:UIAlertControllerStyleAlert];
-    [ac addAction:[UIAlertAction actionWithTitle:@"Later"
-                                           style:UIAlertActionStyleCancel handler:nil]];
-    [ac addAction:[UIAlertAction actionWithTitle:@"Respring now"
-                                           style:UIAlertActionStyleDefault
+        alertControllerWithTitle:TBLF(@"Apply %d × %d?", (int)t.width, (int)t.height)
+                         message:TBL(@"The screen restarts for a few seconds. If the result is unusable, reboot the iPhone: the native resolution always comes back. TrollBox will then ask before re-applying it.")
+                  preferredStyle:UIAlertControllerStyleAlert];
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Cancel") style:UIAlertActionStyleCancel
+                                         handler:^(UIAlertAction *a) { self.applySwitch.on = [self enabled]; }]];
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Apply") style:UIAlertActionStyleDefault
                                          handler:^(UIAlertAction *a) {
-        [TBProcessUtils forceRespring];
+        NSString *err = [RSMainViewController writeSize:t];
+        if (err) {
+            self.applySwitch.on = [self enabled];
+            [self alert:TBL(@"Failed") message:err continue:nil];
+            return;
+        }
+        [[NSUserDefaults standardUserDefaults] setBool:YES forKey:kEnabledKey];
+        [[NSUserDefaults standardUserDefaults] synchronize];
+        [RSMainViewController restartDisplayServices];
     }]];
     [self presentViewController:ac animated:YES completion:nil];
 }
-
-#pragma mark - Don't-lock mirror
 
 - (void)didToggleDontLock:(UISwitch *)sw {
     NSError *err = nil;
     if (![TBSpringBoardPrefs setDontLockActive:sw.on error:&err]) {
         sw.on = !sw.on;
-        [self alert:@"Write failed" message:err.localizedDescription ?: @"unknown"];
+        [self alert:TBL(@"Write failed") message:err.localizedDescription ?: @"unknown" continue:nil];
         return;
     }
     [self.table reloadSections:[NSIndexSet indexSetWithIndex:3]
               withRowAnimation:UITableViewRowAnimationAutomatic];
 }
 
-#pragma mark - Alerts
-
-- (void)alert:(NSString *)title message:(NSString *)msg {
+- (void)alert:(NSString *)title message:(NSString *)msg continue:(void (^)(void))next {
     UIAlertController *ac = [UIAlertController alertControllerWithTitle:title
                                                                 message:msg
                                                          preferredStyle:UIAlertControllerStyleAlert];
-    [ac addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"OK") style:UIAlertActionStyleDefault
+                                         handler:^(UIAlertAction *a) { if (next) next(); }]];
     [self presentViewController:ac animated:YES completion:nil];
 }
 

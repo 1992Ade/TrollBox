@@ -7,6 +7,9 @@
 #import <dlfcn.h>
 #import <mach/mach.h>
 #import <sys/sysctl.h>
+#import <signal.h>
+#import <errno.h>
+#import <unistd.h>
 
 // NSUserDefaults key for the Siri voice-command toggle (About → App
 // settings → Voice commands). Off by default — donating an
@@ -14,48 +17,14 @@
 // app in Siri Suggestions, which not everyone wants.
 static NSString * const kTBSiriEnabledKey = @"TBSiriVoiceCommandsEnabled";
 
-// CARenderServer symbol — same one the ClearShot CSRecordModule uses.
-// Resolved at runtime via dlsym so we don't link against the private
-// framework at build time. Signature matches Apple's header:
-//   kern_return_t CARenderServerRenderDisplay(mach_port_t server_port,
-//                                             CFStringRef display_name,
-//                                             IOSurfaceRef surface,
-//                                             uintptr_t x, uintptr_t y);
-typedef kern_return_t (*CARenderServerRenderDisplayFn)(
-    mach_port_t, CFStringRef, IOSurfaceRef, uintptr_t, uintptr_t);
-
 @implementation TBURLHandler
 
 + (BOOL)handleURL:(NSURL *)url earlyLaunch:(BOOL)earlyLaunch {
     if (![url.scheme isEqualToString:@"trollbox"]) return NO;
     NSString *host = url.host.lowercaseString;
 
-    if ([host isEqualToString:@"capture"]) {
-        // In early-launch mode the display may still hold the previous
-        // app's frame — do the capture immediately. In openURL mode
-        // (we were already foreground) the capture happens against our
-        // own view, which is useful in-app but not for Back Tap bypass;
-        // still, we honour the URL so the behaviour is predictable.
-        dispatch_async(dispatch_get_main_queue(), ^{
-            [self captureAndSuspend];
-        });
-        return YES;
-    }
-
     if ([host isEqualToString:@"killall"]) {
-        // SpringBoard Tweaks → "Back Tap triple-tap → kill all apps"
-        // toggle gates this. When OFF, trollbox://killall is a no-op so
-        // the user can disable the Back Tap behavior without touching
-        // Settings → Accessibility.
-        BOOL enabled = [[NSUserDefaults standardUserDefaults]
-                          boolForKey:@"TBBackTapTripleTapKillAllEnabled"];
-        // Direct taps from in-app Reclaim Space row always go through
-        // [TBURLHandler killAllAndSuspend] without hitting handleURL,
-        // so the toggle only gates the Back Tap-sourced URL path.
-        if (!enabled) {
-            [self suspendAppAfter:0.1];
-            return YES;
-        }
+        // Widget "Kill All" / Siri. Same sequence as Reclaim → Clear All.
         dispatch_async(dispatch_get_main_queue(), ^{
             [self killAllAndSuspend];
         });
@@ -72,192 +41,73 @@ typedef kern_return_t (*CARenderServerRenderDisplayFn)(
     return NO;
 }
 
-#pragma mark - Capture
-
-+ (void)captureAndSuspend {
-    UIImage *img = [self captureDisplayFrame];
-    if (!img) {
-        [self suspendAppAfter:0.3];
-        return;
-    }
-    [self saveImageToPhotos:img completion:^(BOOL ok) {
-        // Give Photos a short grace period to commit, then suspend.
-        // We can't call exit() — iOS marks that as a crash. Suspending
-        // via UIApplication's private _suspend is the right path, with
-        // a plain backgrounding fallback.
-        [self suspendAppAfter:0.4];
-    }];
-}
-
-// Pull the frame via CARenderServer — same path CSRecordModule uses for
-// video. For a single still, we just read one frame and wrap it in a
-// UIImage.
-+ (UIImage *)captureDisplayFrame {
-    void *handle = dlopen(
-        "/System/Library/PrivateFrameworks/BackBoardServices.framework/BackBoardServices",
-        RTLD_LAZY);
-    CARenderServerRenderDisplayFn fn = NULL;
-    if (handle) {
-        fn = (CARenderServerRenderDisplayFn)dlsym(handle, "CARenderServerRenderDisplay");
-    }
-    if (!fn) {
-        // Fallback for older iOS where the symbol may live in QuartzCore.
-        void *qc = dlopen(
-            "/System/Library/Frameworks/QuartzCore.framework/QuartzCore",
-            RTLD_LAZY);
-        if (qc) fn = (CARenderServerRenderDisplayFn)dlsym(qc, "CARenderServerRenderDisplay");
-    }
-    if (!fn) return nil;
-
-    CGRect bounds = [UIScreen mainScreen].nativeBounds;
-    size_t w = (size_t)bounds.size.width;
-    size_t h = (size_t)bounds.size.height;
-
-    // IOSurface allocation — BGRA 32bpp, same format CARenderServer writes.
-    NSDictionary *props = @{
-        (id)kIOSurfaceWidth:           @(w),
-        (id)kIOSurfaceHeight:          @(h),
-        (id)kIOSurfaceBytesPerElement: @4,
-        (id)kIOSurfacePixelFormat:     @(0x42475241), // 'BGRA'
-    };
-    IOSurfaceRef surface = IOSurfaceCreate((__bridge CFDictionaryRef)props);
-    if (!surface) return nil;
-
-    kern_return_t kr = fn(MACH_PORT_NULL, CFSTR("LCD"), surface, 0, 0);
-    if (kr != KERN_SUCCESS) {
-        CFRelease(surface);
-        return nil;
-    }
-
-    IOSurfaceLock(surface, kIOSurfaceLockReadOnly, NULL);
-    void *base = IOSurfaceGetBaseAddress(surface);
-    size_t bpr = IOSurfaceGetBytesPerRow(surface);
-
-    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
-    CGContextRef ctx = CGBitmapContextCreate(base, w, h, 8, bpr, cs,
-                                              kCGImageAlphaPremultipliedFirst
-                                              | kCGBitmapByteOrder32Little);
-    CGImageRef cg = ctx ? CGBitmapContextCreateImage(ctx) : NULL;
-    UIImage *out = cg ? [UIImage imageWithCGImage:cg] : nil;
-    if (cg)  CGImageRelease(cg);
-    if (ctx) CGContextRelease(ctx);
-    CGColorSpaceRelease(cs);
-    IOSurfaceUnlock(surface, kIOSurfaceLockReadOnly, NULL);
-    CFRelease(surface);
-    return out;
-}
-
-+ (void)saveImageToPhotos:(UIImage *)img
-               completion:(void (^)(BOOL ok))done {
-    [PHPhotoLibrary requestAuthorization:^(PHAuthorizationStatus st) {
-        if (st != PHAuthorizationStatusAuthorized) {
-            if (done) done(NO);
-            return;
-        }
-        [[PHPhotoLibrary sharedPhotoLibrary] performChanges:^{
-            [PHAssetCreationRequest creationRequestForAssetFromImage:img];
-        } completionHandler:^(BOOL ok, NSError * _Nullable err) {
-            if (err) NSLog(@"[TrollBox/URL] Photos save err=%@", err);
-            if (done) done(ok);
-        }];
-    }];
-}
-
 #pragma mark - Kill all
 
 + (void)killAllAndSuspend {
-    // Enumerate every running UIKit app via sysctl kern.proc.all, then
-    // spawn the TrollStore-platformised bundled `killall` once per
-    // process name we want to kill. No shell, no awk — the previous
-    // `/bin/sh -c '...'` path didn't work on 15.8.8 stock (sh absent /
-    // sandboxed / ps busybox vs BSD). sysctl + killall by name works
-    // because:
-    //   - sysctl is in-process, no spawn needed
-    //   - our bundled killall runs at uid 0 via persona_np
-    //   - BSD killall accepts the process name as argv[1] and sends
-    //     the signal to every matching pid
-    NSArray<NSString *> *allNames = [self runningProcessNames];
-    if (allNames.count == 0) {
-        [self suspendAppAfter:0.3];
-        return;
-    }
-
-    // Allowlist — system-critical processes we MUST keep alive. Case-
-    // sensitive full-name match, not substring.
-    NSSet<NSString *> *keep = [NSSet setWithArray:@[
-        @"launchd",
-        @"SpringBoard",
-        @"TrollBox",         // us
-        @"backboardd",       // UIKit infrastructure
-        @"CommCenter",       // cellular
-        @"wifid",            // Wi-Fi
-        @"dasd",             // duet activity scheduler
-        @"timed",            // network time
-        @"nsurlsessiond",    // background URL sessions
-        @"locationd",        // CoreLocation (LocSim needs it)
-        @"searchd",          // Spotlight indexing
-        @"assistantd",       // Siri
-        @"UserEventAgent",   // iOS event bus
-        @"configd",          // SystemConfiguration
-        @"mediaserverd",     // audio session (keep playback resumable)
-    ]];
-
-    // Unique set of names to kill. A single `killall X` nukes every pid
-    // matching, so no need to spawn per-pid.
-    NSMutableSet *toKill = [NSMutableSet set];
-    for (NSString *name in allNames) {
-        if (name.length == 0) continue;
-        if ([keep containsObject:name]) continue;
-        // Lowercase kernel threads start with a dash (kernel_task has
-        // name like "kernel_task") — leave them. Also skip comms that
-        // start with "." (e.g. ".apple-launch") which are typically
-        // Apple daemons.
-        if ([name hasPrefix:@"."]) continue;
-        [toKill addObject:name];
-    }
-
-    NSString *bundledKillAll = [[[NSBundle mainBundle] bundlePath]
-                                 stringByAppendingPathComponent:@"killall"];
-
-    __block NSInteger killed = 0;
+    // Clear All (2.1.0). Three steps, in this order:
+    //   1. SIGKILL every app process — anything whose executable lives in
+    //      /var/containers/Bundle/Application/ or /Applications/ — except
+    //      TrollBox itself and its local AdBlock server (both run from
+    //      TrollBox.app). Daemons are never touched.
+    //   2. Delete SpringBoard's persisted app-switcher list,
+    //      /var/mobile/Library/SpringBoard/RecentAppLayouts.pb.lzfse.
+    //   3. SIGKILL SpringBoard so it can't write its in-memory switcher
+    //      list back. It relaunches with an empty app switcher; TrollBox's
+    //      UI goes away with it, the AdBlock server keeps running.
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        for (NSString *name in toKill) {
-            int rc = [TBProcessUtils rootSpawn:bundledKillAll
-                                          args:@[@"-9", name]
-                                        stdOut:NULL stdErr:NULL];
-            if (rc == 0) killed++;
+        NSString *bundledKillAll = [[[NSBundle mainBundle] bundlePath]
+                                     stringByAppendingPathComponent:@"killall"];
+        NSUInteger n = 0;
+        for (NSDictionary *p in [self runningAppProcesses]) {
+            pid_t pid = [p[@"pid"] intValue];
+            if (kill(pid, SIGKILL) == 0) { n++; continue; }
+            // Not ours to signal (different uid) — the platformised killall can.
+            NSString *name = [p[@"path"] lastPathComponent];
+            if (name.length && [TBProcessUtils rootSpawn:bundledKillAll args:@[@"-9", name]
+                                                  stdOut:NULL stdErr:NULL] == 0) n++;
         }
-        NSLog(@"[TrollBox/URL] killAll: targeted=%lu, killed=%ld",
-              (unsigned long)toKill.count, (long)killed);
-        dispatch_async(dispatch_get_main_queue(), ^{
-            [self suspendAppAfter:0.4];
-        });
+        NSLog(@"[TrollBox/ClearAll] killed %lu app processes", (unsigned long)n);
+
+        NSString *layouts = @"/var/mobile/Library/SpringBoard/RecentAppLayouts.pb.lzfse";
+        if (unlink(layouts.fileSystemRepresentation) != 0 && errno != ENOENT) {
+            NSLog(@"[TrollBox/ClearAll] unlink %@ failed: %s", layouts, strerror(errno));
+        }
+
+        [TBProcessUtils rootSpawn:bundledKillAll args:@[@"-9", @"SpringBoard"]
+                           stdOut:NULL stdErr:NULL];
     });
 }
 
-// In-process process enumeration via sysctl kern.proc.all. Returns the
-// `kp_proc.p_comm` (short name, truncated to 15 bytes by kernel) for
-// every live user-space process we can see.
-+ (NSArray<NSString *> *)runningProcessNames {
-    int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_ALL, 0 };
-    size_t miblen = 4;
+// Every running app process (pid + executable path), TrollBox excluded.
++ (NSArray<NSDictionary *> *)runningAppProcesses {
+    int mib[3] = { CTL_KERN, KERN_PROC, KERN_PROC_ALL };
     size_t len = 0;
-    if (sysctl(mib, (u_int)miblen, NULL, &len, NULL, 0) < 0 || len == 0) {
-        return @[];
-    }
+    if (sysctl(mib, 3, NULL, &len, NULL, 0) < 0 || len == 0) return @[];
+    len += len / 4;
     struct kinfo_proc *procs = malloc(len);
     if (!procs) return @[];
-    if (sysctl(mib, (u_int)miblen, procs, &len, NULL, 0) < 0) {
-        free(procs);
-        return @[];
-    }
+    if (sysctl(mib, 3, procs, &len, NULL, 0) < 0) { free(procs); return @[]; }
+    int argMax = 0; size_t sz = sizeof(argMax);
+    if (sysctl((int[]){ CTL_KERN, KERN_ARGMAX }, 2, &argMax, &sz, NULL, 0) == -1) argMax = 4096;
+    NSMutableArray *out = [NSMutableArray array];
     size_t count = len / sizeof(struct kinfo_proc);
-    NSMutableArray *out = [NSMutableArray arrayWithCapacity:count];
+    pid_t me = getpid();
     for (size_t i = 0; i < count; i++) {
-        const char *c = procs[i].kp_proc.p_comm;
-        if (!c || !*c) continue;
-        NSString *name = [NSString stringWithUTF8String:c];
-        if (name.length) [out addObject:name];
+        pid_t pid = procs[i].kp_proc.p_pid;
+        if (pid <= 1 || pid == me) continue;
+        size_t s = argMax;
+        char *buf = malloc(s);
+        if (!buf) continue;
+        NSString *path = nil;
+        if (sysctl((int[]){ CTL_KERN, KERN_PROCARGS2, pid }, 3, buf, &s, NULL, 0) == 0) {
+            path = [NSString stringWithCString:(buf + sizeof(int)) encoding:NSUTF8StringEncoding];
+        }
+        free(buf);
+        if (!path.length || [path containsString:@"/TrollBox.app/"]) continue;
+        if ([path containsString:@"/var/containers/Bundle/Application/"] ||
+            [path hasPrefix:@"/Applications/"]) {
+            [out addObject:@{ @"pid": @(pid), @"path": path }];
+        }
     }
     free(procs);
     return out;
@@ -324,9 +174,6 @@ typedef kern_return_t (*CARenderServerRenderDisplayFn)(
     [self donateActivityForURL:@"trollbox://reclaim"
                         title:@"Clean up"
                        phrase:@"Clean up with TrollBox"];
-    [self donateActivityForURL:@"trollbox://capture"
-                        title:@"Screenshot"
-                       phrase:@"Screenshot with TrollBox"];
 }
 
 + (void)donateActivityForURL:(NSString *)url
