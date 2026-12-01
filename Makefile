@@ -195,24 +195,29 @@ after-stage::
 	@echo "Embedded hook dylibs + filter plists inside TrollBox.app."
 	@# --- 3c) TweakTools: TrollFools' binaries (MIT) + CydiaSubstrate.framework.
 	@# Tweaks runs these as root to write target apps' Frameworks and re-sign.
+	@# They ship at the ROOT of TrollBox.app (next to the main executable and
+	@# the `killall` helper), exactly like TrollFools — TrollStore re-signs and
+	@# entitles every Mach-O at the bundle root at install time, so the tools
+	@# can be spawned. In a subfolder they kept their ad-hoc signature and AMFI
+	@# refused to launch them (the "ldid rc=-1" error). The @executable_path
+	@# dylib refs (libcrypto.3.dylib …) resolve to their siblings at the root.
 	@if [ ! -d "Resources/TweakTools" ]; then \
 	  echo "ERROR: Resources/TweakTools missing — Tweaks injection can't ship"; \
 	  exit 1; \
 	fi
-	@mkdir -p "$(APP_BUNDLE)/TweakTools"
 	@cp -f Resources/TweakTools/cp Resources/TweakTools/cp-15 Resources/TweakTools/mkdir \
 	       Resources/TweakTools/chown Resources/TweakTools/rm Resources/TweakTools/mv \
 	       Resources/TweakTools/mv-15 Resources/TweakTools/ldid Resources/TweakTools/ct_bypass \
 	       Resources/TweakTools/insert_dylib Resources/TweakTools/install_name_tool \
 	       Resources/TweakTools/optool Resources/TweakTools/libcrypto.3.dylib \
 	       Resources/TweakTools/libintl.8.dylib Resources/TweakTools/libiosexec.1.dylib \
-	       Resources/TweakTools/libxar.1.dylib "$(APP_BUNDLE)/TweakTools/"
-	@unzip -oq Resources/TweakTools/CydiaSubstrate.framework.zip -d "$(APP_BUNDLE)/TweakTools/"
-	@chmod +x "$(APP_BUNDLE)/TweakTools/"* 2>/dev/null || true
+	       Resources/TweakTools/libxar.1.dylib "$(APP_BUNDLE)/"
+	@unzip -oq Resources/TweakTools/CydiaSubstrate.framework.zip -d "$(APP_BUNDLE)/"
 	@for b in cp cp-15 mkdir chown rm mv mv-15 ldid ct_bypass insert_dylib install_name_tool optool; do \
-	  ldid -S "$(APP_BUNDLE)/TweakTools/$$b" 2>/dev/null || true; \
+	  chmod +x "$(APP_BUNDLE)/$$b" 2>/dev/null || true; \
+	  ldid -S "$(APP_BUNDLE)/$$b" 2>/dev/null || true; \
 	done
-	@echo "Embedded TweakTools (TrollFools binaries + CydiaSubstrate) inside TrollBox.app."
+	@echo "Embedded TweakTools (TrollFools binaries + CydiaSubstrate) at TrollBox.app root."
 	@# --- 4) Embed the Ad Blocking assets (4 PACs + 2 mobileconfig templates).
 	@# These are read at runtime by ABMainViewController to build the user's
 	@# chosen mobileconfig on-device.

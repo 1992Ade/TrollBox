@@ -1,34 +1,18 @@
 #import "TBTweakTools.h"
 #import "TBProcessUtils.h"
-#import "TBBootstrapDetect.h"
 
 @implementation TBTweakTools
 
+// The tools live at the app bundle ROOT (next to the main executable and the
+// killall helper), like TrollFools, so TrollStore signs and entitles them at
+// install — in a subfolder AMFI refused to spawn them (ldid rc=-1).
 + (NSString *)toolsDir {
-    return [[[NSBundle mainBundle] bundlePath] stringByAppendingPathComponent:@"TweakTools"];
+    return [[NSBundle mainBundle] bundlePath];
 }
 
-// On a jailbroken device, the jailbreak's own binaries (ldid, cp, mkdir,
-// chown, rm, mv in <jbroot>/usr/bin or /bin) are already valid to AMFI, so
-// posix_spawn runs them. The bundled TrollFools binaries are ad-hoc signed
-// and AMFI can refuse to spawn them — that's the "ldid rc=-1" on roothide.
-// Prefer the jailbreak's tool when present; fall back to the bundled one
-// (the TrollStore-only path for non-jailbroken devices).
-+ (NSString *)jailbreakToolPath:(NSString *)name {
-    NSString *jb = [TBBootstrapDetect jbrootPath];
-    if (!jb) return nil;
-    NSFileManager *fm = [NSFileManager defaultManager];
-    for (NSString *d in @[@"usr/bin", @"bin", @"usr/local/bin"]) {
-        NSString *p = [[jb stringByAppendingPathComponent:d] stringByAppendingPathComponent:name];
-        if ([fm isExecutableFileAtPath:p]) return p;
-    }
-    return nil;
-}
-
+// Tweaks is TrollStore-only, like TrollFools: always the bundled tools,
+// never the jailbreak's.
 + (NSString *)toolPath:(NSString *)name {
-    NSString *jbTool = [self jailbreakToolPath:name];
-    if (jbTool) return jbTool;
-
     NSString *p = [[self toolsDir] stringByAppendingPathComponent:name];
     // iOS 15 ships a dedicated cp-15 / mv-15 in TrollFools; prefer it.
     if (([name isEqualToString:@"cp"] || [name isEqualToString:@"mv"])) {

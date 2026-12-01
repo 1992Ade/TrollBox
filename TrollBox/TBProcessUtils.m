@@ -221,6 +221,10 @@ extern int posix_spawnattr_set_persona_gid_np(const posix_spawnattr_t *__restric
     if (spawnErr != 0) {
         NSLog(@"[TrollBox/Proc] posix_spawn(%@) failed: %s",
               path, strerror(spawnErr));
+        // Surface the real reason to the caller (AMFI refusal shows as EPERM),
+        // instead of a bare rc=-1.
+        if (stdErr) *stdErr = [NSString stringWithFormat:@"posix_spawn failed: %s (errno %d)",
+                               strerror(spawnErr), spawnErr];
         if (outPipe[0] != -1) { close(outPipe[0]); close(outPipe[1]); }
         if (errPipe[0] != -1) { close(errPipe[0]); close(errPipe[1]); }
         return -1;
