@@ -108,8 +108,7 @@ original MYbloXX list worked for years). The section shows the date of the
 list currently in use.
 
 Every profile has `ProxyPACFallbackAllowed`: if the list can't be fetched,
-the network keeps working (unfiltered) instead of being cut — the 2.0.9
-"no internet" bug was a PAC URL that pointed at a file never uploaded.
+the network keeps working (unfiltered) instead of being cut.
 
 Installing **always tries to refresh** the list from StevenBlack first; if
 that fails, TrollBox offers the **built-in list** (with its build date).
@@ -149,8 +148,9 @@ installed app or paste an App Store URL, then:
 - **Choose a version** — full list from `apis.bilin.eu.org` (one colour;
   Apple decides compatibility at download time).
 - **Enter version ID manually** — when the list is empty.
-- **Patch an existing IPA** (bottom of the section, with the realistic
-  success rates) — MinimumOSVersion patcher for an `.ipa` you already have.
+- **Patch an existing IPA** *(to test)* — MinimumOSVersion patcher for an
+  `.ipa` you already have (bottom of the section, with the realistic success
+  rates). Not yet confirmed on device; treat it as experimental.
 
 ### SpringBoard Tweaks
 - **Respring** with **Don't lock after respring** right under it —
@@ -174,8 +174,7 @@ to `/private/var/tmp/com.haoict.iokit.IOMobileGraphicsFamily/…plist`,
 replace `/var/mobile/Library/Preferences/com.apple.iokit.IOMobileGraphicsFamily.plist`
 with a **symlink** to it, restart `cfprefsd` + `backboardd`. Because
 `/var/tmp` is wiped at boot, **a reboot always brings the native resolution
-back** — the system file is never written permanently (that was the
-≤ 2.0.9 bug that could force a restore).
+back** — the system file is never written permanently.
 
 TrollBox adds: a ×1.00–×1.50 slider (both axes, ratio kept), the native
 resolution measured once and saved (portrait, width < height, per device),
@@ -253,9 +252,8 @@ hold two buttons on iOS 14-16.)
    https://github.com/1992Ade/TrollBox/releases/latest/download/TrollBox.tipa
    ```
 2. Open **TrollBox** from the Home Screen. The app self-elevates to root
-   in `main()` so every section just works — if you see `euid=501` in
-   About Device → Diagnostics, something went wrong at `setuid(0)` and the
-   diagnostics report will say which path is unwritable.
+   in `main()` so every section just works. About Device → Diagnostics
+   reports the writable paths and section status if anything misbehaves.
 3. For Ad Blocking: tap the tile → **Spoof supervision** → pick filters
    and the blocklist source → **Install profile** (Safari or Files).
 4. For ClearShot / Clear All in the app switcher: jailbreak first (see
@@ -267,9 +265,6 @@ hold two buttons on iOS 14-16.)
 TrollBox itself needs TrollStore (it uses the `platform-application`
 entitlement that only TrollStore grants). But **the Ad Blocking profile it
 generates installs on any supervised iPhone**, no TrollStore required.
-Two paths:
-
-**Option (a) — Download pre-generated mobileconfigs (easier)**
 
 Each GitHub Release attaches the signed `.mobileconfig` files. Installing
 one is the only step: the profile contains the *address* of its blocklist —
@@ -307,30 +302,6 @@ must already be supervised, which you do from a Mac:
 
 Free alternatives for supervision: **iMazing Profile Editor** (Mac/Windows),
 **cfgutil** (CLI shipped with Apple Configurator 2).
-
-**Option (b) — Side-load TrollBox via SideStore, use the app to generate**
-
-If you want to customise filters beyond the 8 pre-generated combos
-without re-downloading each time:
-
-1. Install [SideStore](https://sidestore.io) on the iPhone (no Mac
-   required; re-sign runs every 7 days via a free Apple developer account).
-2. Install the TrollBox `.ipa` from the latest release via SideStore.
-3. Caveat: SideStore strips several entitlements
-   (`platform-application`, `managedconfiguration.profiled-access`,
-   `persona-mgmt`). `setuid(0)` fails there, so `euid` stays 501 and most
-   root-owned paths are unwritable. Per section:
-   - ✅ About Device, LocSim, Badge Color, Saved WiFi work
-   - ❌ ClearShot, ResSetter persistence, AppRepack, Tweaks native-hook
-     install won't work
-   - ⚠️ Ad Blocking can **generate** the mobileconfig but not install it
-     silently — the app shares it via the share sheet, you install via
-     Settings → Profile Downloaded
-4. You still need to supervise via Apple Configurator 2 (same procedure
-   as option (a)).
-
-Options (a) and (b) are not exclusive. **Option (a) is enough for 95% of
-users.**
 
 ## Prerequisites
 
@@ -380,8 +351,7 @@ docs/                   notes
 ```
 
 Translations: `Resources/TBLocalizationBundles/<lang>.lproj/TrollBox.strings`.
-Since 2.1.0 most keys are the English UI text itself (missing keys fall
-back to English).
+Most keys are the English UI text itself (missing keys fall back to English).
 
 ## Credits
 
