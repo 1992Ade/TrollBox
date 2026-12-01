@@ -15,6 +15,8 @@
 
 #import <Foundation/Foundation.h>
 
+NS_ASSUME_NONNULL_BEGIN
+
 @interface TFCodesign : NSObject
 
 // Ad-hoc sign the Mach-O at `path`, replacing whatever LC_CODE_SIGNATURE
@@ -22,18 +24,20 @@
 // just sign with no entitlements (enough for tweak injection into a third-
 // party app that doesn't need our entitlements).
 + (BOOL)signMachOAtPath:(NSString *)path
-       entitlementsPath:(NSString *)entitlementsPath
+       entitlementsPath:(nullable NSString *)entitlementsPath
                   error:(NSError **)err;
 
 // Path to the ldid we'll use (first match in a known list), or nil if none
 // is available. Cached across calls.
-+ (NSString *)availableLdidPath;
++ (nullable NSString *)availableLdidPath;
 
 // Sign a main executable whose load commands were modified: runs the
 // bundled CoreTrust-compat tool first, then ad-hoc signs with ldid using
 // the given entitlements (nil = keep adhoc/none). TrollFools pattern.
 + (BOOL)signMainExecutableAtPath:(NSString *)path
                     entitlements:(nullable NSString *)entitlementsPath
-                           error:(NSError * _Nullable * _Nullable)error;
+                           error:(NSError **)error;
 
 @end
+
+NS_ASSUME_NONNULL_END
