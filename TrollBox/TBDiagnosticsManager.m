@@ -108,7 +108,7 @@ extern int kTBSetgidErrno;
     if (access([bundledKillAll fileSystemRepresentation], F_OK) != 0) {
         [s appendString:@"  ❌ bundled killall is missing from the .app — "
                         @"after-stage didn't copy Resources/killall. The "
-                        @"Reclaim Space kill-all-apps feature won't work "
+                        @"Reclaim Memory kill-all-apps feature won't work "
                         @"without it.\n"];
         return s;
     }
@@ -147,17 +147,30 @@ extern int kTBSetgidErrno;
 // ============================================================================
 // TrollBox tweaks installed in the jailbreak (2.1.0 — ClearShot gestures,
 // Clear All in the app switcher). Installed as regular tweaks under
-// <jbroot>/Library/MobileSubstrate/DynamicLibraries.
+// the jailbreak injector folder (ElleKit TweakInject, with a legacy fallback).
 // ============================================================================
 + (NSString *)springBoardInjectionBlock {
     NSMutableString *s = [NSMutableString string];
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSString *jb = [TBBootstrapDetect jbrootPath];
+    // Which injector folder we target. roothide Dopamine uses ElleKit, which
+    // scans usr/lib/TweakInject; the legacy DynamicLibraries only works if the
+    // bootstrap symlinked it. Show both so a non-loading tweak is easy to spot.
+    if (jb) {
+        NSString *ti = [jb stringByAppendingPathComponent:@"usr/lib/TweakInject"];
+        NSString *dl = [jb stringByAppendingPathComponent:@"Library/MobileSubstrate/DynamicLibraries"];
+        [s appendFormat:@"  jbroot: %@\n", jb];
+        [s appendFormat:@"  %@ usr/lib/TweakInject (ElleKit)\n", [fm fileExistsAtPath:ti] ? @"✅" : @"❌"];
+        [s appendFormat:@"  %@ Library/MobileSubstrate/DynamicLibraries (legacy)\n", [fm fileExistsAtPath:dl] ? @"✅" : @"❌"];
+    }
+    [s appendFormat:@"  Installing into: %@\n", [TBTweakInstaller dynamicLibrariesDir]];
     NSArray<NSString *> *leafs = [TBTweakInstaller installedLeafs];
-    [s appendFormat:@"  Tweak folder: %@\n", [TBTweakInstaller dynamicLibrariesDir]];
     if (leafs.count == 0) {
-        [s appendString:@"  No TrollBox tweak installed (ClearShot gestures and "
-                        @"Clear All in the app switcher are off).\n"];
+        [s appendString:@"  No TrollBox tweak installed (ClearShot, Clear All in "
+                        @"the app switcher, Badge number colour are off).\n"];
         return s;
     }
+    [s appendString:@"  Installed:\n"];
     for (NSString *leaf in leafs) [s appendFormat:@"    • %@\n", leaf];
     return s;
 }

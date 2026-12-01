@@ -567,3 +567,12 @@
 "empty response" = "resposta vazia";
 "Reclaim Memory" = "Libertar memória";
 "Clear All frees RAM + delete logs & caches" = "Fechar tudo liberta RAM + apagar registos e caches";
+
+/* 2.1.2 — keys are the English UI text. */
+"Free up RAM (Clear All) and storage (caches, logs)" = "Liberta RAM (Fechar tudo) e armazenamento (caches, registos)";
+"Apply sets the target resolution (the screen restarts for a few seconds) and keeps it: a reboot restores the native resolution, then TrollBox re-applies the target when you next open it (only if it differs from what's live). Reset goes back to native and stops re-applying." = "Apply aplica a resolução de destino (o ecrã reinicia alguns segundos) e mantém-na: um reinício restaura a resolução nativa, depois o TrollBox volta a aplicar o destino na próxima abertura (só se diferir da atual). Reset volta à nativa e para de reaplicar.";
+"Apply the target resolution" = "Aplicar a resolução de destino";
+"Reset to native (×1.00)" = "Voltar à nativa (×1.00)";
+"The screen restarts for a few seconds. TrollBox keeps this resolution and re-applies it after each reboot. If the result is unusable, reboot: the native resolution comes back, then tap Reset before re-opening." = "O ecrã reinicia alguns segundos. O TrollBox mantém esta resolução e volta a aplicá-la após cada reinício. Se o resultado for inutilizável, reinicia: a resolução nativa volta, depois toca em Reset antes de reabrir.";
+"Reset to native" = "Voltar à nativa";
+"The screen restarts to restore the native resolution." = "O ecrã reinicia para restaurar a resolução nativa.";

@@ -58,10 +58,20 @@ struct CustomMapView: UIViewRepresentable {
         NSLayoutConstraint.activate([
             recenter.widthAnchor.constraint(equalToConstant: 44),
             recenter.heightAnchor.constraint(equalToConstant: 44),
-            recenter.leadingAnchor.constraint(equalTo: mapView.safeAreaLayoutGuide.leadingAnchor, constant: 16),
-            recenter.topAnchor.constraint(equalTo: mapView.safeAreaLayoutGuide.topAnchor, constant: 16),
+            // Bottom-right (user preference).
+            recenter.trailingAnchor.constraint(equalTo: mapView.safeAreaLayoutGuide.trailingAnchor, constant: -16),
+            recenter.bottomAnchor.constraint(equalTo: mapView.safeAreaLayoutGuide.bottomAnchor, constant: -16),
         ])
         context.coordinator.mapView = mapView
+
+        // Ask for location permission as soon as LocSim opens, so the blue dot
+        // and the recenter button have a position to use. Keep the manager
+        // alive on the coordinator — a transient one may not prompt.
+        let lm = CLLocationManager()
+        context.coordinator.locationManager = lm
+        if lm.authorizationStatus == .notDetermined {
+            lm.requestWhenInUseAuthorization()
+        }
         // -----------------------------------------------------------------
         return mapView
     }
@@ -141,6 +151,7 @@ struct CustomMapView: UIViewRepresentable {
     }
 
     class Coordinator: NSObject, MKMapViewDelegate {
+        var locationManager: CLLocationManager?
         var parent: CustomMapView
         var currentPolylines: [MKPolyline] = []
         var selectedIndex: Int = 0

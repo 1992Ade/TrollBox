@@ -567,3 +567,12 @@
 "empty response" = "空响应";
 "Reclaim Memory" = "释放内存";
 "Clear All frees RAM + delete logs & caches" = "全部关闭释放内存 + 删除日志和缓存";
+
+/* 2.1.2 — keys are the English UI text. */
+"Free up RAM (Clear All) and storage (caches, logs)" = "释放内存（全部关闭）和存储（缓存、日志）";
+"Apply sets the target resolution (the screen restarts for a few seconds) and keeps it: a reboot restores the native resolution, then TrollBox re-applies the target when you next open it (only if it differs from what's live). Reset goes back to native and stops re-applying." = "Apply 应用目标分辨率（屏幕会重启几秒）并保留它：重启会恢复原生分辨率，随后 TrollBox 在你下次打开时重新应用目标（仅当它与当前不同时）。Reset 回到原生并停止重新应用。";
+"Apply the target resolution" = "应用目标分辨率";
+"Reset to native (×1.00)" = "恢复为原生（×1.00）";
+"The screen restarts for a few seconds. TrollBox keeps this resolution and re-applies it after each reboot. If the result is unusable, reboot: the native resolution comes back, then tap Reset before re-opening." = "屏幕会重启几秒。TrollBox 会保留此分辨率并在每次重启后重新应用。如果结果无法使用，请重启：原生分辨率会恢复，然后在重新打开前点按 Reset。";
+"Reset to native" = "恢复为原生";
+"The screen restarts to restore the native resolution." = "屏幕重启以恢复原生分辨率。";

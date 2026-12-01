@@ -138,7 +138,7 @@ typedef UIViewController *(^TBSectionFactory)(void);
                        factory:^UIViewController *{ return [[ABMainViewController alloc] init]; }]];
 
     [s addObject:[self section:TBL(@"Reclaim Memory")
-                      subtitle:TBL(@"Clear All frees RAM + delete logs & caches")
+                      subtitle:TBL(@"Free up RAM (Clear All) and storage (caches, logs)")
                         symbol:@"trash.fill"
                           tint:[UIColor systemBrownColor]
                        factory:^UIViewController *{ return [[RMMainViewController alloc] init]; }]];

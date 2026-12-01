@@ -12,9 +12,12 @@ Install once, pick what you need from the home grid.
 **jailbreak** (they modify SpringBoard, which TrollStore alone can't do):
 they are grouped under a **"Requires a jailbreak"** banner that shows
 whether a jailbreak is active, and stay greyed out otherwise. You choose
-your jailbreak; [Dopamine-roothide](https://github.com/roothide/Dopamine-roothide)
-(docs: [roothide/Bootstrap](https://github.com/roothide/Bootstrap)) is the
-one we cite for TrollStore devices.
+your jailbreak; the jailbreak features are **tuned for
+[roothide Dopamine](https://github.com/roothide/Dopamine-roothide)** (docs:
+[roothide/Bootstrap](https://github.com/roothide/Bootstrap)), which injects
+tweaks with **ElleKit** — TrollBox installs its hooks into ElleKit's
+`usr/lib/TweakInject`. On that manager the jailbreak functions cover
+**iOS 15.0 – 18.7.1**. Other managers may work but aren't the reference.
 
 **Compatibility**: iOS 14.0 - 16.6.1, any device TrollStore runs on. LocSim's
 Andromeda screen needs iOS 15+ (iOS 14 gets the older built-in LocSim).

@@ -511,11 +511,7 @@ static UIColor *BCHexToColor(NSString *hex) {
 }
 
 - (void)didTapApply {
-    CGFloat radius = MAX(1, self.chosenRadius);
-    BOOL isPad = (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad);
-    CGFloat drawSize = isPad ? radius * 2 : radius;
-
-    UIImage *circle = [self circleImageOfSize:drawSize color:self.chosenColor];
+    UIImage *circle = [self badgeImageForRadius:self.chosenRadius color:self.chosenColor];
     if (!circle) {
         [self alert:TBL(@"Draw failed") message:TBL(@"Couldn't render the badge image.")];
         return;
@@ -618,16 +614,21 @@ static UIColor *BCHexToColor(NSString *hex) {
 
 #pragma mark - Drawing
 
-- (UIImage *)circleImageOfSize:(CGFloat)size color:(UIColor *)color {
-    if (size < 1) size = 1;
-    CGSize s = CGSizeMake(size, size);
-    UIGraphicsBeginImageContextWithOptions(s, NO, 0);
-    CGContextRef ctx = UIGraphicsGetCurrentContext();
-    if (!ctx) { UIGraphicsEndImageContext(); return nil; }
-    CGContextSaveGState(ctx);
-    CGContextSetFillColorWithColor(ctx, color.CGColor);
-    CGContextFillEllipseInRect(ctx, CGRectMake(0, 0, size, size));
-    CGContextRestoreGState(ctx);
+// Draw the badge background as a rounded rectangle whose corner radius comes
+// from the factor, so the slider actually changes the SHAPE (not just the
+// source resolution — the old code always filled a full ellipse, which is why
+// the colour changed but the shape never did). A fixed 60px source keeps the
+// corners crisp when SpringBoard stretches the image for multi-digit badges.
+// factor 24 → corner = side/2 = perfect circle; smaller → squarer.
+- (UIImage *)badgeImageForRadius:(CGFloat)radius color:(UIColor *)color {
+    const CGFloat side = 60.0;
+    CGFloat corner = MIN(side / 2.0, side * MAX(0.0, radius) / 24.0);
+    UIGraphicsBeginImageContextWithOptions(CGSizeMake(side, side), NO, 0);
+    if (!UIGraphicsGetCurrentContext()) { UIGraphicsEndImageContext(); return nil; }
+    UIBezierPath *p = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, side, side)
+                                                 cornerRadius:corner];
+    [color setFill];
+    [p fill];
     UIImage *img = UIGraphicsGetImageFromCurrentImageContext();
     UIGraphicsEndImageContext();
     return img;

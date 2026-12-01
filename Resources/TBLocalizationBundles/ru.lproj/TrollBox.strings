@@ -567,3 +567,12 @@
 "empty response" = "пустой ответ";
 "Reclaim Memory" = "Освободить память";
 "Clear All frees RAM + delete logs & caches" = "«Закрыть всё» освобождает ОЗУ + удалить журналы и кэши";
+
+/* 2.1.2 — keys are the English UI text. */
+"Free up RAM (Clear All) and storage (caches, logs)" = "Освобождает ОЗУ («Закрыть всё») и хранилище (кэши, журналы)";
+"Apply sets the target resolution (the screen restarts for a few seconds) and keeps it: a reboot restores the native resolution, then TrollBox re-applies the target when you next open it (only if it differs from what's live). Reset goes back to native and stops re-applying." = "Apply применяет целевое разрешение (экран перезапускается на несколько секунд) и сохраняет его: перезагрузка восстанавливает родное разрешение, затем TrollBox снова применяет цель при следующем открытии (только если она отличается от текущей). Reset возвращает к родному и прекращает повторное применение.";
+"Apply the target resolution" = "Применить целевое разрешение";
+"Reset to native (×1.00)" = "Вернуть родное (×1.00)";
+"The screen restarts for a few seconds. TrollBox keeps this resolution and re-applies it after each reboot. If the result is unusable, reboot: the native resolution comes back, then tap Reset before re-opening." = "Экран перезапускается на несколько секунд. TrollBox сохраняет это разрешение и применяет его снова после каждой перезагрузки. Если результат непригоден, перезагрузите: родное разрешение вернётся, затем нажмите Reset перед повторным открытием.";
+"Reset to native" = "Вернуть родное";
+"The screen restarts to restore the native resolution." = "Экран перезапускается, чтобы восстановить родное разрешение.";
