@@ -224,9 +224,11 @@ Two paths:
 
 **Option (a) — Download pre-generated mobileconfigs (easier)**
 
-Each GitHub Release attaches the signed `.mobileconfig` files. Without
-TrollBox on the device, use the **`-github`** ones (the `-local` ones need
-TrollBox's local server):
+Each GitHub Release attaches the signed `.mobileconfig` files. Installing
+one is the only step: the profile contains the address of its blocklist
+(the matching `.pac`, attached to the same release) and iOS downloads it
+by itself. (The "local" profiles that point at TrollBox's on-device
+server are only embedded in the app, not published.)
 ```
 TrollBoxAdBlock-Standard-github.mobileconfig
 TrollBoxAdBlock-noFB-github.mobileconfig
@@ -295,7 +297,8 @@ users.**
 Every push rebuilds the `.tipa` (app + widget + LocSimUI.dylib — the build
 fails if any of them is missing), re-fetches StevenBlack, re-merges the
 PACs, generates and signs the 16 `.mobileconfig` files, and overwrites the
-rolling `latest` release (`.tipa`, profiles and the 4 PACs). See
+rolling `latest` release (`.tipa`, the 8 `-github` profiles and the 4
+PACs). See
 `.github/workflows/build.yml`. Local builds need Xcode (for the Swift
 parts) plus Theos.
 

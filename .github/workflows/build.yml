@@ -174,7 +174,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: TrollBox-AdBlocking-mobileconfigs
-          path: dist/mobileconfigs/*.mobileconfig
+          path: dist/mobileconfigs/*-github.mobileconfig
           if-no-files-found: warn
 
       - name: Create / update rolling release
@@ -194,15 +194,18 @@ jobs:
           \`\`\`
 
           **For non-TrollStore users** (iPhone already supervised via Apple Configurator 2):
-          grab one of the pre-generated \`.mobileconfig\` files below and open it
-          on your iPhone (Safari / AirDrop → Settings → Profile Downloaded)."
+          install one of the \`.mobileconfig\` files below (Files / Safari / AirDrop →
+          Settings → Profile Downloaded). That's the only step: the \`.pac\` files
+          are the blocklists the profiles point at — iOS downloads them by itself."
 
           gh release delete latest --yes --cleanup-tag --repo "$REPO" 2>/dev/null || true
           # The 4 PACs are release assets too: the "GitHub" blocklist
-          # source of the profiles points at them.
+          # source of the profiles points at them. Only the -github
+          # profiles are published — the -local ones point at TrollBox's
+          # on-device server and are only embedded in the app.
           gh release create latest \
             dist/TrollBox.tipa \
-            dist/mobileconfigs/*.mobileconfig \
+            dist/mobileconfigs/*-github.mobileconfig \
             Resources/AdBlock/PAC/*.pac \
             --repo "$REPO" \
             --title "Latest build" \
@@ -219,7 +222,7 @@ jobs:
           set -e
           gh release create "$TAG" \
             dist/TrollBox.tipa \
-            dist/mobileconfigs/*.mobileconfig \
+            dist/mobileconfigs/*-github.mobileconfig \
             Resources/AdBlock/PAC/*.pac \
             --repo "$REPO" \
             --title "$TAG" \
