@@ -27,7 +27,7 @@ Andromeda screen needs iOS 15+ (iOS 14 gets the older built-in LocSim).
 |---|---|---|
 | LocSim | ✅ | — |
 | Ad Blocking | ✅ | — |
-| Reclaim Space (cleanup + Clear All) | ✅ | — |
+| Reclaim Memory (cleanup + Clear All) | ✅ | — |
 | AppRepack | ✅ | — |
 | SpringBoard Tweaks — Badge Color, Don't Lock, Respring | ✅ | — |
 | SpringBoard Tweaks — **Clear All button in the app switcher** | — | ✅ |
@@ -123,7 +123,7 @@ Filters: **Allow Facebook/Instagram login**, **Block adult content**,
 > effect after you **restart the iPhone** — same as MYbloXX. In local mode,
 > open TrollBox once after that restart so the list server runs again.
 
-### Reclaim Space — cleanup + Clear All
+### Reclaim Memory — cleanup + Clear All
 - **Add the widget** (top of the section): the steps to put the Home Screen
   widget (Kill All / Clean up) — iOS doesn't let an app add it itself.
 - **Clear All** (also the widget's *Kill All*): kills every app except

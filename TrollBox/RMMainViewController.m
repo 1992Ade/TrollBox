@@ -63,7 +63,7 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = TBL(@"Reclaim Space");
+    self.title = TBL(@"Reclaim Memory");
     [TBTheme applyToViewController:self];
     self.tableView.backgroundColor = self.view.backgroundColor;
 

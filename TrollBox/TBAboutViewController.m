@@ -77,9 +77,10 @@
 
     // Sections included (post-2026-11-28 reorg).
     y = [self appendSection:TBL(@"Sections included")
-                       body:TBL(@"• LocSim — Andromeda's LocSim (iOS 15+) with a recenter button and long-press pin\n"
+                       body:TBL(@"• App settings — theme (Auto / Light / Dark) and language, at the top of this screen\n"
+                            @"• LocSim — Andromeda's LocSim (iOS 15+) with a recenter button and long-press pin\n"
                             @"• Ad Blocking — MYbloXX mechanism, list from GitHub or served locally by TrollBox\n"
-                            @"• Reclaim Space — Clear All + delete logs, caches, orphan containers iOS forgets\n"
+                            @"• Reclaim Memory — Clear All (frees RAM) + delete logs, caches, orphan containers iOS forgets\n"
                             @"• AppRepack — MuffinStore: add an app to your purchases, pick a version, patch an IPA\n"
                             @"• SpringBoard Tweaks — Badge Color, Don't lock; Clear All in the app switcher (jailbreak)\n"
                             @"• ResSetter — haoict's method (reverts at every reboot) + factor slider\n"

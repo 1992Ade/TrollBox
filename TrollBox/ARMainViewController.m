@@ -223,7 +223,11 @@
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
     } else {
         id app = self.installedApps[ip.row];
-        cell.textLabel.text = [app performSelector:@selector(localizedName)];
+        NSString *name = [app performSelector:@selector(localizedName)];
+        NSString *ver = [app respondsToSelector:@selector(shortVersionString)]
+                        ? [app performSelector:@selector(shortVersionString)] : nil;
+        cell.textLabel.text = ver.length
+            ? [NSString stringWithFormat:@"%@ (%@)", name, ver] : name;
         cell.detailTextLabel.text = [app performSelector:@selector(bundleIdentifier)];
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     }

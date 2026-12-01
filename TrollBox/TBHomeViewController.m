@@ -79,6 +79,32 @@ typedef UIViewController *(^TBSectionFactory)(void);
 
     [self buildSections];
     [self buildGrid];
+
+    [[NSNotificationCenter defaultCenter] addObserver:self
+        selector:@selector(openReclaimSection)
+            name:@"TBOpenReclaimSection" object:nil];
+}
+
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    // Cold-launch path for the widget's "Clean up": open Reclaim once.
+    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+    if ([d boolForKey:@"TBPendingOpenReclaim"]) {
+        [d removeObjectForKey:@"TBPendingOpenReclaim"];
+        [self openReclaimSection];
+    }
+}
+
+- (void)openReclaimSection {
+    [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"TBPendingOpenReclaim"];
+    if (self.navigationController.topViewController != self) {
+        [self.navigationController popToViewController:self animated:NO];
+    }
+    [self.navigationController pushViewController:[[RMMainViewController alloc] init] animated:YES];
+}
+
+- (void)dealloc {
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
 }
 
 - (void)buildSections {
@@ -111,8 +137,8 @@ typedef UIViewController *(^TBSectionFactory)(void);
                           tint:[UIColor systemRedColor]
                        factory:^UIViewController *{ return [[ABMainViewController alloc] init]; }]];
 
-    [s addObject:[self section:TBL(@"Reclaim Space")
-                      subtitle:TBL(@"Delete analytics/crash/cache iOS forgot")
+    [s addObject:[self section:TBL(@"Reclaim Memory")
+                      subtitle:TBL(@"Clear All frees RAM + delete logs & caches")
                         symbol:@"trash.fill"
                           tint:[UIColor systemBrownColor]
                        factory:^UIViewController *{ return [[RMMainViewController alloc] init]; }]];

@@ -565,3 +565,5 @@
 "Update didn't happen" = "未进行更新";
 "Couldn't reach the StevenBlack server, so the list wasn't updated — the last list (from %@) stays in use.\n\n(%@)" = "无法连接 StevenBlack 服务器，列表未更新——继续使用上一份列表（%@）。\n\n(%@)";
 "empty response" = "空响应";
+"Reclaim Memory" = "释放内存";
+"Clear All frees RAM + delete logs & caches" = "全部关闭释放内存 + 删除日志和缓存";

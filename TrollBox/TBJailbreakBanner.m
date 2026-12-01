@@ -8,9 +8,14 @@
 // layoutSubviews from the REAL width so the card can never spill past the
 // right edge (the 2.1.0 bug came from sizing the card once at creation with
 // a width that didn't match the laid-out header).
-static const CGFloat kCardInset = 16.0;
+// 20pt matches the horizontal margin of inset-grouped cells and of the
+// intro labels above the banner, so the card lines up with the content on
+// both edges instead of poking ~4pt wider on the right.
+static const CGFloat kCardInset = 20.0;
 static const CGFloat kCardPad   = 14.0;
 static const CGFloat kTitleH    = 24.0;
+// Clear gap below the card so it never touches the first row/option under it.
+static const CGFloat kBottomGap = 20.0;
 
 @interface TBJailbreakBanner ()
 @property (strong, nonatomic) UIView *card;
@@ -81,7 +86,7 @@ static const CGFloat kTitleH    = 24.0;
     CGFloat iw = [self innerWidthForWidth:size.width];
     CGFloat bodyH = ceil([self.bodyLabel sizeThatFits:CGSizeMake(iw, CGFLOAT_MAX)].height);
     CGFloat cardH = 12 + kTitleH + 6 + bodyH + 12;
-    return CGSizeMake(size.width, cardH + 20);
+    return CGSizeMake(size.width, 12 + cardH + kBottomGap);
 }
 
 - (void)layoutSubviews {

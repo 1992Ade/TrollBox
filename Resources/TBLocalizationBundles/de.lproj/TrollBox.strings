@@ -565,3 +565,5 @@
 "Update didn't happen" = "Aktualisierung nicht erfolgt";
 "Couldn't reach the StevenBlack server, so the list wasn't updated — the last list (from %@) stays in use.\n\n(%@)" = "Der StevenBlack-Server war nicht erreichbar, die Liste wurde daher nicht aktualisiert — die letzte Liste (vom %@) bleibt aktiv.\n\n(%@)";
 "empty response" = "leere Antwort";
+"Reclaim Memory" = "Speicher freigeben";
+"Clear All frees RAM + delete logs & caches" = "Alles schließen gibt RAM frei + Logs & Caches löschen";

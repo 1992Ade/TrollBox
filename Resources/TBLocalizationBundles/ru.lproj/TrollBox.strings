@@ -565,3 +565,5 @@
 "Update didn't happen" = "Обновление не выполнено";
 "Couldn't reach the StevenBlack server, so the list wasn't updated — the last list (from %@) stays in use.\n\n(%@)" = "Не удалось связаться с сервером StevenBlack, поэтому список не обновлён — остаётся прежний список (от %@).\n\n(%@)";
 "empty response" = "пустой ответ";
+"Reclaim Memory" = "Освободить память";
+"Clear All frees RAM + delete logs & caches" = "«Закрыть всё» освобождает ОЗУ + удалить журналы и кэши";

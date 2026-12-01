@@ -32,8 +32,14 @@ static NSString * const kTBSiriEnabledKey = @"TBSiriVoiceCommandsEnabled";
     }
 
     if ([host isEqualToString:@"reclaim"]) {
+        // Widget "Clean up" — don't purge blind: open the Reclaim Memory
+        // section so the user runs a scan and sees the sizes before deleting.
+        // The notification drives navigation when the app is already up; the
+        // pending flag covers a cold launch (home VC reads it when it appears).
+        [[NSUserDefaults standardUserDefaults] setBool:YES forKey:@"TBPendingOpenReclaim"];
         dispatch_async(dispatch_get_main_queue(), ^{
-            [self reclaimAndSuspend];
+            [[NSNotificationCenter defaultCenter]
+                postNotificationName:@"TBOpenReclaimSection" object:nil];
         });
         return YES;
     }
