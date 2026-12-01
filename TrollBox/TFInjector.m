@@ -2,6 +2,7 @@
 #import "TFMachO.h"
 #import "TFCodesign.h"
 #import "TBProcessUtils.h"
+#import "TBTweakTools.h"
 
 // ============================================================================
 // LSApplicationWorkspace private surface we need to resolve app dirs.
@@ -89,57 +90,106 @@ static void tfWriteRegistry(NSDictionary *d) {
                       intoAppID:(NSString *)bundleId
                           error:(NSError **)err {
     NSString *appDir = [self appDirForBundleId:bundleId];
-    if (!appDir) {
-        if (err) *err = TIErr(@"Target app's bundle URL couldn't be resolved.");
-        return nil;
-    }
+    if (!appDir) { if (err) *err = TIErr(@"Target app's bundle URL couldn't be resolved."); return nil; }
     NSString *execName = [self executableNameInApp:appDir];
-    if (!execName) {
-        if (err) *err = TIErr(@"Target app has no CFBundleExecutable in Info.plist.");
-        return nil;
-    }
+    if (!execName) { if (err) *err = TIErr(@"Target app has no CFBundleExecutable in Info.plist."); return nil; }
     NSString *execPath = [appDir stringByAppendingPathComponent:execName];
     NSString *frameworksDir = [appDir stringByAppendingPathComponent:@"Frameworks"];
+    NSString *leafname = [src lastPathComponent];
 
     NSFileManager *fm = [NSFileManager defaultManager];
-    [fm createDirectoryAtPath:frameworksDir withIntermediateDirectories:YES
-                    attributes:nil error:nil];
 
-    NSString *leafname = [src lastPathComponent];
-    NSString *dst = [frameworksDir stringByAppendingPathComponent:leafname];
+    // Staging dir we own. The TweakTools binaries run as root and (unlike
+    // the jailbreak's own cp) read it fine, then write the root-owned
+    // Frameworks directory.
+    NSString *work = [NSTemporaryDirectory() stringByAppendingPathComponent:
+                      [@"tbinj-" stringByAppendingString:[[NSUUID UUID] UUIDString]]];
+    [fm createDirectoryAtPath:work withIntermediateDirectories:YES attributes:nil error:nil];
+    void (^cleanup)(void) = ^{ [fm removeItemAtPath:work error:nil]; };
+
+    // 1) stage the dylib.
+    NSString *stagedDylib = [work stringByAppendingPathComponent:leafname];
     NSError *cpErr = nil;
-    // Remove any existing copy so the destination isn't a stale one.
-    [fm removeItemAtPath:dst error:nil];
-    if (![fm copyItemAtPath:src toPath:dst error:&cpErr]) {
-        if (err) *err = cpErr ?: TIErr(@"Couldn't copy dylib into app bundle.");
-        return nil;
+    [fm removeItemAtPath:stagedDylib error:nil];
+    if (![fm copyItemAtPath:src toPath:stagedDylib error:&cpErr]) {
+        cleanup(); if (err) *err = cpErr ?: TIErr(@"Couldn't stage the dylib."); return nil;
     }
 
-    // Patch the Mach-O to add the LC_LOAD_DYLIB.
-    NSString *loadName = [@"@executable_path/Frameworks/"
-                           stringByAppendingString:leafname];
-    NSError *patchErr = nil;
-    if (![TFMachO addDylibReference:loadName
-                      toMachOAtPath:execPath
-                              error:&patchErr]) {
-        [fm removeItemAtPath:dst error:nil];
-        if (err) *err = patchErr;
-        return nil;
+    // 2) if the dylib links a Substrate library, bring CydiaSubstrate.framework
+    //    along and point the load command at it inside the app.
+    BOOL usesSubstrate = NO;
+    NSArray *dylibRefs = [TFMachO dylibReferencesInMachOAtPath:stagedDylib error:nil];
+    for (NSString *ref in dylibRefs) {
+        NSString *low = ref.lowercaseString;
+        if ([low containsString:@"substrate"] || [low containsString:@"libsubstrate"]) {
+            usesSubstrate = YES;
+            NSString *newRef = @"@executable_path/Frameworks/CydiaSubstrate.framework/CydiaSubstrate";
+            NSString *o=nil,*e=nil;
+            [TBTweakTools runTool:@"install_name_tool" args:@[@"-change", ref, newRef, stagedDylib] stdOut:&o stdErr:&e];
+        }
+    }
+    NSString *stagedSubstrate = nil;
+    if (usesSubstrate) {
+        NSString *fwSrc = [TBTweakTools cydiaSubstrateFrameworkPath];
+        if (!fwSrc) { cleanup(); if (err) *err = TIErr(@"Tweak needs CydiaSubstrate but the framework isn't bundled."); return nil; }
+        stagedSubstrate = [work stringByAppendingPathComponent:@"CydiaSubstrate.framework"];
+        if (![fm copyItemAtPath:fwSrc toPath:stagedSubstrate error:&cpErr]) {
+            cleanup(); if (err) *err = cpErr ?: TIErr(@"Couldn't stage CydiaSubstrate."); return nil;
+        }
+        NSString *fwBin = [stagedSubstrate stringByAppendingPathComponent:@"CydiaSubstrate"];
+        [TFCodesign signMachOAtPath:fwBin entitlementsPath:nil error:nil];
     }
 
-    // Re-sign the executable so iOS will still launch it.
+    // 3) ad-hoc sign the dylib.
     NSError *signErr = nil;
-    if (![TFCodesign signMachOAtPath:execPath entitlementsPath:nil error:&signErr]) {
-        // Try to undo the patch so we don't leave a broken app on disk.
-        [TFMachO removeDylibReference:loadName
-                     fromMachOAtPath:execPath
-                               error:nil];
-        [fm removeItemAtPath:dst error:nil];
-        if (err) *err = signErr;
-        return nil;
+    if (![TFCodesign signMachOAtPath:stagedDylib entitlementsPath:nil error:&signErr]) {
+        cleanup(); if (err) *err = signErr; return nil;
     }
 
-    // Record in our registry.
+    // 4) stage a writable copy of the executable, add the load command,
+    //    preserve its entitlements, then re-sign.
+    NSString *stagedExec = [work stringByAppendingPathComponent:execName];
+    if (![TBTweakTools copyFrom:execPath to:stagedExec error:&signErr] ||
+        ![TBTweakTools chownMobile:stagedExec error:&signErr]) {
+        cleanup(); if (err) *err = signErr; return nil;
+    }
+    [fm setAttributes:@{NSFilePosixPermissions:@0644} ofItemAtPath:stagedExec error:nil];
+
+    NSString *loadName = [@"@executable_path/Frameworks/" stringByAppendingString:leafname];
+    NSError *patchErr = nil;
+    if (![TFMachO addDylibReference:loadName toMachOAtPath:stagedExec error:&patchErr]) {
+        cleanup(); if (err) *err = patchErr; return nil;
+    }
+
+    // Preserve existing entitlements (ldid -e dumps them).
+    NSString *entPath = nil;
+    NSString *entXML = nil;
+    if ([TBTweakTools runTool:@"ldid" args:@[@"-e", execPath] stdOut:&entXML stdErr:NULL] == 0 &&
+        [entXML containsString:@"<plist"]) {
+        entPath = [work stringByAppendingPathComponent:@"ent.plist"];
+        [entXML writeToFile:entPath atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    }
+    if (![TFCodesign signMainExecutableAtPath:stagedExec entitlements:entPath error:&signErr]) {
+        cleanup(); if (err) *err = signErr; return nil;
+    }
+
+    // 5) place everything as root.
+    if (![TBTweakTools mkdirP:frameworksDir error:&signErr]) { cleanup(); if (err) *err = signErr; return nil; }
+    NSString *dstDylib = [frameworksDir stringByAppendingPathComponent:leafname];
+    [TBTweakTools remove:dstDylib error:nil];
+    if (![TBTweakTools copyFrom:stagedDylib to:dstDylib error:&signErr]) { cleanup(); if (err) *err = signErr; return nil; }
+    if (stagedSubstrate) {
+        NSString *dstFw = [frameworksDir stringByAppendingPathComponent:@"CydiaSubstrate.framework"];
+        if (![fm fileExistsAtPath:dstFw]) {
+            if (![TBTweakTools copyFrom:stagedSubstrate to:dstFw error:&signErr]) { cleanup(); if (err) *err = signErr; return nil; }
+            [TBTweakTools chownRoot:dstFw error:nil];
+        }
+    }
+    if (![TBTweakTools copyFrom:stagedExec to:execPath error:&signErr]) { cleanup(); if (err) *err = signErr; return nil; }
+    [TBTweakTools chownRoot:dstDylib error:nil];
+    [TBTweakTools chownRoot:execPath error:nil];
+    cleanup();
+
     NSMutableDictionary *reg = tfReadRegistry();
     NSMutableArray *list = [(reg[bundleId] ?: @[]) mutableCopy];
     if (![list containsObject:leafname]) [list addObject:leafname];
@@ -154,43 +204,43 @@ static void tfWriteRegistry(NSDictionary *d) {
              fromAppID:(NSString *)bundleId
                  error:(NSError **)err {
     NSString *appDir = [self appDirForBundleId:bundleId];
-    if (!appDir) {
-        if (err) *err = TIErr(@"Target app's bundle URL couldn't be resolved.");
-        return NO;
-    }
+    if (!appDir) { if (err) *err = TIErr(@"Target app's bundle URL couldn't be resolved."); return NO; }
     NSString *execName = [self executableNameInApp:appDir];
     NSString *execPath = [appDir stringByAppendingPathComponent:execName];
     NSString *frameworksDir = [appDir stringByAppendingPathComponent:@"Frameworks"];
     NSString *dylibPath = [frameworksDir stringByAppendingPathComponent:leafname];
 
-    NSString *loadName = [@"@executable_path/Frameworks/"
-                           stringByAppendingString:leafname];
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSString *work = [NSTemporaryDirectory() stringByAppendingPathComponent:
+                      [@"tbejc-" stringByAppendingString:[[NSUUID UUID] UUIDString]]];
+    [fm createDirectoryAtPath:work withIntermediateDirectories:YES attributes:nil error:nil];
+    void (^cleanup)(void) = ^{ [fm removeItemAtPath:work error:nil]; };
 
-    NSError *rmErr = nil;
-    NSUInteger n = [TFMachO removeDylibReference:loadName
-                                fromMachOAtPath:execPath
-                                           error:&rmErr];
-    if (rmErr) {
-        if (err) *err = rmErr;
-        return NO;
-    }
+    NSString *stagedExec = [work stringByAppendingPathComponent:execName];
+    NSError *e = nil;
+    if (![TBTweakTools copyFrom:execPath to:stagedExec error:&e] ||
+        ![TBTweakTools chownMobile:stagedExec error:&e]) { cleanup(); if (err) *err = e; return NO; }
+    [fm setAttributes:@{NSFilePosixPermissions:@0644} ofItemAtPath:stagedExec error:nil];
+
+    NSString *loadName = [@"@executable_path/Frameworks/" stringByAppendingString:leafname];
+    NSUInteger n = [TFMachO removeDylibReference:loadName fromMachOAtPath:stagedExec error:nil];
     if (n == 0) {
-        // Maybe it's stored as @rpath/<leaf> instead.
-        NSString *rpathForm = [@"@rpath/" stringByAppendingString:leafname];
-        n = [TFMachO removeDylibReference:rpathForm
-                         fromMachOAtPath:execPath
-                                   error:&rmErr];
+        [TFMachO removeDylibReference:[@"@rpath/" stringByAppendingString:leafname]
+                     fromMachOAtPath:stagedExec error:nil];
     }
 
-    // Always try to delete the file and re-sign — even if we removed 0 load
-    // commands, cleanup is still a good idea in case the user injected via
-    // another tool and we just need to remove the file.
-    [[NSFileManager defaultManager] removeItemAtPath:dylibPath error:nil];
-    NSError *signErr = nil;
-    if (![TFCodesign signMachOAtPath:execPath entitlementsPath:nil error:&signErr]) {
-        if (err) *err = signErr;
-        return NO;
+    NSString *entPath = nil, *entXML = nil;
+    if ([TBTweakTools runTool:@"ldid" args:@[@"-e", execPath] stdOut:&entXML stdErr:NULL] == 0 &&
+        [entXML containsString:@"<plist"]) {
+        entPath = [work stringByAppendingPathComponent:@"ent.plist"];
+        [entXML writeToFile:entPath atomically:YES encoding:NSUTF8StringEncoding error:nil];
     }
+    if (![TFCodesign signMainExecutableAtPath:stagedExec entitlements:entPath error:&e]) { cleanup(); if (err) *err = e; return NO; }
+
+    if (![TBTweakTools copyFrom:stagedExec to:execPath error:&e]) { cleanup(); if (err) *err = e; return NO; }
+    [TBTweakTools chownRoot:execPath error:nil];
+    [TBTweakTools remove:dylibPath error:nil];
+    cleanup();
 
     NSMutableDictionary *reg = tfReadRegistry();
     NSMutableArray *list = [(reg[bundleId] ?: @[]) mutableCopy];

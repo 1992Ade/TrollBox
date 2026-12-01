@@ -73,11 +73,7 @@
                @"relaunches with the new load commands on next open.");
     }
     if (s == 1) {
-        NSString *ldid = [TFCodesign availableLdidPath];
-        if (ldid) return [NSString stringWithFormat:@"ldid: %@", ldid];
-        return TBL(@"⚠ ldid not found on device. Install it (TrollFools bundles "
-               @"it, or Procursus / Dopamine repos ship it) so TrollBox can "
-               @"re-sign the modified executable.");
+        return TBL(@"Injection runs with TrollStore (no jailbreak needed). TrollBox ships its own signing tools and CydiaSubstrate, writes the target app's Frameworks as root and re-signs the executable. Tweaks that need Substrate get it bundled automatically.");
     }
     return nil;
 }

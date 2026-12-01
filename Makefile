@@ -7,7 +7,7 @@ include $(THEOS)/makefiles/common.mk
 
 APPLICATION_NAME = TrollBox
 BUNDLE_NAME      = ClearShotModule ClearShotRecordModule
-LIBRARY_NAME     = libClearShotHook libClearAllHook
+LIBRARY_NAME     = libClearShotHook libClearAllHook libBadgeColorHook
 
 # ============================================================================
 # 1) The wrapper app — TrollBox.app. Root-UID via TrollStore's platform-
@@ -70,6 +70,12 @@ libClearAllHook_FRAMEWORKS = UIKit Foundation
 libClearAllHook_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -Wno-unguarded-availability-new
 libClearAllHook_INSTALL_PATH = /Applications
 
+libBadgeColorHook_ARCHS = arm64 arm64e
+libBadgeColorHook_FILES = HookDylib/BadgeColorHook.m
+libBadgeColorHook_FRAMEWORKS = UIKit Foundation
+libBadgeColorHook_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -Wno-unguarded-availability-new
+libBadgeColorHook_INSTALL_PATH = /Applications
+
 include $(THEOS_MAKE_PATH)/library.mk
 
 # ============================================================================
@@ -106,6 +112,7 @@ CC_BUNDLE      = $(THEOS_STAGING_DIR)/Library/ControlCenter/Bundles/ClearShotMod
 CC_REC_BUNDLE  = $(THEOS_STAGING_DIR)/Library/ControlCenter/Bundles/ClearShotRecordModule.bundle
 HOOK_SHOT      = $(THEOS_STAGING_DIR)/Applications/libClearShotHook.dylib
 HOOK_CLEAR     = $(THEOS_STAGING_DIR)/Applications/libClearAllHook.dylib
+HOOK_BADGE     = $(THEOS_STAGING_DIR)/Applications/libBadgeColorHook.dylib
 
 after-stage::
 	@echo "========== after-stage =========="
@@ -169,18 +176,43 @@ after-stage::
 	@# them to TFInjector at one tap (SpringBoard Tweaks → Clear All,
 	@# ClearShot → Native gesture bypass). Both dylibs land at
 	@# $(APP_BUNDLE)/<leafname> which matches the path the UI probes.
-	@if [ -f "$(HOOK_SHOT)" ]; then \
-	  cp -f "$(HOOK_SHOT)" "$(APP_BUNDLE)/"; \
-	  echo "Embedded libClearShotHook.dylib inside TrollBox.app."; \
-	else \
-	  echo "NOTE: libClearShotHook.dylib missing — Native gesture bypass stays greyed out"; \
+	@# The hook dylibs are jailbreak tweaks installed by TBTweakInstaller.
+	@# They ship inside TrollBox.app with a pre-generated MobileSubstrate
+	@# filter .plist each (ClearShot filters UIKit → loads into SpringBoard
+	@# and every app; ClearAll filters SpringBoard). TBTweakInstaller cp's
+	@# both FROM THE BUNDLE (a non-virtualised path roothide's cp can read)
+	@# instead of staging to /var/tmp, which roothide remaps.
+	@if [ ! -f "$(HOOK_SHOT)" ] || [ ! -f "$(HOOK_CLEAR)" ] || [ ! -f "$(HOOK_BADGE)" ]; then \
+	  echo "ERROR: a hook dylib is missing from staging — cannot ship ClearShot / Clear All / Badge Color"; \
+	  exit 1; \
 	fi
-	@if [ -f "$(HOOK_CLEAR)" ]; then \
-	  cp -f "$(HOOK_CLEAR)" "$(APP_BUNDLE)/"; \
-	  echo "Embedded libClearAllHook.dylib inside TrollBox.app."; \
-	else \
-	  echo "NOTE: libClearAllHook.dylib missing — Clear All toggle stays greyed out"; \
+	@cp -f "$(HOOK_SHOT)"  "$(APP_BUNDLE)/"
+	@cp -f "$(HOOK_CLEAR)" "$(APP_BUNDLE)/"
+	@cp -f "$(HOOK_BADGE)" "$(APP_BUNDLE)/"
+	@printf '%s' '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>Filter</key><dict><key>Bundles</key><array><string>com.apple.UIKit</string></array></dict></dict></plist>' > "$(APP_BUNDLE)/libClearShotHook.plist"
+	@printf '%s' '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>Filter</key><dict><key>Bundles</key><array><string>com.apple.springboard</string></array></dict></dict></plist>' > "$(APP_BUNDLE)/libClearAllHook.plist"
+	@printf '%s' '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>Filter</key><dict><key>Bundles</key><array><string>com.apple.springboard</string></array></dict></dict></plist>' > "$(APP_BUNDLE)/libBadgeColorHook.plist"
+	@echo "Embedded hook dylibs + filter plists inside TrollBox.app."
+	@# --- 3c) TweakTools: TrollFools' binaries (MIT) + CydiaSubstrate.framework.
+	@# Tweaks runs these as root to write target apps' Frameworks and re-sign.
+	@if [ ! -d "Resources/TweakTools" ]; then \
+	  echo "ERROR: Resources/TweakTools missing — Tweaks injection can't ship"; \
+	  exit 1; \
 	fi
+	@mkdir -p "$(APP_BUNDLE)/TweakTools"
+	@cp -f Resources/TweakTools/cp Resources/TweakTools/cp-15 Resources/TweakTools/mkdir \
+	       Resources/TweakTools/chown Resources/TweakTools/rm Resources/TweakTools/mv \
+	       Resources/TweakTools/mv-15 Resources/TweakTools/ldid Resources/TweakTools/ct_bypass \
+	       Resources/TweakTools/insert_dylib Resources/TweakTools/install_name_tool \
+	       Resources/TweakTools/optool Resources/TweakTools/libcrypto.3.dylib \
+	       Resources/TweakTools/libintl.8.dylib Resources/TweakTools/libiosexec.1.dylib \
+	       Resources/TweakTools/libxar.1.dylib "$(APP_BUNDLE)/TweakTools/"
+	@unzip -oq Resources/TweakTools/CydiaSubstrate.framework.zip -d "$(APP_BUNDLE)/TweakTools/"
+	@chmod +x "$(APP_BUNDLE)/TweakTools/"* 2>/dev/null || true
+	@for b in cp cp-15 mkdir chown rm mv mv-15 ldid ct_bypass insert_dylib install_name_tool optool; do \
+	  ldid -S "$(APP_BUNDLE)/TweakTools/$$b" 2>/dev/null || true; \
+	done
+	@echo "Embedded TweakTools (TrollFools binaries + CydiaSubstrate) inside TrollBox.app."
 	@# --- 4) Embed the Ad Blocking assets (4 PACs + 2 mobileconfig templates).
 	@# These are read at runtime by ABMainViewController to build the user's
 	@# chosen mobileconfig on-device.

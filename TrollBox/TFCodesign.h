@@ -29,4 +29,11 @@
 // is available. Cached across calls.
 + (NSString *)availableLdidPath;
 
+// Sign a main executable whose load commands were modified: runs the
+// bundled CoreTrust-compat tool first, then ad-hoc signs with ldid using
+// the given entitlements (nil = keep adhoc/none). TrollFools pattern.
++ (BOOL)signMainExecutableAtPath:(NSString *)path
+                    entitlements:(nullable NSString *)entitlementsPath
+                           error:(NSError * _Nullable * _Nullable)error;
+
 @end

@@ -160,41 +160,30 @@
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 4; }
 
+// 0: preamble card
+// 1: Start from AppStore URL
+// 2: Installed apps
+// 3: Patch an existing IPA (moved to the bottom) + success-rate note
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s {
-    if (s == 0) return 1;      // the preamble card
-    if (s == 1) return 1;      // URL picker
-    if (s == 2) return 1;      // Files patcher
-    return MAX((NSInteger)self.installedApps.count, 1);
+    if (s == 2) return MAX((NSInteger)self.installedApps.count, 1);
+    return 1;
 }
 
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {
     if (s == 1) return TBL(@"Start from AppStore URL");
-    if (s == 2) return TBL(@"Patch an existing IPA");
-    if (s == 3) return TBL(@"Installed apps");
+    if (s == 2) return TBL(@"Installed apps");
+    if (s == 3) return TBL(@"Patch an existing IPA");
     return nil;
 }
 
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
     if (s == 0) {
-        return @"Port of Muffinstore (mineek) + MinimumOSVersion patcher. "
-               @"Uses iOS's native Store download flow (SKUIItemStateCenter) "
-               @"via your active Apple ID session — TrollBox never sees your "
-               @"password. Version history from apis.bilin.eu.org.\n\n"
-               @"Realistic success rates after MinimumOSVersion patch "
-               @"(for apps 1 iOS major above):\n"
-               @"  • WebView wrappers (Instagram, X, banking…) : ~95 %\n"
-               @"  • UIKit classics                             : ~60 %\n"
-               @"  • Recent SwiftUI                             : ~30 %\n"
-               @"  • Games / AR / Core ML                       : ~10 %\n"
-               @"  • Apple system apps                          :   ~0 %\n"
-               @"2 majors above: divide by three. 3+ above: forget it.";
+        return TBL(@"Port of Muffinstore (mineek) + MinimumOSVersion patcher. Uses iOS's native Store download flow (SKUIItemStateCenter) via your active Apple ID session — TrollBox never sees your password. Version history from apis.bilin.eu.org.");
     }
-    if (s == 2) {
-        return TBL(@"Pick a .ipa already on your device (Files → Downloads). "
-               @"TrollBox will patch its MinimumOSVersion and share the "
-               @"result to TrollStore for install.");
+    if (s == 2) return TBL(@"Tap an installed app to see its version history.");
+    if (s == 3) {
+        return TBL(@"Pick a .ipa already on your device (Files → Downloads). TrollBox patches its MinimumOSVersion and shares the result to TrollStore for install.\n\nRealistic success rates after a MinimumOSVersion patch (for apps 1 iOS major above):\n  • WebView wrappers (Instagram, X, banking…) : ~95 %\n  • UIKit classics                             : ~60 %\n  • Recent SwiftUI                             : ~30 %\n  • Games / AR / Core ML                       : ~10 %\n  • Apple system apps                          :   ~0 %\n2 majors above: divide by three. 3+ above: forget it.");
     }
-    if (s == 3) return TBL(@"Tap an installed app to see its version history.");
     return nil;
 }
 
@@ -210,7 +199,7 @@
         cell.textLabel.text = TBL(@"📦  AppRepack · install older or newer app versions");
         cell.textLabel.textColor = [TBTheme primaryText];
         cell.textLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
-        cell.detailTextLabel.text = TBL(@"Read the footer for success rates by app type.");
+        cell.detailTextLabel.text = TBL(@"Add to purchases, then pick a version. Patch an IPA at the bottom.");
         cell.detailTextLabel.numberOfLines = 0;
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
         return cell;
@@ -221,13 +210,13 @@
         cell.textLabel.textAlignment = NSTextAlignmentCenter;
         return cell;
     }
-    if (ip.section == 2) {
+    if (ip.section == 3) {
         cell.textLabel.text = TBL(@"Pick .ipa from Files…");
         cell.textLabel.textColor = [UIColor systemMintColor];
         cell.textLabel.textAlignment = NSTextAlignmentCenter;
         return cell;
     }
-    // Section 3 — installed apps
+    // Section 2 — installed apps
     if (self.installedApps.count == 0) {
         cell.textLabel.text = TBL(@"No user apps installed");
         cell.textLabel.textColor = [TBTheme secondaryText];
@@ -244,8 +233,8 @@
 - (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
     [tv deselectRowAtIndexPath:ip animated:YES];
     if (ip.section == 1) { [self promptForURL]; return; }
-    if (ip.section == 2) { [self pickIPAFromFiles]; return; }
-    if (ip.section == 3) {
+    if (ip.section == 3) { [self pickIPAFromFiles]; return; }
+    if (ip.section == 2) {
         if (self.installedApps.count == 0) return;
         id app = self.installedApps[ip.row];
         NSString *bid = [app performSelector:@selector(bundleIdentifier)];

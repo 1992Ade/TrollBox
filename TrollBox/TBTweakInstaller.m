@@ -28,34 +28,75 @@
         if (error) *error = [self err:[TBBootstrapDetect requirementMessage] code:1];
         return NO;
     }
-    NSString *src = [[[NSBundle mainBundle] bundlePath] stringByAppendingPathComponent:leaf];
+    NSString *bundlePath = [[NSBundle mainBundle] bundlePath];
+    NSString *stem = [leaf stringByDeletingPathExtension];
+    NSString *src = [bundlePath stringByAppendingPathComponent:leaf];
+    // The filter .plist is pre-generated at build time and shipped next to
+    // the dylib inside TrollBox.app (see Makefile). We cp it straight from
+    // the bundle, NOT from a staged /var/tmp copy: under roothide the
+    // jailbreak's cp sees a virtualised /var/tmp that doesn't match where
+    // an un-jailbroken app writes, so staging there fails with
+    // "No such file or directory" (the 2.1.0 bug). The app bundle path is
+    // a real, non-virtualised path that the jailbreak's cp reads fine —
+    // that's why the dylib copy already worked.
+    NSString *plistSrc = [bundlePath stringByAppendingPathComponent:
+                          [stem stringByAppendingPathExtension:@"plist"]];
     NSString *dir = [self dynamicLibrariesDir];
     NSString *dst = [dir stringByAppendingPathComponent:leaf];
-    NSString *plistDst = [[dst stringByDeletingPathExtension] stringByAppendingPathExtension:@"plist"];
-
-    // Filter plist, staged in our tmp dir then copied as root.
-    NSDictionary *filter = @{ @"Filter": @{ @"Bundles": bundles } };
-    NSString *tmpPlist = [NSTemporaryDirectory() stringByAppendingPathComponent:
-                          [[leaf stringByDeletingPathExtension] stringByAppendingPathExtension:@"plist"]];
-    if (![filter writeToFile:tmpPlist atomically:YES]) {
-        if (error) *error = [self err:@"Could not write the tweak filter plist." code:2];
-        return NO;
-    }
+    NSString *plistDst = [dir stringByAppendingPathComponent:
+                          [stem stringByAppendingPathExtension:@"plist"]];
 
     NSString *e = nil;
     [self spawn:@"mkdir" args:@[@"-p", dir] errOut:NULL];
+
     int rc = [self spawn:@"cp" args:@[@"-f", src, dst] errOut:&e];
     if (rc != 0) {
         if (error) *error = [self err:[NSString stringWithFormat:@"cp %@ → %@ failed (exit %d)\n%@", src, dst, rc, e ?: @""] code:3];
         return NO;
     }
-    rc = [self spawn:@"cp" args:@[@"-f", tmpPlist, plistDst] errOut:&e];
+
+    // Prefer the shipped filter plist; if it's somehow missing from the
+    // bundle, build one from `bundles` directly at the destination via a
+    // root write helper (plutil-free) so install still succeeds.
+    if ([[NSFileManager defaultManager] fileExistsAtPath:plistSrc]) {
+        rc = [self spawn:@"cp" args:@[@"-f", plistSrc, plistDst] errOut:&e];
+        if (rc != 0) {
+            if (error) *error = [self err:[NSString stringWithFormat:@"cp %@ failed (exit %d)\n%@", plistDst, rc, e ?: @""] code:4];
+            return NO;
+        }
+    } else {
+        if (![self writeFilterPlistBundles:bundles toJBRootPath:plistDst error:error]) return NO;
+    }
+
+    [self spawn:@"chmod" args:@[@"644", dst, plistDst] errOut:NULL];
+    return YES;
+}
+
+// Fallback: write a MobileSubstrate filter plist at a jbroot path, as root,
+// without a staging file the jailbreak tools can't see. We hand the XML to
+// `tee` from the jailbreak so the write happens in the jailbreak's own
+// filesystem view.
++ (BOOL)writeFilterPlistBundles:(NSArray<NSString *> *)bundles
+                   toJBRootPath:(NSString *)plistDst
+                          error:(NSError **)error {
+    NSMutableString *items = [NSMutableString string];
+    for (NSString *b in bundles) [items appendFormat:@"<string>%@</string>", b];
+    NSString *xml = [NSString stringWithFormat:
+        @"<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+        @"<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">"
+        @"<plist version=\"1.0\"><dict><key>Filter</key><dict>"
+        @"<key>Bundles</key><array>%@</array></dict></dict></plist>", items];
+    // Our XML and bundle ids contain no single quotes, so single-quoting
+    // both the content and the destination is safe. The whole write runs
+    // from the jailbreak's sh so it lands in the jailbreak's FS view.
+    NSString *cmd = [NSString stringWithFormat:@"printf '%%s' '%@' > '%@'", xml, plistDst];
+    NSString *o = nil, *e = nil;
+    int rc = [TBProcessUtils rootSpawn:[TBBootstrapDetect jbTool:@"sh"]
+                                  args:@[@"-c", cmd] stdOut:&o stdErr:&e];
     if (rc != 0) {
-        if (error) *error = [self err:[NSString stringWithFormat:@"cp %@ failed (exit %d)\n%@", plistDst, rc, e ?: @""] code:4];
+        if (error) *error = [self err:[NSString stringWithFormat:@"writing filter plist failed (exit %d)\n%@", rc, e ?: @""] code:6];
         return NO;
     }
-    [self spawn:@"chmod" args:@[@"644", dst, plistDst] errOut:NULL];
-    [[NSFileManager defaultManager] removeItemAtPath:tmpPlist error:nil];
     return YES;
 }
 

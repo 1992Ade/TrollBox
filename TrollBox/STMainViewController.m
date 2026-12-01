@@ -49,46 +49,47 @@ static NSString * const kHookClearAll = @"libClearAllHook.dylib";
 }
 
 #pragma mark - Table
+// 0: Quick actions — Respring now (0) + Don't lock after respring (1)
+// 1: Appearance — Badge Color
+// 2: Jailbreak — Clear All in app switcher (banner header)
+// 3: Installed tweaks + remove all
 
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 5; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 4; }
 
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s {
-    if (s == 4) return 2;
+    if (s == 0) return 2;
+    if (s == 3) return 2;
     return 1;
 }
 
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {
     if (s == 0) return TBL(@"Quick actions");
     if (s == 1) return TBL(@"Appearance");
-    if (s == 2) return TBL(@"Persistence");
-    if (s == 4) return TBL(@"Installed TrollBox tweaks");
-    return nil;   // section 3 uses the jailbreak banner as header
+    if (s == 3) return TBL(@"Installed TrollBox tweaks");
+    return nil;   // section 2 uses the jailbreak banner as header
 }
 
 - (UIView *)tableView:(UITableView *)tv viewForHeaderInSection:(NSInteger)s {
-    if (s != 3) return nil;
+    if (s != 2) return nil;
     return [TBJailbreakBanner bannerWithWidth:tv.bounds.size.width];
 }
 
 - (CGFloat)tableView:(UITableView *)tv heightForHeaderInSection:(NSInteger)s {
-    if (s != 3) return UITableViewAutomaticDimension;
+    if (s != 2) return UITableViewAutomaticDimension;
     return [TBJailbreakBanner bannerWithWidth:tv.bounds.size.width].frame.size.height;
 }
 
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
     if (s == 0) {
-        return TBL(@"Kills SpringBoard immediately — pending visual changes are picked up on the next launch.");
+        return TBL(@"Respring kills SpringBoard immediately — pending visual changes are picked up on the next launch.");
     }
     if (s == 1) {
         return TBL(@"Badge Color recolors SpringBoard notification badges system-wide. Needs a respring.");
     }
     if (s == 2) {
-        return TBL(@"Same SBDontLockAfterCrash setting as in Badge Color, ResSetter and ClearShot — changing one changes all.");
-    }
-    if (s == 3) {
         return TBL(@"Adds a Clear All button to the native app switcher. It closes every app (except TrollBox), empties the app switcher and restarts SpringBoard. Installed as a tweak in your jailbreak; a respring loads it.");
     }
-    if (s == 4) {
+    if (s == 3) {
         return TBL(@"Before updating iOS, remove the TrollBox tweaks.");
     }
     return nil;
@@ -102,18 +103,13 @@ static NSString * const kHookClearAll = @"libClearAllHook.dylib";
     cell.detailTextLabel.numberOfLines = 0;
     UIColor *disabled = [[TBTheme secondaryText] colorWithAlphaComponent:0.6];
 
-    if (ip.section == 0) {
+    if (ip.section == 0 && ip.row == 0) {
         cell.textLabel.text = TBL(@"Respring now");
         cell.textLabel.textColor = [UIColor systemBlueColor];
         cell.textLabel.textAlignment = NSTextAlignmentCenter;
         cell.textLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
 
-    } else if (ip.section == 1) {
-        cell.textLabel.text = TBL(@"Badge Color");
-        cell.detailTextLabel.text = TBL(@"Recolor SpringBoard notification badges");
-        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
-
-    } else if (ip.section == 2) {
+    } else if (ip.section == 0 && ip.row == 1) {
         cell.textLabel.text = TBL(@"Don't lock device after respring");
         BOOL on = [TBSpringBoardPrefs dontLockActive];
         cell.detailTextLabel.text = on ? TBL(@"On") : TBL(@"Off");
@@ -126,7 +122,12 @@ static NSString * const kHookClearAll = @"libClearAllHook.dylib";
         cell.accessoryView = self.dontLockSwitch;
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
 
-    } else if (ip.section == 3) {
+    } else if (ip.section == 1) {
+        cell.textLabel.text = TBL(@"Badge Color");
+        cell.detailTextLabel.text = TBL(@"Recolor SpringBoard notification badges");
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+
+    } else if (ip.section == 2) {
         cell.textLabel.text = TBL(@"Clear All in app switcher");
         if (!self.clearAllSwitch) {
             self.clearAllSwitch = [[UISwitch alloc] init];
@@ -157,12 +158,12 @@ static NSString * const kHookClearAll = @"libClearAllHook.dylib";
 
 - (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
     [tv deselectRowAtIndexPath:ip animated:YES];
-    if (ip.section == 0) {
+    if (ip.section == 0 && ip.row == 0) {
         [TBProcessUtils forceRespring];
     } else if (ip.section == 1) {
         [self.navigationController pushViewController:[[BCMainViewController alloc] init]
                                              animated:YES];
-    } else if (ip.section == 4 && ip.row == 1 && self.jailbreakActive) {
+    } else if (ip.section == 3 && ip.row == 1 && self.jailbreakActive) {
         [self confirmRemoveAll];
     }
 }
@@ -192,8 +193,8 @@ static NSString * const kHookClearAll = @"libClearAllHook.dylib";
         [self alert:TBL(@"Write failed") message:err.localizedDescription ?: @"unknown"];
         return;
     }
-    [self.table reloadSections:[NSIndexSet indexSetWithIndex:2]
-              withRowAnimation:UITableViewRowAnimationNone];
+    [self.table reloadRowsAtIndexPaths:@[[NSIndexPath indexPathForRow:1 inSection:0]]
+                     withRowAnimation:UITableViewRowAnimationNone];
 }
 
 - (void)promptRespring {

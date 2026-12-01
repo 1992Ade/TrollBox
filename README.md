@@ -31,6 +31,7 @@ Andromeda screen needs iOS 15+ (iOS 14 gets the older built-in LocSim).
 | AppRepack | ✅ | — |
 | SpringBoard Tweaks — Badge Color, Don't Lock, Respring | ✅ | — |
 | SpringBoard Tweaks — **Clear All button in the app switcher** | — | ✅ |
+| Badge Color — **number colour** (the badge background needs no jailbreak) | — | ✅ |
 | ResSetter | ✅ | — |
 | **ClearShot** (whole section) | — | ✅ |
 | Supervise, Tweaks, Saved WiFi, About Device, About | ✅ | — |
@@ -70,26 +71,48 @@ trackers, malware, miners). The decision is made **on the iPhone**; no
 server ever sees which sites you visit. Apps that bypass the system proxy
 aren't filtered. Requires (spoofed) supervision — toggle in the section.
 
-**Blocklist source** toggle:
+**What the profile actually stores.** A Global HTTP Proxy profile doesn't
+carry the blocklist — it carries the *address* of a **PAC** (Proxy
+Auto-Config: a tiny JavaScript that, for each connection, returns "direct"
+or "blocked"). iOS re-reads that PAC from its address periodically, so the
+list can change under a profile that's already installed, as long as the
+address stays the same. Changing the **source** or the **filter** points at
+a different address, which does require reinstalling the profile.
 
-- **GitHub** (default) — the profile points at the PAC attached to this
-  repo's `latest` release (rebuilt with a fresh StevenBlack list by every
-  CI run). Always reachable; GitHub only sees your IP when iOS downloads
-  the list. Never MYbloXX's server.
-- **Local** — TrollBox serves the PAC itself on `http://127.0.0.1:47321`
-  from a small background process (survives closing TrollBox and Clear
-  All). **It stops at every reboot: open TrollBox once after restarting.**
-  iOS only accepts `http(s)` PAC URLs — `data:` and `file://` are refused
-  at install time, hence the local server.
+**Blocklist source** toggle — **Local is the default and the recommended
+mode**:
+
+- **Local** *(recommended)* — TrollBox serves the PAC itself on
+  `http://127.0.0.1:47321` from a small root process (survives closing
+  TrollBox and Clear All), reading the file fresh on every request. You
+  keep the list current with **Refresh** (below): it re-downloads StevenBlack,
+  rewrites the local PAC, and iOS picks it up on its next read — **no profile
+  reinstall**. This is why local stays up to date *regardless of how old the
+  app build is*; the bundled list is only a fallback. If a refresh can't
+  reach StevenBlack, the last list stays in use (TrollBox says so). The one
+  catch: the server **stops at every reboot**, so open TrollBox once after
+  restarting (until then the network runs unfiltered). iOS only accepts
+  `http(s)` PAC URLs — `data:`/`file://` are refused, hence the server.
+- **GitHub** — the profile points at the PAC attached to this repo's
+  `latest` release. iOS reads the PAC **straight from GitHub**, so the
+  installed profile *depends on this repository staying online*, and the
+  list is only as fresh as the last release (rebuilt with a fresh
+  StevenBlack list by every CI run). No on-device server, always reachable;
+  GitHub only sees your IP when iOS fetches the list, never MYbloXX's server.
+  To refresh in this mode you cut a new release (or switch to local).
+
+Refresh is **manual** — there's no background scheduler (a TrollStore app
+can't run reliable background timers on iOS). A refresh every week or two is
+plenty; even a months-old list still blocks the overwhelming majority (the
+original MYbloXX list worked for years). The section shows the date of the
+list currently in use.
 
 Every profile has `ProxyPACFallbackAllowed`: if the list can't be fetched,
 the network keeps working (unfiltered) instead of being cut — the 2.0.9
 "no internet" bug was a PAC URL that pointed at a file never uploaded.
 
 Installing **always tries to refresh** the list from StevenBlack first; if
-that fails, TrollBox offers the **built-in list** (with its build date). In
-GitHub mode it checks the online list first and offers the local list if
-GitHub is unreachable.
+that fails, TrollBox offers the **built-in list** (with its build date).
 
 The 16 profiles (4 filters × "Block iOS updates" × GitHub/local) are
 generated and **CMS-signed by CI** and embedded in the app, so they open as
@@ -97,7 +120,13 @@ profiles from Files (root of *On My iPhone*) as well as through Safari.
 Filters: **Allow Facebook/Instagram login**, **Block adult content**,
 **Block iOS updates** (MYbloXX's tvOS Beta Software Profile payload).
 
+> **Restart required.** Installing or removing the profile only takes
+> effect after you **restart the iPhone** — same as MYbloXX. In local mode,
+> open TrollBox once after that restart so the list server runs again.
+
 ### Reclaim Space — cleanup + Clear All
+- **Add the widget** (top of the section): the steps to put the Home Screen
+  widget (Kill All / Clean up) — iOS doesn't let an app add it itself.
 - **Clear All** (also the widget's *Kill All*): kills every app except
   TrollBox and its local Ad Blocking server, deletes SpringBoard's saved
   app-switcher list (`/var/mobile/Library/SpringBoard/RecentAppLayouts.pb.lzfse`)
@@ -120,13 +149,18 @@ installed app or paste an App Store URL, then:
 - **Choose a version** — full list from `apis.bilin.eu.org` (one colour;
   Apple decides compatibility at download time).
 - **Enter version ID manually** — when the list is empty.
-- **Patch an existing IPA** — MinimumOSVersion patcher for an `.ipa` you
-  already have.
+- **Patch an existing IPA** (bottom of the section, with the realistic
+  success rates) — MinimumOSVersion patcher for an `.ipa` you already have.
 
 ### SpringBoard Tweaks
-- **Respring**, **Badge Color** (Cowabunga's BadgeChanger; *Reset* puts the
-  radius slider back on the centre, the perfect circle), **Don't lock after
-  respring** — TrollStore only.
+- **Respring** with **Don't lock after respring** right under it —
+  TrollStore only.
+- **Badge Color** (Cowabunga's BadgeChanger; *Reset* puts the radius slider
+  back on the centre, the perfect circle, and the number back to white). The
+  badge **background** needs only TrollStore. The **number colour** is drawn
+  live by SpringBoard, so it needs a jailbreak: Apply installs a tiny tweak
+  (`libBadgeColorHook.dylib`, filter SpringBoard) when you pick a colour
+  other than white.
 - **Clear All in app switcher** — *requires a jailbreak*. Installed as a
   regular tweak (`<jbroot>/Library/MobileSubstrate/DynamicLibraries/libClearAllHook.dylib`,
   filter SpringBoard). Same sequence as Reclaim's Clear All.
@@ -150,19 +184,26 @@ reboot re-applies your resolution — after a **10-second countdown you can
 cancel**. OFF restores the native resolution.
 
 ### ClearShot — *requires a jailbreak*
-Screenshots / recordings that ignore the "forbidden screenshot" protection
-of banking, auth and messaging apps (CARenderServer capture inside
-SpringBoard).
+Screenshots / recordings of apps that use the "forbidden screenshot"
+protection (banking, auth, messaging). One tweak, `libClearShotHook.dylib`
+(filter UIKit), installed when you turn on either feature below and removed
+when both are off. Section order:
 
-- **Control Center modules** (Capture + Record) — installed into the
-  jbroot; need a CC module loader such as CCSupport from your package
-  manager.
-- **Gestures tweak** (`libClearShotHook.dylib`, filter UIKit):
-  **Power + Home** bypass, and an **N-finger swipe** capture with
-  settings modelled on [three-finger-swipe](https://github.com/hxreborn/three-finger-swipe)
-  (fingers, direction, distance, edge exclusion, finger landing window,
-  cooldown). Apps detect the swipe and ask SpringBoard to capture.
-- Record settings (FPS, resolution, audio, H.264/HEVC), test capture.
+1. **Test capture** — asks SpringBoard to capture (with a flash) and shows
+   whether the tweak is loaded in SpringBoard and when the last swipe
+   capture happened. Greyed out until the tweak is installed.
+2. **Bypass screenshot protection** (experimental, ON once activated) —
+   inside apps, clears the content-protection flag so the normal
+   Power + Home screenshot and screen recording capture the content again.
+   Apps that protect content another way aren't affected.
+3. **N-finger swipe capture** + its settings, modelled on
+   [three-finger-swipe](https://github.com/hxreborn/three-finger-swipe)
+   (fingers, direction, distance, edge exclusion, finger landing window,
+   cooldown).
+4. **Control Center modules** (Capture + Record), *Respring*, *Don't lock
+   after respring*. The tweak also loads the modules itself, so a separate
+   loader such as CCSupport is only needed if they still don't appear.
+5. **Video recording** settings (FPS, resolution, audio, H.264/HEVC).
 
 ### Supervise
 Toggles `IsSupervised` (+ optional `OrganizationName`) in
@@ -171,6 +212,11 @@ Toggles `IsSupervised` (+ optional `OrganizationName`) in
 ### Tweaks — dylib / bundle injection (TrollFools port)
 Inject `.dylib` / `.deb` / `.bundle` into installed (non-Apple) apps with
 the engine ported from [TrollFools](https://github.com/Lessica/TrollFools).
+Works with TrollStore alone, the TrollFools way: TrollBox ships TrollFools'
+tools (`Resources/TweakTools`: coreutils, `ldid`, `ct_bypass`,
+`install_name_tool`…, MIT) and **CydiaSubstrate.framework**, writes the
+target app's `Frameworks` folder as root and re-signs the executable
+(entitlements preserved). Tweaks that link Substrate get it bundled.
 
 ### Saved WiFi — WiFiList
 Port of WiFiList (EthanArbuckle; TrollStore build from
@@ -178,7 +224,8 @@ Mikasa-san/TrollStore-Apps): networks via the MobileWiFi `WiFiManager` API,
 password via `WiFiNetworkCopyPassword` (keychain groups `apple` +
 `com.apple.preferences`, like WiFiList). Tap a network for its info,
 copy the password, QR code (`WIFI:S:…;T:…;P:…;;`) and share. Enterprise
-networks can't be shared.
+networks can't be shared. **Delete this network** (red, with confirmation)
+forgets it — iCloud Keychain may bring it back from your other devices.
 
 ### About Device
 Battery (private IOPowerSources keys, NiceBattery-style auto-refresh),
@@ -225,10 +272,17 @@ Two paths:
 **Option (a) — Download pre-generated mobileconfigs (easier)**
 
 Each GitHub Release attaches the signed `.mobileconfig` files. Installing
-one is the only step: the profile contains the address of its blocklist
-(the matching `.pac`, attached to the same release) and iOS downloads it
-by itself. (The "local" profiles that point at TrollBox's on-device
-server are only embedded in the app, not published.)
+one is the only step: the profile contains the *address* of its blocklist —
+the matching `.pac` attached to the same release — and iOS fetches and
+re-reads it from there by itself. **These profiles therefore depend on this
+GitHub repository staying online**: iOS reads the PAC from the release URL
+on a recurring basis, and the list is only as fresh as the latest release
+(CI rebuilds it with a current StevenBlack list on every push). This is the
+trade-off of the pre-generated profiles — you don't run TrollBox, but you
+rely on the repo for the regular list reads, and you can't refresh on
+demand the way local mode can. (The "local" profiles that point at
+TrollBox's on-device server are only embedded in the app, not published,
+since they need the app running to serve the PAC.)
 ```
 TrollBoxAdBlock-Standard-github.mobileconfig
 TrollBoxAdBlock-noFB-github.mobileconfig
@@ -317,11 +371,11 @@ make package FINALPACKAGE=1
 TrollBox/               app sources (Objective-C) — one *MainViewController per section
 LocSimUI/               Andromeda LocSim (SwiftUI) + AlertKit + TrollBox glue → LocSimUI.dylib
 TrollBoxWidget/         Home Screen widget (SwiftUI, WidgetKit)
-HookDylib/              jailbreak tweaks: libClearShotHook, libClearAllHook
+HookDylib/              jailbreak tweaks: libClearShotHook, libClearAllHook, libBadgeColorHook
 ClearShotModule/        Control Center "Capture" module (jailbreak)
 ClearShotRecordModule/  Control Center "Record" module (jailbreak)
 MYbloXX/                PACs, profile templates, StevenBlack merge + profile generator
-Resources/              icons, bundled killall, translations (TBLocalizationBundles)
+Resources/              icons, bundled killall, TweakTools (TrollFools binaries), translations
 docs/                   notes
 ```
 
@@ -339,7 +393,7 @@ Short list; the in-app **About** screen has the per-project detail.
 | [TrollInstallerDark](https://github.com/rockylabs-dev/TrollInstallerDark) by rockylabs-dev | TrollStore installer for iOS 15.8.x |
 | [Andromeda / Geranium](https://github.com/Son3ra1n/Andromeda) by Son3ra1n | The LocSim screen (reused as-is, GPL-3.0), Supervise, respring, `setuid(0)` pattern |
 | [AlertKit](https://github.com/sparrowcode/AlertKit) by Ivan Vorobei / sparrowcode | LocSim pop-up alerts (MIT) |
-| [TrollFools](https://github.com/Lessica/TrollFools) by Lessica | Tweaks injection engine (TFInjector / TFMachO / TFCodesign ports) |
+| [TrollFools](https://github.com/Lessica/TrollFools) by Lessica | Tweaks injection engine (TFInjector / TFMachO / TFCodesign ports) + bundled tools and CydiaSubstrate (MIT) |
 | [ResolutionSetterSwift](https://github.com/haoict/ResolutionSetterSwift) by haoict | ResSetter mechanism (`/var/tmp` + symlink) |
 | [NiceBattery](https://github.com/khanhduytran0/NiceBattery) | About Device battery metrics + auto-refresh pattern |
 | [MYbloXX for iOS](https://github.com/pegakmupyem/myxxdev) by pegakmupyem | Ad Blocking mechanism + base PACs |

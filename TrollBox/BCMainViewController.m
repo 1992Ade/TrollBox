@@ -3,6 +3,9 @@
 #import "TBL10n.h"
 #import "TBProcessUtils.h"
 #import "TBSpringBoardPrefs.h"
+#import "TBTweakInstaller.h"
+#import "TBBootstrapDetect.h"
+#import <notify.h>
 
 // Same path Cowabunga's BadgeChanger.swift targets. SpringBoard reads this
 // file when drawing a badge; replacing it changes every badge system-wide.
@@ -15,6 +18,14 @@ static NSString * const kBadgeBitmapPath =
 // the user's last confirmed choice.
 static NSString * const kBCPersistHexKey    = @"TBBadgeColorLastHex";
 static NSString * const kBCPersistRadiusKey = @"TBBadgeColorLastRadius";
+// Number (digit) colour. Written to the SHARED prefs key the SpringBoard
+// hook reads (TBBadgeNumberColor), plus a persist mirror for the UI. The
+// background colour needs no jailbreak (.cpbitmap); the digit colour is
+// drawn live by SpringBoard, so it needs libBadgeColorHook.
+static NSString * const kBCPersistNumHexKey = @"TBBadgeNumberColorLastHex";
+static NSString * const kBCSharedNumKey     = @"TBBadgeNumberColor";
+static NSString * const kHookBadgeColor     = @"libBadgeColorHook.dylib";
+#define BCH_NOTIFY_PREFS  "com.rockylabs.trollbox.badge.prefs"
 
 // 2.0.7: perfect-circle lock. badgeDot is 38px wide and we draw with
 // cornerRadius = 38 * (radius / 24). radius = 12 → cornerRadius = 19 =
@@ -58,6 +69,8 @@ static UIColor *BCHexToColor(NSString *hex) {
 
 // Current picker state.
 @property (strong, nonatomic) UIColor *chosenColor;
+@property (strong, nonatomic) UIColor *chosenNumberColor;   // digit colour (default white)
+@property (assign, nonatomic) BOOL pickingNumber;
 @property (assign, nonatomic) CGFloat  chosenRadius;  // 1…24, same range as upstream
 
 // Haptic generator for the perfect-circle detent. Kept as a property so
@@ -86,6 +99,8 @@ static UIColor *BCHexToColor(NSString *hex) {
     NSString *savedHex = [d stringForKey:kBCPersistHexKey];
     UIColor *savedColor = savedHex ? BCHexToColor(savedHex) : nil;
     self.chosenColor  = savedColor ?: [UIColor systemRedColor];
+    NSString *savedNum = [d stringForKey:kBCPersistNumHexKey];
+    self.chosenNumberColor = (savedNum ? BCHexToColor(savedNum) : nil) ?: [UIColor whiteColor];
     CGFloat savedRadius = [d doubleForKey:kBCPersistRadiusKey];
     // Default = the centre of the slider, the perfect-circle detent.
     self.chosenRadius = (savedRadius > 0 ? savedRadius : kBCCircleRadius);
@@ -197,7 +212,7 @@ static UIColor *BCHexToColor(NSString *hex) {
 
     self.badgeCount = [[UILabel alloc] initWithFrame:self.badgeDot.bounds];
     self.badgeCount.text = @"1";
-    self.badgeCount.textColor = [TBTheme primaryText];
+    self.badgeCount.textColor = self.chosenNumberColor;   // white, like the real badge
     self.badgeCount.font = [UIFont systemFontOfSize:22 weight:UIFontWeightSemibold];
     self.badgeCount.textAlignment = NSTextAlignmentCenter;
     [self.badgeDot addSubview:self.badgeCount];
@@ -228,6 +243,37 @@ static UIColor *BCHexToColor(NSString *hex) {
     [colBtn addTarget:self action:@selector(didTapPickColor) forControlEvents:UIControlEventTouchUpInside];
     [self.contentView addSubview:colBtn];
     y += 56;
+
+    // Number colour row (system-wide needs a jailbreak: libBadgeColorHook).
+    UILabel *numLabel = [[UILabel alloc] initWithFrame:CGRectMake(20, y, w - 40 - 56, 44)];
+    numLabel.text = TBL(@"Number colour");
+    numLabel.textColor = [TBTheme primaryText];
+    numLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
+    [self.contentView addSubview:numLabel];
+
+    UIButton *numBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+    numBtn.frame = CGRectMake(w - 20 - 44, y, 44, 44);
+    numBtn.backgroundColor = self.chosenNumberColor;
+    numBtn.layer.cornerRadius = 10;
+    numBtn.layer.borderColor = [UIColor grayColor].CGColor;
+    numBtn.layer.borderWidth = 1;
+    numBtn.tag = 1003;
+    [numBtn addTarget:self action:@selector(didTapPickNumberColor) forControlEvents:UIControlEventTouchUpInside];
+    [self.contentView addSubview:numBtn];
+    y += 48;
+
+    UILabel *numNote = [[UILabel alloc] init];
+    numNote.text = [TBBootstrapDetect isActive]
+        ? TBL(@"The number colour is applied by a small SpringBoard tweak, installed on Apply.")
+        : TBL(@"Number colour requires an active jailbreak (SpringBoard tweak). Without it, only the badge background changes.");
+    numNote.textColor = [TBTheme secondaryText];
+    numNote.font = [UIFont systemFontOfSize:12];
+    numNote.numberOfLines = 0;
+    numNote.textAlignment = NSTextAlignmentJustified;
+    CGSize nf = [numNote sizeThatFits:CGSizeMake(w - 40, CGFLOAT_MAX)];
+    numNote.frame = CGRectMake(20, y, w - 40, ceil(nf.height));
+    [self.contentView addSubview:numNote];
+    y += ceil(nf.height) + 12;
 
     // Radius slider row. Upstream clamps to 0…24 but passes max(1, radius)
     // into drawing, so 1…24 is the effective range. The slider has a soft
@@ -355,6 +401,9 @@ static UIColor *BCHexToColor(NSString *hex) {
     // Keep the chosen-colour button in sync too.
     UIButton *colBtn = [self.contentView viewWithTag:1001];
     colBtn.backgroundColor = self.chosenColor;
+    self.badgeCount.textColor = self.chosenNumberColor;
+    UIButton *numBtn = [self.contentView viewWithTag:1003];
+    numBtn.backgroundColor = self.chosenNumberColor;
 }
 
 - (void)refreshStatus {
@@ -405,10 +454,20 @@ static UIColor *BCHexToColor(NSString *hex) {
     [self refreshPreview];
 }
 
+- (void)didTapPickNumberColor {
+    self.pickingNumber = YES;
+    [self presentColorPickerWith:self.chosenNumberColor];
+}
+
 - (void)didTapPickColor {
+    self.pickingNumber = NO;
+    [self presentColorPickerWith:self.chosenColor];
+}
+
+- (void)presentColorPickerWith:(UIColor *)initial {
     if (@available(iOS 14.0, *)) {
         UIColorPickerViewController *pc = [[UIColorPickerViewController alloc] init];
-        pc.selectedColor = self.chosenColor;
+        pc.selectedColor = initial;
         pc.supportsAlpha = NO;
         pc.delegate = (id<UIColorPickerViewControllerDelegate>)self;
         [self presentViewController:pc animated:YES completion:nil];
@@ -420,8 +479,35 @@ static UIColor *BCHexToColor(NSString *hex) {
 
 - (void)colorPickerViewControllerDidSelectColor:(UIColorPickerViewController *)vc
                                        API_AVAILABLE(ios(14.0)) {
-    self.chosenColor = vc.selectedColor;
+    if (self.pickingNumber) self.chosenNumberColor = vc.selectedColor;
+    else                    self.chosenColor       = vc.selectedColor;
     [self refreshPreview];
+}
+
+// Digit colour: write the shared key the SpringBoard hook reads, install the
+// hook when a non-white colour is chosen (jailbreak only), notify the hook.
+// Returns a short note for the Applied alert, or nil.
+- (NSString *)applyNumberColor {
+    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+    NSString *hex = BCColorToHex(self.chosenNumberColor);
+    BOOL isWhite = [hex isEqualToString:@"#FFFFFF"];
+    [d setObject:hex forKey:kBCPersistNumHexKey];
+    if (isWhite) [d removeObjectForKey:kBCSharedNumKey];
+    else         [d setObject:hex forKey:kBCSharedNumKey];
+    [d synchronize];
+    notify_post(BCH_NOTIFY_PREFS);
+    if (isWhite) return nil;
+    if (![TBBootstrapDetect isActive]) {
+        return TBL(@"Number colour not applied: it requires an active jailbreak.");
+    }
+    if (![TBTweakInstaller isInstalled:kHookBadgeColor]) {
+        NSError *err = nil;
+        if (![TBTweakInstaller installDylibLeaf:kHookBadgeColor
+                                  filterBundles:@[@"com.apple.springboard"] error:&err]) {
+            return TBLF(@"Number colour tweak install failed: %@", err.localizedDescription ?: @"?");
+        }
+    }
+    return nil;
 }
 
 - (void)didTapApply {
@@ -461,6 +547,7 @@ static UIColor *BCHexToColor(NSString *hex) {
         [d setDouble:self.chosenRadius              forKey:kBCPersistRadiusKey];
         [d synchronize];
     }
+    NSString *numNote = wrote ? [self applyNumberColor] : nil;
     if (!wrote) {
         [self alert:TBL(@"Write didn't take")
             message:[NSString stringWithFormat:@"The file wasn't created at:\n%@",
@@ -470,7 +557,9 @@ static UIColor *BCHexToColor(NSString *hex) {
 
     UIAlertController *ac = [UIAlertController
                               alertControllerWithTitle:TBL(@"Applied")
-                              message:TBL(@"Respring now to see the new badge?")
+                              message:numNote
+                                  ? [NSString stringWithFormat:@"%@\n\n%@", numNote, TBL(@"Respring now to see the new badge?")]
+                                  : TBL(@"Respring now to see the new badge?")
                               preferredStyle:UIAlertControllerStyleAlert];
     [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Later")
                                            style:UIAlertActionStyleCancel
@@ -497,7 +586,13 @@ static UIColor *BCHexToColor(NSString *hex) {
     NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
     [d removeObjectForKey:kBCPersistHexKey];
     [d removeObjectForKey:kBCPersistRadiusKey];
+    [d removeObjectForKey:kBCPersistNumHexKey];
+    [d removeObjectForKey:kBCSharedNumKey];
     [d synchronize];
+    notify_post(BCH_NOTIFY_PREFS);
+    if ([TBTweakInstaller isInstalled:kHookBadgeColor]) {
+        [TBTweakInstaller removeDylibLeaf:kHookBadgeColor error:nil];
+    }
 
     // Snap the in-memory state and every visible control back to the stock
     // defaults immediately. Without this the slider and color button stayed
@@ -506,6 +601,7 @@ static UIColor *BCHexToColor(NSString *hex) {
     // NSUserDefaults. Refresh in place instead.
     self.chosenColor  = [UIColor systemRedColor];
     self.chosenRadius = kBCCircleRadius;   // slider back to the centre (the circle)
+    self.chosenNumberColor = [UIColor whiteColor];
     UIButton *colBtn = (UIButton *)[self.contentView viewWithTag:1001];
     if ([colBtn isKindOfClass:[UIButton class]]) {
         colBtn.backgroundColor = self.chosenColor;

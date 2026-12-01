@@ -1,5 +1,6 @@
 #import "TFCodesign.h"
 #import "TBProcessUtils.h"
+#import "TBTweakTools.h"
 
 // Known ldid locations across the TrollStore / jailbreak / Procursus
 // ecosystem. First match wins; the list is ordered newest → oldest.
@@ -21,10 +22,14 @@ static NSArray<NSString *> *tfKnownLdidPaths(void) {
     static NSString *found = nil;
     dispatch_once(&once, ^{
         NSFileManager *fm = [NSFileManager defaultManager];
+        // Prefer the ldid we ship in TweakTools so signing never depends on
+        // what the user installed.
+        NSString *bundled = [TBTweakTools toolPath:@"ldid"];
+        if (bundled) { found = bundled; return; }
         for (NSString *p in tfKnownLdidPaths()) {
             if ([fm isExecutableFileAtPath:p]) { found = p; break; }
         }
-        if (!found) NSLog(@"[TFCodesign] no ldid found at known paths");
+        if (!found) NSLog(@"[TFCodesign] no ldid found");
     });
     return found;
 }
@@ -61,6 +66,24 @@ static NSArray<NSString *> *tfKnownLdidPaths(void) {
         return NO;
     }
     return YES;
+}
+
++ (BOOL)signMainExecutableAtPath:(NSString *)path
+                    entitlements:(NSString *)entitlementsPath
+                           error:(NSError **)err {
+    // CoreTrust-compat pass (bundled). If the tool is missing we still try
+    // the plain ldid path below — some setups don't need it.
+    NSString *ctb = [TBTweakTools toolPath:@"ct_bypass"];
+    if (ctb) {
+        NSString *o = nil, *e = nil;
+        NSArray *args = entitlementsPath.length
+            ? @[@"-i", path, @"-o", path, @"-e", entitlementsPath, @"-r"]
+            : @[@"-i", path, @"-o", path, @"-r"];
+        int rc = [TBProcessUtils rootSpawn:ctb args:args stdOut:&o stdErr:&e];
+        if (rc == 0) return YES;
+        NSLog(@"[TFCodesign] ct_bypass rc=%d %@ — falling back to ldid", rc, e);
+    }
+    return [self signMachOAtPath:path entitlementsPath:entitlementsPath error:err];
 }
 
 @end

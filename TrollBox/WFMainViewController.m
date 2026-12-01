@@ -52,6 +52,41 @@ typedef CFTypeRef            (*WiFiNetworkGetPropertyFn)(WiFiNetworkRef, CFStrin
 // (strings from WiFiList.ipa: _WiFiNetworkCopyPassword, _WiFiNetworkIsWPA/WEP/EAP).
 typedef CFStringRef          (*WiFiNetworkCopyPasswordFn)(WiFiNetworkRef);
 typedef Boolean              (*WiFiNetworkIsFn)(WiFiNetworkRef);
+// WiFiList's forget path: WiFiManagerClientRemoveNetwork(client, network).
+typedef void                 (*WiFiManagerClientRemoveNetworkFn)(WiFiManagerClientRef, WiFiNetworkRef);
+typedef CFStringRef          (*WiFiNetworkGetSSIDFn2)(WiFiNetworkRef);
+
+// Forgets the saved network whose SSID matches `ssid`. Returns YES if a
+// matching network was found and removed. Opens its own MobileWiFi client
+// so the detail screen doesn't depend on the list controller's dlsyms.
+static BOOL TBWiFiForgetNetworkNamed(NSString *ssid) {
+    if (!ssid.length) return NO;
+    void *h = dlopen("/System/Library/Frameworks/MobileWiFi.framework/MobileWiFi", RTLD_LAZY);
+    if (!h) h = dlopen("/System/Library/PrivateFrameworks/MobileWiFi.framework/MobileWiFi", RTLD_LAZY);
+    if (!h) return NO;
+    WiFiManagerClientCreateFn create = (WiFiManagerClientCreateFn)dlsym(h, "WiFiManagerClientCreate");
+    WiFiManagerClientCopyNetworksFn copy = (WiFiManagerClientCopyNetworksFn)dlsym(h, "WiFiManagerClientCopyNetworks");
+    WiFiNetworkGetSSIDFn2 getSSID = (WiFiNetworkGetSSIDFn2)dlsym(h, "WiFiNetworkGetSSID");
+    WiFiManagerClientRemoveNetworkFn remove = (WiFiManagerClientRemoveNetworkFn)dlsym(h, "WiFiManagerClientRemoveNetwork");
+    if (!create || !copy || !getSSID || !remove) return NO;
+    WiFiManagerClientRef client = create(kCFAllocatorDefault, 0);
+    if (!client) return NO;
+    BOOL removed = NO;
+    CFArrayRef nets = copy(client);
+    if (nets) {
+        for (CFIndex i = 0; i < CFArrayGetCount(nets); i++) {
+            WiFiNetworkRef net = CFArrayGetValueAtIndex(nets, i);
+            CFStringRef s = getSSID(net);
+            if (s && [ssid isEqualToString:(__bridge NSString *)s]) {
+                remove(client, net);
+                removed = YES;
+            }
+        }
+        CFRelease(nets);
+    }
+    CFRelease(client);
+    return removed;
+}
 
 @interface WFNetwork : NSObject
 @property (copy) NSString *ssid;
@@ -142,16 +177,19 @@ static NSString *WFEscape(NSString *s) {
                                                       target:self action:@selector(share)];
 }
 
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 2; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 3; }
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return s == 0 ? 3 : 1; }
 
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {
-    return s == 0 ? TBL(@"Network Info") : TBL(@"Share WiFi Network");
+    if (s == 0) return TBL(@"Network Info");
+    if (s == 1) return TBL(@"Share WiFi Network");
+    return nil;
 }
 
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
     if (s == 0) return TBL(@"Tap the password to copy it.");
-    return [self isEAP] ? TBL(@"Sharing Enterprise networks is not supported") : nil;
+    if (s == 1) return [self isEAP] ? TBL(@"Sharing Enterprise networks is not supported") : nil;
+    return TBL(@"Removes this network from the saved list. If iCloud Keychain is on, it may come back from your other Apple devices.");
 }
 
 - (CGFloat)tableView:(UITableView *)tv heightForRowAtIndexPath:(NSIndexPath *)ip {
@@ -173,6 +211,13 @@ static NSString *WFEscape(NSString *s) {
         } else { cell.textLabel.text = TBL(@"Security"); cell.detailTextLabel.text = self.network.type; }
         return cell;
     }
+    if (ip.section == 2) {
+        cell.textLabel.text = TBL(@"Delete this network");
+        cell.textLabel.textColor = [UIColor systemRedColor];
+        cell.textLabel.textAlignment = NSTextAlignmentCenter;
+        cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+        return cell;
+    }
     if (self.qrImage) {
         UIImageView *iv = [[UIImageView alloc] initWithImage:self.qrImage];
         iv.contentMode = UIViewContentModeScaleAspectFit;
@@ -188,6 +233,7 @@ static NSString *WFEscape(NSString *s) {
 
 - (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
     [tv deselectRowAtIndexPath:ip animated:YES];
+    if (ip.section == 2) { [self confirmDelete]; return; }
     if (ip.section == 0 && ip.row == 1 && self.network.password.length) {
         [UIPasteboard generalPasteboard].string = self.network.password;
         UIAlertController *ac = [UIAlertController alertControllerWithTitle:TBL(@"Copied") message:nil
@@ -198,6 +244,28 @@ static NSString *WFEscape(NSString *s) {
             });
         }];
     }
+}
+
+- (void)confirmDelete {
+    UIAlertController *ac = [UIAlertController
+        alertControllerWithTitle:TBLF(@"Delete \"%@\"?", self.network.ssid ?: @"")
+                         message:TBL(@"This removes the network from the saved list.")
+                  preferredStyle:UIAlertControllerStyleAlert];
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Delete") style:UIAlertActionStyleDestructive
+                                         handler:^(UIAlertAction *a) {
+        BOOL ok = TBWiFiForgetNetworkNamed(self.network.ssid);
+        if (ok) {
+            [self.navigationController popViewControllerAnimated:YES];
+        } else {
+            UIAlertController *e = [UIAlertController alertControllerWithTitle:TBL(@"Delete failed")
+                message:TBL(@"The network couldn't be removed. It may need an active Wi-Fi connection.")
+                preferredStyle:UIAlertControllerStyleAlert];
+            [e addAction:[UIAlertAction actionWithTitle:TBL(@"OK") style:UIAlertActionStyleDefault handler:nil]];
+            [self presentViewController:e animated:YES completion:nil];
+        }
+    }]];
+    [self presentViewController:ac animated:YES completion:nil];
 }
 
 - (void)share {

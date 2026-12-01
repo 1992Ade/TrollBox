@@ -3,6 +3,7 @@
 #import "TBProcessUtils.h"
 #import "TBURLHandler.h"
 #import "TBL10n.h"
+#import <objc/message.h>
 
 @interface LSApplicationProxy : NSObject
 @property (readonly) NSString *bundleIdentifier;
@@ -178,7 +179,7 @@
 #pragma mark - Table
 
 // 2.0.7 layout:
-// 0: Quick actions   — Kill All Apps (first row, user-requested)
+// 0: Quick actions   — Add the widget (row 0), Clear All (row 1)
 // 1: Scan button + preamble
 // 2: targets
 // 3: Reclaim button
@@ -186,7 +187,7 @@
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 4; }
 
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s {
-    if (s == 0) return 1;                              // Kill All Apps
+    if (s == 0) return 2;                              // Add widget + Clear All
     if (s == 1) return 1;                              // Scan
     if (s == 2) return self.targets.count;             // Targets list
     return 1;                                           // Reclaim
@@ -200,7 +201,7 @@
 
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
     if (s == 0) {
-        return TBL(@"Clear All closes every app (TrollBox and its local Ad Blocking server excepted), empties the app switcher and restarts SpringBoard — system services are never touched. Also available from the TrollBox widget.");
+        return TBL(@"The widget puts Kill All and Clean up on your Home Screen. Clear All closes every app (TrollBox and its local Ad Blocking server excepted), empties the app switcher and restarts SpringBoard — system services are never touched.");
     }
     if (s == 1) {
         return TBL(@"iOS 14+ clears many of its own caches on demand — most "
@@ -225,7 +226,15 @@
     cell.textLabel.textColor = [TBTheme primaryText];
     cell.detailTextLabel.textColor = [TBTheme secondaryText];
 
-    if (ip.section == 0) {
+    if (ip.section == 0 && ip.row == 0) {
+        cell.textLabel.text = TBL(@"Add the widget");
+        cell.detailTextLabel.text = TBL(@"Kill All + Clean up from the Home Screen.");
+        cell.textLabel.textColor = [UIColor systemBlueColor];
+        cell.textLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+
+    } else if (ip.section == 0 && ip.row == 1) {
         cell.textLabel.text = TBL(@"Clear All");
         cell.detailTextLabel.text = TBL(@"Close every app and empty the app switcher.");
         cell.textLabel.textColor = [UIColor systemRedColor];
@@ -277,9 +286,32 @@
 
 - (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
     [tv deselectRowAtIndexPath:ip animated:YES];
-    if (ip.section == 0)      [self confirmKillAllApps];
+    if (ip.section == 0 && ip.row == 0) [self showAddWidgetHelp];
+    else if (ip.section == 0 && ip.row == 1) [self confirmKillAllApps];
     else if (ip.section == 1) [self doScan];
     else if (ip.section == 3 && self.scanned) [self doReclaim];
+}
+
+#pragma mark - Add widget
+
+- (void)showAddWidgetHelp {
+    UIAlertController *ac = [UIAlertController
+        alertControllerWithTitle:TBL(@"Add the TrollBox widget")
+                         message:TBL(@"iOS doesn't let an app add its own widget, so it's a few taps:\n\n1. Go to the Home Screen.\n2. Long-press an empty area, then tap + (top-left).\n3. Search for TrollBox and pick the medium size (the only one that shows both buttons).\n4. Tap Add Widget.\n\nThe widget's Kill All runs Clear All; Clean up runs the cleanup.")
+                  preferredStyle:UIAlertControllerStyleAlert];
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Go to Home Screen")
+                                           style:UIAlertActionStyleDefault
+                                         handler:^(UIAlertAction *a) {
+        // Suspend to the Home Screen so the user can long-press right away.
+        @try {
+            id app = [UIApplication sharedApplication];
+            if ([app respondsToSelector:@selector(suspend)]) {
+                ((void (*)(id, SEL))objc_msgSend)(app, @selector(suspend));
+            }
+        } @catch (NSException *e) {}
+    }]];
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:ac animated:YES completion:nil];
 }
 
 #pragma mark - Kill All Apps

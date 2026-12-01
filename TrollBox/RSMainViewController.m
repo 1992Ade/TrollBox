@@ -32,6 +32,7 @@ static const double kFactorMax = 1.5;
 @property (assign, nonatomic) double factor;
 @property (strong, nonatomic) UISlider *factorSlider;
 @property (strong, nonatomic) UILabel *factorReadout;
+@property (weak, nonatomic) UILabel *targetLabel;
 @property (strong, nonatomic) UISwitch *applySwitch;
 @property (strong, nonatomic) UISwitch *dontLockSwitch;
 @end
@@ -269,9 +270,14 @@ static const double kFactorMax = 1.5;
             BOOL ov = [RSMainViewController overrideActive];
             CGSize a = [RSMainViewController activeSize];
             cell.textLabel.text = TBL(@"Current");
-            cell.detailTextLabel.text = (ov && a.width > 0)
-                ? [NSString stringWithFormat:@"%d × %d  (%@)", (int)a.width, (int)a.height, TBL(@"TrollBox")]
-                : TBL(@"native");
+            if (ov && a.width > 0) {
+                cell.detailTextLabel.text = [NSString stringWithFormat:@"%d × %d  (%@)",
+                                             (int)a.width, (int)a.height, TBL(@"TrollBox")];
+            } else {
+                CGSize nat = [RSMainViewController nativeSize];
+                cell.detailTextLabel.text = [NSString stringWithFormat:@"%d × %d  (%@)",
+                                             (int)nat.width, (int)nat.height, TBL(@"native")];
+            }
         }
 
     } else if (ip.section == 1) {
@@ -279,10 +285,9 @@ static const double kFactorMax = 1.5;
 
     } else if (ip.section == 2) {
         if (ip.row == 0) {
-            CGSize t = [RSMainViewController targetForFactor:self.factor];
             cell.textLabel.text = TBL(@"Target");
-            cell.detailTextLabel.text = [NSString stringWithFormat:@"%d × %d  (×%.2f)",
-                                         (int)t.width, (int)t.height, self.factor];
+            self.targetLabel = cell.detailTextLabel;
+            [self updateTargetLabel];
         } else if (ip.row == 1) {
             cell.textLabel.text = TBL(@"Apply resolution");
             if (!self.applySwitch) {
@@ -335,6 +340,10 @@ static const double kFactorMax = 1.5;
     self.factorSlider.tintColor    = [UIColor systemBlueColor];
     [self.factorSlider addTarget:self action:@selector(didSlide:)
                  forControlEvents:UIControlEventValueChanged];
+    // Only when the finger lifts do we rebuild the section (its row count
+    // changes with "apply new target"), so dragging never reloads the table.
+    [self.factorSlider addTarget:self action:@selector(didEndSlide:)
+                 forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
 
     self.factorReadout = [[UILabel alloc] init];
     self.factorReadout.font = [UIFont monospacedDigitSystemFontOfSize:17 weight:UIFontWeightSemibold];
@@ -364,12 +373,23 @@ static const double kFactorMax = 1.5;
     ]];
 }
 
+- (void)updateTargetLabel {
+    CGSize t = [RSMainViewController targetForFactor:self.factor];
+    self.targetLabel.text = [NSString stringWithFormat:@"%d × %d  (×%.2f)",
+                             (int)t.width, (int)t.height, self.factor];
+}
+
 - (void)didSlide:(UISlider *)s {
     double v = round(s.value * 100.0) / 100.0;
     v = MAX(kFactorMin, MIN(kFactorMax, v));
     self.factor = v;
     [[NSUserDefaults standardUserDefaults] setDouble:v forKey:kFactorKey];
+    // Live, cheap updates only — no table reload while the finger is down.
     self.factorReadout.text = [NSString stringWithFormat:@"×%.2f", v];
+    [self updateTargetLabel];
+}
+
+- (void)didEndSlide:(UISlider *)s {
     [self.table reloadSections:[NSIndexSet indexSetWithIndex:2]
               withRowAnimation:UITableViewRowAnimationNone];
 }

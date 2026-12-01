@@ -78,6 +78,13 @@
 
     <!-- trollbox:// URL scheme, used by the Home Screen widget and Siri:
          trollbox://killall (Clear All) and trollbox://reclaim (cleanup). -->
+    <!-- LocSim (Andromeda) starts background location updates; iOS throws
+         NSInternalInconsistencyException at launch without this key. -->
+    <key>UIBackgroundModes</key>
+    <array>
+        <string>location</string>
+        <string>processing</string>
+    </array>
     <key>CFBundleURLTypes</key>
     <array>
         <dict>

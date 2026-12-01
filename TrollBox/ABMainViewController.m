@@ -47,6 +47,16 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
 
 @implementation ABMainViewController
 
++ (void)initialize {
+    if (self != [ABMainViewController class]) return;
+    // Local source is the recommended default: it's the only mode that can
+    // keep the blocklist current (manual Refresh re-downloads StevenBlack)
+    // regardless of the app's build date. registerDefaults only sets this
+    // for users who have never chosen a source, so existing installs keep
+    // whatever they picked.
+    [[NSUserDefaults standardUserDefaults] registerDefaults:@{ kABSourceLocalKey: @YES }];
+}
+
 - (instancetype)init {
     if ((self = [super initWithStyle:UITableViewStyleInsetGrouped])) {
     }
@@ -105,6 +115,19 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
     return d.length ? d : @"?";
 }
 
+// The date the list actually in use was built: the last StevenBlack refresh
+// if there was one, otherwise the bundled list's build date.
+- (NSString *)effectiveListDate {
+    NSDate *last = [[NSUserDefaults standardUserDefaults] objectForKey:kABLastRefreshDate];
+    if (last) {
+        NSDateFormatter *fmt = [[NSDateFormatter alloc] init];
+        fmt.dateStyle = NSDateFormatterMediumStyle;
+        fmt.timeStyle = NSDateFormatterNoStyle;
+        return [fmt stringFromDate:last];
+    }
+    return [self bundledListDate];
+}
+
 - (UISwitch *)switchOn:(BOOL)on {
     UISwitch *s = [[UISwitch alloc] init];
     s.on = on;
@@ -153,13 +176,16 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
         return TBL(@"• Allow Facebook/Instagram login: unblocks only graph.facebook.com + graph.instagram.com.\n• Block adult content: adds ~45 wildcard filters.\n• Block iOS updates: adds MYbloXX's tvOS Beta Software Profile payload, which silences Software Update. Reversible.");
     }
     if (s == 2) {
-        return TBL(@"OFF — GitHub: iOS downloads the list from TrollBox's GitHub release (updated by every build). Always available; GitHub only sees your IP address.\nON — Local: TrollBox serves the list from this iPhone (127.0.0.1), nothing leaves the device. The local server stops at every reboot: open TrollBox once after restarting your iPhone. Until then the network works without filtering.\nChanging the source requires re-installing the profile.");
+        return TBL(@"The profile only stores the address of the blocklist (a PAC — a small proxy auto-config script iOS re-reads periodically); the list itself lives at that address.\n\nON — Local (recommended): TrollBox serves the list from this iPhone (127.0.0.1), nothing leaves the device. You keep it current yourself with Refresh below — it re-downloads StevenBlack and the new list is used right away, with no need to reinstall the profile. That's why local stays up to date whatever the app's age. Catch: the local server stops at every reboot, so open TrollBox once after restarting (until then the network runs unfiltered). If a refresh can't reach StevenBlack, the last list stays in use.\n\nOFF — GitHub: iOS reads the PAC straight from TrollBox's GitHub release, so the profile depends on that repo staying online and the list is only as fresh as the last release. Always reachable, no on-device server; GitHub only sees your IP when iOS fetches the list.\n\nChanging the source (or a filter) re-reads a different address, so it requires reinstalling the profile.");
     }
     if (s == 3) {
         return TBL(@"iOS only accepts the Global HTTP Proxy payload on a supervised device. TrollBox spoofs supervision (same mechanism as the Supervise section).");
     }
+    if (s == 4) {
+        return TBL(@"Installing or removing the profile only takes effect after you restart your iPhone (same as MYbloXX). In local mode, open TrollBox once after the restart to relaunch the list server.");
+    }
     if (s == 5) {
-        return TBL(@"Refresh downloads the latest StevenBlack list and rebuilds the local list. Installing the profile always tries a refresh first.");
+        return TBL(@"Refresh is manual: it downloads the latest StevenBlack list and rebuilds the local list, used right away in local mode. Installing the profile also tries a refresh first. A refresh every week or two keeps the list fresh; even months-old lists still block the vast majority. If the download fails, the last list stays in use.");
     }
     return nil;
 }
@@ -174,13 +200,15 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
     if (ip.section == 0) {
         BOOL installed = [self isProfileInstalled];
         cell.textLabel.text = installed ? TBL(@"✅ Profile installed") : TBL(@"❌ No profile installed");
+        NSString *listLine = TBLF(@"List from %@", [self effectiveListDate]);
         if (installed && [self isLocalSource]) {
             BOOL up = [TBPACServer isRunning];
-            cell.detailTextLabel.text = [NSString stringWithFormat:@"%@\n%@", [self currentConfigurationSummary],
+            cell.detailTextLabel.text = [NSString stringWithFormat:@"%@\n%@\n%@", [self currentConfigurationSummary], listLine,
                 up ? TBL(@"Local list server running") : TBL(@"⚠️ Local list server stopped — reopen this screen to restart it")];
+        } else if (installed) {
+            cell.detailTextLabel.text = [NSString stringWithFormat:@"%@\n%@", [self currentConfigurationSummary], listLine];
         } else {
-            cell.detailTextLabel.text = installed ? [self currentConfigurationSummary]
-                                                  : TBL(@"Pick filters below, then tap Install.");
+            cell.detailTextLabel.text = TBL(@"Pick filters below, then tap Install.");
         }
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
 
@@ -376,61 +404,84 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
     return [bits componentsJoinedByString:@", "];
 }
 
+- (NSArray *)installedProfilesForScope:(int)scope on:(id)mc {
+    @try {
+        NSMethodSignature *sig = [mc methodSignatureForSelector:
+                                  @selector(installedProfilesWithScope:)];
+        if (!sig) return nil;
+        NSInvocation *inv = [NSInvocation invocationWithMethodSignature:sig];
+        inv.target = mc;
+        inv.selector = @selector(installedProfilesWithScope:);
+        [inv setArgument:&scope atIndex:2];
+        [inv invoke];
+        void *raw = NULL;
+        [inv getReturnValue:&raw];
+        NSArray *out = (__bridge NSArray *)raw;
+        return [out isKindOfClass:[NSArray class]] ? out : nil;
+    } @catch (NSException *e) {
+        return nil;
+    }
+}
+
+// Pulls an identifier out of whatever installedProfilesWithScope: returns —
+// across iOS 14/15/16 the element is sometimes an MCProfile (identifier /
+// profileIdentifier / payloadIdentifier), sometimes a plain dictionary.
+- (NSString *)identifierOfProfileObject:(id)prof {
+    for (NSString *sel in @[@"profileIdentifier", @"identifier", @"payloadIdentifier"]) {
+        @try {
+            if ([prof respondsToSelector:NSSelectorFromString(sel)]) {
+                id v = [prof performSelector:NSSelectorFromString(sel)];
+                if ([v isKindOfClass:[NSString class]]) return v;
+            }
+        } @catch (NSException *e) {}
+    }
+    @try {
+        if ([prof isKindOfClass:[NSDictionary class]]) {
+            for (NSString *k in @[@"PayloadIdentifier", @"ProfileIdentifier", @"identifier"]) {
+                id v = prof[k];
+                if ([v isKindOfClass:[NSString class]]) return v;
+            }
+        }
+    } @catch (NSException *e) {}
+    return nil;
+}
+
+- (BOOL)identifierIsOurs:(NSString *)ident {
+    return [ident isKindOfClass:[NSString class]] &&
+           ([ident isEqualToString:kABProfileIdentifier] ||
+            [ident isEqualToString:kABLegacyProfileIdentifier]);
+}
+
 - (BOOL)isProfileInstalled {
-    // Defensive: MCProfileConnection is private, its signature has drifted
-    // across iOS 14/15/16 and some entitlement-stripped builds don't honour
-    // the profiled-access entitlement. If any step of the probe throws, we
-    // just report "unknown → NO" instead of crashing the whole app the first
-    // time the user opens the Ad Blocking section.
+    // Our profile installs at PayloadScope = System, so a scope-0 (user)
+    // query misses it. Prefer installedProfileIdentifiers (scope-agnostic,
+    // returns NSString ids); fall back to querying BOTH user (0) and
+    // system (1) scopes and reading the id under its several possible names.
+    // Every private-API step is wrapped — on failure we report NO rather
+    // than crash the first time the section opens.
     @try {
         Class mcClass = NSClassFromString(@"MCProfileConnection");
-        if (!mcClass) return NO;
-        if (![mcClass respondsToSelector:@selector(sharedConnection)]) return NO;
-
+        if (!mcClass || ![mcClass respondsToSelector:@selector(sharedConnection)]) return NO;
         id mc = [mcClass sharedConnection];
         if (!mc) return NO;
-        if (![mc respondsToSelector:@selector(installedProfilesWithScope:)]) return NO;
 
-        NSArray *profiles = nil;
+        // 1) installedProfileIdentifiers → NSArray<NSString *>
         @try {
-            // Cast via NSInvocation so the private selector is callable
-            // without the compiler complaining about a missing declaration.
-            NSMethodSignature *sig = [mc methodSignatureForSelector:
-                                      @selector(installedProfilesWithScope:)];
-            if (!sig) return NO;
-            NSInvocation *inv = [NSInvocation invocationWithMethodSignature:sig];
-            inv.target = mc;
-            inv.selector = @selector(installedProfilesWithScope:);
-            int scope = 0;
-            [inv setArgument:&scope atIndex:2];
-            [inv invoke];
-            void *raw = NULL;
-            [inv getReturnValue:&raw];
-            profiles = (__bridge NSArray *)raw;
-        } @catch (NSException *e) {
-            NSLog(@"[TrollBox/AdBlock] installedProfilesWithScope: threw %@", e);
-            return NO;
-        }
-        if (![profiles isKindOfClass:[NSArray class]]) return NO;
-
-        for (id prof in profiles) {
-            NSString *ident = nil;
-            @try {
-                // valueForKey: throws NSUndefinedKeyException if the key is
-                // unknown — some profile objects in later iOS use different
-                // key names. Swallow and skip.
-                if ([prof respondsToSelector:NSSelectorFromString(@"profileIdentifier")]) {
-                    ident = [prof performSelector:NSSelectorFromString(@"profileIdentifier")];
-                } else {
-                    ident = [prof valueForKey:@"profileIdentifier"];
+            SEL idsSel = NSSelectorFromString(@"installedProfileIdentifiers");
+            if ([mc respondsToSelector:idsSel]) {
+                id ids = [mc performSelector:idsSel];
+                if ([ids isKindOfClass:[NSArray class]]) {
+                    for (id ident in ids) if ([self identifierIsOurs:ident]) return YES;
                 }
-            } @catch (NSException *e) {
-                continue;
             }
-            if ([ident isKindOfClass:[NSString class]] &&
-                ([ident isEqualToString:kABProfileIdentifier] ||
-                 [ident isEqualToString:kABLegacyProfileIdentifier])) {
-                return YES;
+        } @catch (NSException *e) {}
+
+        // 2) installedProfilesWithScope: for user + system
+        if ([mc respondsToSelector:@selector(installedProfilesWithScope:)]) {
+            for (int scope = 0; scope <= 1; scope++) {
+                for (id prof in [self installedProfilesForScope:scope on:mc]) {
+                    if ([self identifierIsOurs:[self identifierOfProfileObject:prof]]) return YES;
+                }
             }
         }
     } @catch (NSException *outer) {
@@ -518,7 +569,7 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
     //   2. Save to Files — user installs manually from Files afterwards.
     UIAlertController *choose = [UIAlertController
         alertControllerWithTitle:TBL(@"Install the Ad Blocking profile")
-                         message:TBL(@"1. Safari: TrollBox opens the profile in Safari, which sends it to Settings → Profile Downloaded.\n\n2. Save to Files: save the profile, then tap it in Files (at the root of On My iPhone) to install.")
+                         message:TBL(@"1. Safari: TrollBox opens the profile in Safari, which sends it to Settings → Profile Downloaded.\n\n2. Save to Files: save the profile, then tap it in Files (at the root of On My iPhone) to install.\n\nAfter installing in Settings, restart your iPhone — ad blocking only takes effect after a restart.")
                   preferredStyle:UIAlertControllerStyleActionSheet];
     [choose addAction:[UIAlertAction actionWithTitle:TBL(@"Safari")
                                                style:UIAlertActionStyleDefault
@@ -810,7 +861,7 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
     }
 
     [TBPACServer stop];
-    [self alert:TBL(@"Removed") message:TBL(@"Ad Blocking profile removed.")];
+    [self alert:TBL(@"Removed") message:TBL(@"Ad Blocking profile removed. Restart your iPhone for ad blocking to stop completely.")];
     [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:0]
                   withRowAnimation:UITableViewRowAnimationAutomatic];
 }
@@ -877,8 +928,9 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
                 [progress dismissViewControllerAnimated:YES completion:^{
                     if (error || !data.length) {
                         if (done) { done(NO); return; }
-                        [self alert:TBL(@"Download failed")
-                            message:error.localizedDescription ?: @"empty response"];
+                        [self alert:TBL(@"Update didn't happen")
+                            message:TBLF(@"Couldn't reach the StevenBlack server, so the list wasn't updated — the last list (from %@) stays in use.\n\n(%@)",
+                                         [self effectiveListDate], error.localizedDescription ?: TBL(@"empty response"))];
                         return;
                     }
                     BOOL ok = [self mergeStevenBlackData:data quiet:(done != nil)];

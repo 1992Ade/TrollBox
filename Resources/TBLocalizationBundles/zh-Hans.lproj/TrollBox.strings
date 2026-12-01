@@ -516,3 +516,52 @@
 "MobileWiFi framework unavailable — check wifi.manager-access entitlement." = "MobileWiFi 框架不可用 — 请检查 wifi.manager-access 权限。";
 "WiFiManagerClientCreate returned NULL." = "WiFiManagerClientCreate 返回了 NULL。";
 "No saved networks" = "没有已存储的网络";
+
+/* 2.1.1 — keys are the English UI text. */
+"Port of Muffinstore (mineek) + MinimumOSVersion patcher. Uses iOS's native Store download flow (SKUIItemStateCenter) via your active Apple ID session — TrollBox never sees your password. Version history from apis.bilin.eu.org." = "Muffinstore（mineek）移植 + MinimumOSVersion 修补器。通过你当前登录的 Apple ID 使用 App Store 原生下载流程（SKUIItemStateCenter）——TrollBox 永远看不到你的密码。版本历史来自 apis.bilin.eu.org。";
+"Pick a .ipa already on your device (Files → Downloads). TrollBox patches its MinimumOSVersion and shares the result to TrollStore for install.\n\nRealistic success rates after a MinimumOSVersion patch (for apps 1 iOS major above):\n  • WebView wrappers (Instagram, X, banking…) : ~95 %\n  • UIKit classics                             : ~60 %\n  • Recent SwiftUI                             : ~30 %\n  • Games / AR / Core ML                       : ~10 %\n  • Apple system apps                          :   ~0 %\n2 majors above: divide by three. 3+ above: forget it." = "选择设备上已有的 .ipa（文件 → 下载）。TrollBox 会修补它的 MinimumOSVersion，并把结果分享给 TrollStore 安装。\n\n修补 MinimumOSVersion 后的实际成功率（应用要求的 iOS 高出 1 个大版本）：\n  • WebView 套壳应用（Instagram、X、银行…）：~95 %\n  • 经典 UIKit 应用                        ：~60 %\n  • 较新的 SwiftUI 应用                    ：~30 %\n  • 游戏 / AR / Core ML                    ：~10 %\n  • Apple 系统应用                         ：  ~0 %\n高出 2 个大版本：再除以三。高出 3 个及以上：别想了。";
+"Add to purchases, then pick a version. Patch an IPA at the bottom." = "先添加到已购项目，再选择版本。修补 IPA 在页面底部。";
+"Installing or removing the profile only takes effect after you restart your iPhone (same as MYbloXX). In local mode, open TrollBox once after the restart to relaunch the list server." = "安装或移除描述文件需要重启 iPhone 后才会生效（与 MYbloXX 相同）。本地模式下，重启后请打开一次 TrollBox 以重新启动列表服务器。";
+"1. Safari: TrollBox opens the profile in Safari, which sends it to Settings → Profile Downloaded.\n\n2. Save to Files: save the profile, then tap it in Files (at the root of On My iPhone) to install.\n\nAfter installing in Settings, restart your iPhone — ad blocking only takes effect after a restart." = "1. Safari：TrollBox 在 Safari 中打开描述文件，Safari 会将其发送到 设置 → 已下载描述文件。\n\n2. 存储到“文件”：保存描述文件，然后在“文件”中（“我的 iPhone”根目录）点按它进行安装。\n\n在设置中安装后，请重启 iPhone——广告拦截需重启后才会生效。";
+"Ad Blocking profile removed. Restart your iPhone for ad blocking to stop completely." = "广告拦截描述文件已移除。请重启 iPhone 以彻底停止拦截。";
+"Removes this network from the saved list. If iCloud Keychain is on, it may come back from your other Apple devices." = "将此网络从已存储列表中移除。如果开启了 iCloud 钥匙串，它可能会从你的其他 Apple 设备同步回来。";
+"Delete this network" = "删除此网络";
+"Delete \"%@\"?" = "删除“%@”？";
+"This removes the network from the saved list." = "该网络将从已存储列表中移除。";
+"Delete" = "删除";
+"Delete failed" = "删除失败";
+"The network couldn't be removed. It may need an active Wi-Fi connection." = "无法移除该网络。可能需要处于已连接的 Wi-Fi 状态。";
+"Number colour" = "数字颜色";
+"The number colour is applied by a small SpringBoard tweak, installed on Apply." = "数字颜色由一个小型 SpringBoard 插件实现，点按“应用”时安装。";
+"Number colour requires an active jailbreak (SpringBoard tweak). Without it, only the badge background changes." = "数字颜色需要已激活的越狱（SpringBoard 插件）。没有越狱时只会更改角标背景。";
+"Number colour not applied: it requires an active jailbreak." = "数字颜色未应用：需要已激活的越狱。";
+"Number colour tweak install failed: %@" = "数字颜色插件安装失败：%@";
+"Respring kills SpringBoard immediately — pending visual changes are picked up on the next launch." = "Respring 会立即结束 SpringBoard——尚未生效的外观更改会在下次启动时应用。";
+"The widget puts Kill All and Clean up on your Home Screen. Clear All closes every app (TrollBox and its local Ad Blocking server excepted), empties the app switcher and restarts SpringBoard — system services are never touched." = "该小组件会在主屏幕上放置 Kill All 和 Clean up。“全部关闭”会关闭所有应用（TrollBox 及其本地广告拦截服务器除外）、清空应用切换器并重启 SpringBoard——绝不触碰系统服务。";
+"Add the widget" = "添加小组件";
+"Kill All + Clean up from the Home Screen." = "在主屏幕上使用 Kill All + Clean up。";
+"Add the TrollBox widget" = "添加 TrollBox 小组件";
+"iOS doesn't let an app add its own widget, so it's a few taps:\n\n1. Go to the Home Screen.\n2. Long-press an empty area, then tap + (top-left).\n3. Search for TrollBox and pick the medium size (the only one that shows both buttons).\n4. Tap Add Widget.\n\nThe widget's Kill All runs Clear All; Clean up runs the cleanup." = "iOS 不允许应用自行添加小组件，所以需要几步操作：\n\n1. 回到主屏幕。\n2. 长按空白处，然后点按左上角的 +。\n3. 搜索 TrollBox 并选择中号尺寸（只有它会显示两个按钮）。\n4. 点按“添加小组件”。\n\n小组件的 Kill All 会执行“全部关闭”；Clean up 会执行清理。";
+"Go to Home Screen" = "前往主屏幕";
+"Injection runs with TrollStore (no jailbreak needed). TrollBox ships its own signing tools and CydiaSubstrate, writes the target app's Frameworks as root and re-signs the executable. Tweaks that need Substrate get it bundled automatically." = "注入通过 TrollStore 运行（无需越狱）。TrollBox 自带签名工具和 CydiaSubstrate，以 root 身份写入目标应用的 Frameworks 目录并重新签名可执行文件。需要 Substrate 的插件会自动附带它。";
+"Screenshot bypass" = "截屏保护绕过";
+"Control Center" = "控制中心";
+"Tweak loaded in SpringBoard." = "插件已加载到 SpringBoard。";
+"Tweak not loaded in SpringBoard yet — install a feature below and respring." = "插件尚未加载到 SpringBoard——请在下方开启一项功能并 respring。";
+"Last swipe capture: %lds ago." = "上次滑动截屏：%ld 秒前。";
+"Test capture asks SpringBoard to capture the screen — use it inside a protected app to check the bypass." = "测试截屏会让 SpringBoard 截取屏幕——请在受保护的应用中使用它来检查绕过效果。";
+"Experimental. ON installs the tweak and neutralises the content-protection flag in apps, so an ordinary Power + Home screenshot and screen recording capture the content again. Apps that protect content another way are unaffected. A respring applies it." = "实验性功能。开启后会安装插件，并在应用中解除内容保护标记，使普通的电源键 + 主屏幕键截屏和屏幕录制可以重新捕获内容。用其他方式保护内容的应用不受影响。Respring 后生效。";
+"An N-finger swipe takes an unprotected screenshot from any app (handy when the bypass is off). Uses the same tweak." = "用 N 根手指滑动即可在任意应用中截取不受保护的屏幕（绕过关闭时也很方便）。使用同一个插件。";
+"Distance: how far the fingers travel. Edge exclusion: touches starting this close to an edge are ignored. Landing window: all fingers must land within this time. Cooldown: minimum time between two captures." = "距离：手指滑动的长度。边缘排除：从离边缘这么近处开始的触摸会被忽略。手指落下时间窗：所有手指必须在此时间内落下。触发冷却时间：两次截屏之间的最短间隔。";
+"Capture and Record tiles for Control Center. If they don't appear after a respring, add them in Settings → Control Center; if the list is empty there, install a Control Center module loader (e.g. CCSupport) from your package manager." = "控制中心的截屏和录屏模块。如果 respring 后没有出现，请在 设置 → 控制中心 中添加；如果那里的列表为空，请从你的包管理器安装控制中心模块加载器（例如 CCSupport）。";
+"Bypass screenshot protection" = "绕过截屏保护";
+"Capture requested" = "已请求截屏";
+"SpringBoard captured the screen and saved it to Photos. To test the bypass, turn Bypass ON, respring, open a protected app and use Power + Home or the swipe there." = "SpringBoard 已截取屏幕并存入“照片”。要测试绕过效果，请开启它、执行 respring，然后打开受保护的应用，在其中使用电源键 + 主屏幕键或滑动截屏。";
+
+/* 2.1.1b — keys are the English UI text. */
+"The profile only stores the address of the blocklist (a PAC — a small proxy auto-config script iOS re-reads periodically); the list itself lives at that address.\n\nON — Local (recommended): TrollBox serves the list from this iPhone (127.0.0.1), nothing leaves the device. You keep it current yourself with Refresh below — it re-downloads StevenBlack and the new list is used right away, with no need to reinstall the profile. That's why local stays up to date whatever the app's age. Catch: the local server stops at every reboot, so open TrollBox once after restarting (until then the network runs unfiltered). If a refresh can't reach StevenBlack, the last list stays in use.\n\nOFF — GitHub: iOS reads the PAC straight from TrollBox's GitHub release, so the profile depends on that repo staying online and the list is only as fresh as the last release. Always reachable, no on-device server; GitHub only sees your IP when iOS fetches the list.\n\nChanging the source (or a filter) re-reads a different address, so it requires reinstalling the profile." = "描述文件只保存拦截列表的地址（一个 PAC——iOS 会定期重新读取的小型代理自动配置脚本）；列表本身位于该地址。\n\n开启——本地（推荐）：TrollBox 从本机（127.0.0.1）提供列表，任何数据都不离开设备。你自己用下方的“刷新”保持更新——它会重新下载 StevenBlack，新列表立即生效，无需重装描述文件。所以无论应用有多旧，本地模式都能保持最新。注意：本地服务器在每次重启后会停止，因此重启后请打开一次 TrollBox（在此之前网络不过滤）。若刷新无法连接 StevenBlack，则继续使用上一份列表。\n\n关闭——GitHub：iOS 直接从 TrollBox 的 GitHub 发行版读取 PAC，因此描述文件依赖该仓库在线，列表的新鲜度仅取决于最近一次发行。始终可达、无需本机服务器；iOS 下载列表时 GitHub 只能看到你的 IP。\n\n更改来源（或某个过滤项）会读取不同的地址，因此需要重装描述文件。";
+"Refresh is manual: it downloads the latest StevenBlack list and rebuilds the local list, used right away in local mode. Installing the profile also tries a refresh first. A refresh every week or two keeps the list fresh; even months-old lists still block the vast majority. If the download fails, the last list stays in use." = "刷新是手动的：它下载最新的 StevenBlack 列表并重建本地列表，本地模式下立即生效。安装描述文件也会先尝试刷新。每一到两周刷新一次即可保持列表新鲜；即使是几个月前的列表也能拦截绝大多数。若下载失败，则继续使用上一份列表。";
+"List from %@" = "列表日期：%@";
+"Update didn't happen" = "未进行更新";
+"Couldn't reach the StevenBlack server, so the list wasn't updated — the last list (from %@) stays in use.\n\n(%@)" = "无法连接 StevenBlack 服务器，列表未更新——继续使用上一份列表（%@）。\n\n(%@)";
+"empty response" = "空响应";

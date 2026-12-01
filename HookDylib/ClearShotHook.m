@@ -191,6 +191,9 @@ static void csh_replacement(id self, SEL _cmd, id arg1) {
 #define CSH_NOTIFY_CAPTURE "com.rockylabs.trollbox.clearshot.capture"
 #define CSH_NOTIFY_PREFS   "com.rockylabs.trollbox.clearshot.prefs"
 #define CSH_NOTIFY_STATE   "com.rockylabs.trollbox.clearshot.swipestate"
+#define CSH_NOTIFY_SB_ALIVE "com.rockylabs.trollbox.clearshot.sbalive"
+#define CSH_NOTIFY_APP_PING "com.rockylabs.trollbox.clearshot.appping"
+#define CSH_NOTIFY_LASTSWIPE "com.rockylabs.trollbox.clearshot.lastswipe"
 
 static BOOL csh_pref_bool(CFStringRef key, BOOL dflt) {
     CFPreferencesAppSynchronize(CSH_PREFS_DOMAIN);
@@ -273,6 +276,11 @@ static void csh_publish_swipe_state(void) {
 }
 
 static void csh_capture_now(void) {
+    static int _swtok = -1;
+    if (_swtok >= 0 || notify_register_check(CSH_NOTIFY_LASTSWIPE, &_swtok) == NOTIFY_STATUS_OK) {
+        notify_set_state(_swtok, (uint64_t)time(NULL));
+        notify_post(CSH_NOTIFY_LASTSWIPE);
+    }
     dispatch_async(dispatch_get_main_queue(), ^{
         @try {
             UIImage *img = csh_capture();
@@ -284,34 +292,76 @@ static void csh_capture_now(void) {
     });
 }
 
-static void csh_springboard_init(void) {
-    // Power+Home bypass (default ON when the tweak is installed).
-    if (csh_pref_bool(CFSTR("TBCSBypassPowerHome"), YES)) {
-        Class smClass = NSClassFromString(@"SBScreenshotManager");
-        BOOL hooked = NO;
-        for (NSString *name in csh_candidates()) {
-            if (!smClass) break;
-            Method m = class_getInstanceMethod(smClass, NSSelectorFromString(name));
-            if (!m) continue;
-            method_setImplementation(m, (IMP)csh_replacement);
-            NSLog(@"[ClearShotHook] hooked -[SBScreenshotManager %@]", name);
-            hooked = YES;
-            break;
+// Best-effort Control Center module loader (CCSupport-style). SpringBoard
+// only reads modules from /System/Library/ControlCenter/Bundles, so we add
+// the jbroot Bundles directory (where CSInstaller puts Capture/Record) to
+// CCSModuleRepository if that private class exposes a directory list on
+// this iOS. If it doesn't match, nothing breaks — the modules simply won't
+// appear and the UI tells the user to install a CC module loader.
+static void csh_load_cc_modules(void) {
+    @try {
+        NSString *jbRoot = nil;
+        for (NSString *parent in @[@"/var/containers/Bundle/Application",
+                                   @"/var/mobile/Containers/Shared/AppGroup"]) {
+            for (NSString *e in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:parent error:nil]) {
+                if ([e hasPrefix:@".jbroot-"]) { jbRoot = [parent stringByAppendingPathComponent:e]; break; }
+            }
+            if (jbRoot) break;
         }
-        if (!hooked) NSLog(@"[ClearShotHook] no SBScreenshotManager candidate matched");
+        if (!jbRoot && [[NSFileManager defaultManager] fileExistsAtPath:@"/var/jb"]) jbRoot = @"/var/jb";
+        if (!jbRoot) return;
+        NSString *dir = [jbRoot stringByAppendingPathComponent:@"Library/ControlCenter/Bundles"];
+        if (![[NSFileManager defaultManager] fileExistsAtPath:dir]) return;
+
+        Class repo = NSClassFromString(@"CCSModuleRepository");
+        if (!repo) return;
+        // Append our directory to whatever directory list the repository keeps.
+        for (NSString *key in @[@"_bundleDirectoryPaths", @"_moduleDirectoryPaths",
+                                @"bundleDirectoryPaths", @"moduleDirectoryPaths"]) {
+            @try {
+                if ([repo respondsToSelector:NSSelectorFromString(key)]) {
+                    id cur = [repo valueForKey:key];
+                    if ([cur isKindOfClass:[NSArray class]] && ![cur containsObject:dir]) {
+                        [repo setValue:[cur arrayByAddingObject:dir] forKey:key];
+                        NSLog(@"[ClearShotHook] CC bundles dir added via %@", key);
+                    }
+                }
+            } @catch (NSException *e) {}
+        }
+    } @catch (NSException *e) {
+        NSLog(@"[ClearShotHook] CC loader threw: %@", e);
     }
+}
+
+static int csh_sb_alive_token = -1;
+static void csh_sb_heartbeat(void) {
+    if (csh_sb_alive_token < 0 &&
+        notify_register_check(CSH_NOTIFY_SB_ALIVE, &csh_sb_alive_token) != NOTIFY_STATUS_OK) return;
+    notify_set_state(csh_sb_alive_token, (uint64_t)time(NULL));
+    notify_post(CSH_NOTIFY_SB_ALIVE);
+}
+
+static void csh_springboard_init(void) {
+    // Control Center modules (Capture / Record).
+    csh_load_cc_modules();
 
     // Swipe → capture bridge.
     int tok;
     notify_register_dispatch(CSH_NOTIFY_CAPTURE, &tok, dispatch_get_main_queue(), ^(int t) {
         csh_capture_now();
     });
-    // TrollBox posts this after changing a ClearShot setting.
     int tok2;
     notify_register_dispatch(CSH_NOTIFY_PREFS, &tok2, dispatch_get_main_queue(), ^(int t) {
         csh_publish_swipe_state();
     });
     csh_publish_swipe_state();
+
+    // Heartbeat so the app can show "tweak loaded in SpringBoard".
+    csh_sb_heartbeat();
+    int tok3;
+    notify_register_dispatch(CSH_NOTIFY_APP_PING, &tok3, dispatch_get_main_queue(), ^(int t) {
+        csh_sb_heartbeat();
+    });
 }
 
 // ----------------------------------------------------------------------------
@@ -414,6 +464,9 @@ static void csh_sendEvent(id self, SEL _cmd, UIEvent *event) {
     csh_orig_sendEvent(self, _cmd, event);
 }
 
+static void csh_install_bypass(void);
+static void csh_app_ping(void);
+
 static void csh_app_init(void) {
     csh_app_refresh_params();
     int tok;
@@ -422,6 +475,48 @@ static void csh_app_init(void) {
     });
     Method m = class_getInstanceMethod([UIApplication class], @selector(sendEvent:));
     if (m) csh_orig_sendEvent = (void (*)(id, SEL, UIEvent *))method_setImplementation(m, (IMP)csh_sendEvent);
+    csh_install_bypass();
+    csh_app_ping();
+}
+
+// ----------------------------------------------------------------------------
+// Screenshot-protection bypass (app side, opt-in).
+//
+// Some apps exclude parts of their UI from screen capture by setting a
+// private "disable update" mask on a view/layer, which the render server
+// honours (the user sees the app frame but a black content area). When the
+// user turns the bypass ON, we force that mask back to 0 so an ordinary
+// screenshot or screen recording captures the content again. Experimental:
+// apps that protect content another way are unaffected. Guarded so a
+// mismatch can never crash the host app.
+// ----------------------------------------------------------------------------
+static BOOL csh_bypass_enabled(void) {
+    return csh_pref_bool(CFSTR("TBCSBypassSecure"), NO);
+}
+
+static void (*csh_orig_setDisableUpdateMask)(id, SEL, NSUInteger) = NULL;
+static void csh_setDisableUpdateMask(id self, SEL _cmd, NSUInteger mask) {
+    if (csh_bypass_enabled()) mask = 0;
+    if (csh_orig_setDisableUpdateMask) csh_orig_setDisableUpdateMask(self, _cmd, mask);
+}
+
+static void csh_install_bypass(void) {
+    @try {
+        SEL sel = NSSelectorFromString(@"_setDisableUpdateMask:");
+        Method m = class_getInstanceMethod([UIView class], sel);
+        if (m) {
+            csh_orig_setDisableUpdateMask = (void (*)(id, SEL, NSUInteger))method_getImplementation(m);
+            method_setImplementation(m, (IMP)csh_setDisableUpdateMask);
+            NSLog(@"[ClearShotHook] secure-content hook installed");
+        }
+    } @catch (NSException *e) {
+        NSLog(@"[ClearShotHook] bypass install threw: %@", e);
+    }
+}
+
+// App heartbeat so SpringBoard / the app can report how many apps loaded us.
+static void csh_app_ping(void) {
+    @try { notify_post(CSH_NOTIFY_APP_PING); } @catch (NSException *e) {}
 }
 
 // ----------------------------------------------------------------------------
