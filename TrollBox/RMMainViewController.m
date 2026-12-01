@@ -235,7 +235,7 @@
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;
 
     } else if (ip.section == 0 && ip.row == 1) {
-        cell.textLabel.text = TBL(@"Clear All");
+        cell.textLabel.text = TBL(@"Close all apps");
         cell.detailTextLabel.text = TBL(@"Close every app and empty the app switcher.");
         cell.textLabel.textColor = [UIColor systemRedColor];
         cell.textLabel.textAlignment = NSTextAlignmentLeft;
@@ -318,12 +318,12 @@
 
 - (void)confirmKillAllApps {
     UIAlertController *ac = [UIAlertController
-        alertControllerWithTitle:TBL(@"Clear All")
+        alertControllerWithTitle:TBL(@"Close all apps")
                          message:TBL(@"Close every app, empty the app switcher and restart SpringBoard (the screen goes black for a few seconds).")
                   preferredStyle:UIAlertControllerStyleAlert];
     [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Cancel")
                                            style:UIAlertActionStyleCancel handler:nil]];
-    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Clear All")
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Close all apps")
                                            style:UIAlertActionStyleDestructive
                                          handler:^(UIAlertAction *a) {
         // Same sequence as the widget's Kill All (trollbox://killall).

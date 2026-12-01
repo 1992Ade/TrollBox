@@ -576,3 +576,4 @@
 "The screen restarts for a few seconds. TrollBox keeps this resolution and re-applies it after each reboot. If the result is unusable, reboot: the native resolution comes back, then tap Reset before re-opening." = "La pantalla se reinicia unos segundos. TrollBox conserva esta resolución y la reaplica tras cada reinicio. Si el resultado es inutilizable, reinicia: la resolución nativa vuelve, luego toca Reset antes de reabrir.";
 "Reset to native" = "Volver a la nativa";
 "The screen restarts to restore the native resolution." = "La pantalla se reinicia para restaurar la resolución nativa.";
+"Close all apps" = "Cerrar todas las apps";

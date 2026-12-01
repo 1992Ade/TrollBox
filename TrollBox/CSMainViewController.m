@@ -68,6 +68,27 @@ static NSString * const kSwipeCooldownKey = @"TBCSSwipeCooldown";
     self.table.dataSource = self;
     self.table.delegate = self;
     [self.view addSubview:self.table];
+    [self installIntroHeader];
+}
+
+// The section description goes in the table header (above section 0), so the
+// jailbreak banner can be section 0's header on its own — rendered exactly
+// like SpringBoard Tweaks (a wrapper view threw its right margin / spacing off).
+- (void)installIntroHeader {
+    CGFloat w = self.view.bounds.size.width;
+    UILabel *intro = [[UILabel alloc] init];
+    intro.text = TBL(@"Screenshots and screen recordings that ignore the \"forbidden screenshot\" protection used by banking, authentication and messaging apps.");
+    intro.numberOfLines = 0;
+    intro.font = [UIFont systemFontOfSize:13];
+    intro.textColor = [TBTheme secondaryText];
+    intro.textAlignment = NSTextAlignmentJustified;
+    CGFloat iw = w - 40;
+    CGFloat h = ceil([intro sizeThatFits:CGSizeMake(iw, CGFLOAT_MAX)].height);
+    intro.frame = CGRectMake(20, 10, iw, h);
+    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, w, h + 18)];
+    header.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    [header addSubview:intro];
+    self.table.tableHeaderView = header;
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -151,28 +172,12 @@ static NSString * const kSwipeCooldownKey = @"TBCSSwipeCooldown";
 
 - (UIView *)tableView:(UITableView *)tv viewForHeaderInSection:(NSInteger)s {
     if (s != 0) return nil;
-    UIView *wrap = [[UIView alloc] init];
-    UILabel *intro = [[UILabel alloc] init];
-    intro.text = TBL(@"Screenshots and screen recordings that ignore the \"forbidden screenshot\" protection used by banking, authentication and messaging apps.");
-    intro.numberOfLines = 0;
-    intro.font = [UIFont systemFontOfSize:13];
-    intro.textColor = [TBTheme secondaryText];
-    intro.textAlignment = NSTextAlignmentJustified;
-    CGFloat w = tv.bounds.size.width - 40;
-    CGSize fit = [intro sizeThatFits:CGSizeMake(w, CGFLOAT_MAX)];
-    intro.frame = CGRectMake(20, 8, w, ceil(fit.height));
-
-    TBJailbreakBanner *b = [TBJailbreakBanner bannerWithWidth:tv.bounds.size.width];
-    CGRect bf = b.frame; bf.origin.y = CGRectGetMaxY(intro.frame); b.frame = bf;
-
-    [wrap addSubview:intro]; [wrap addSubview:b];
-    wrap.frame = CGRectMake(0, 0, tv.bounds.size.width, CGRectGetMaxY(bf) + 4);
-    return wrap;
+    return [TBJailbreakBanner bannerWithWidth:tv.bounds.size.width];
 }
 
 - (CGFloat)tableView:(UITableView *)tv heightForHeaderInSection:(NSInteger)s {
     if (s != 0) return UITableViewAutomaticDimension;
-    return [self tableView:tv viewForHeaderInSection:0].frame.size.height;
+    return [TBJailbreakBanner bannerWithWidth:tv.bounds.size.width].frame.size.height;
 }
 
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {

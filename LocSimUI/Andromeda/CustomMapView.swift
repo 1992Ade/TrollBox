@@ -41,27 +41,12 @@ struct CustomMapView: UIViewRepresentable {
         mapView.addGestureRecognizer(tapRecognizer)
 
         // ---- TrollBox additions (not in Andromeda) ----------------------
-        // Long-press drops a pin at the pressed spot and simulates there.
+        // Long-press drops a pin at the pressed spot and sets the chosen point.
         let longPress = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleLongPress(_:)))
         mapView.addGestureRecognizer(longPress)
-        // Recenter button: zooms on the blue dot (current position).
-        let recenter = UIButton(type: .system)
-        recenter.setImage(UIImage(systemName: "location.fill"), for: .normal)
-        recenter.backgroundColor = UIColor.systemBackground.withAlphaComponent(0.9)
-        recenter.layer.cornerRadius = 22
-        recenter.layer.shadowColor = UIColor.black.cgColor
-        recenter.layer.shadowOpacity = 0.15
-        recenter.layer.shadowRadius = 6
-        recenter.translatesAutoresizingMaskIntoConstraints = false
-        recenter.addTarget(context.coordinator, action: #selector(Coordinator.handleRecenter(_:)), for: .touchUpInside)
-        mapView.addSubview(recenter)
-        NSLayoutConstraint.activate([
-            recenter.widthAnchor.constraint(equalToConstant: 44),
-            recenter.heightAnchor.constraint(equalToConstant: 44),
-            // Bottom-right (user preference).
-            recenter.trailingAnchor.constraint(equalTo: mapView.safeAreaLayoutGuide.trailingAnchor, constant: -16),
-            recenter.bottomAnchor.constraint(equalTo: mapView.safeAreaLayoutGuide.bottomAnchor, constant: -16),
-        ])
+        // The spoof / favourites controls live in the SwiftUI layer above the
+        // map (LocSimView) so they consume their own taps and never register as
+        // a map tap — the old in-map recenter UIButton let taps fall through.
         context.coordinator.mapView = mapView
 
         // Ask for location permission as soon as LocSim opens, so the blue dot
@@ -144,6 +129,11 @@ struct CustomMapView: UIViewRepresentable {
                 context.coordinator.movingAnnotation = nil
             }
         }
+
+        // When the chosen point is cleared (spoof stopped), remove its pin.
+        if tappedCoordinate == nil {
+            context.coordinator.clearPin()
+        }
     }
 
     func makeCoordinator() -> Coordinator {
@@ -164,34 +154,37 @@ struct CustomMapView: UIViewRepresentable {
             self.parent = parent
         }
 
-        @objc func handleTap(_ gesture: UITapGestureRecognizer) {
-            let mapView = gesture.view as! MKMapView
-            let touchPoint = gesture.location(in: mapView)
-            let coordinate = mapView.convert(touchPoint, toCoordinateFrom: mapView)
-            parent.tappedCoordinate = EquatableCoordinate(coordinate: coordinate)
-        }
-
-        // TrollBox addition: long-press → pin + simulate at that spot.
-        @objc func handleLongPress(_ gesture: UILongPressGestureRecognizer) {
-            guard gesture.state == .began, let mapView = gesture.view as? MKMapView else { return }
-            let coordinate = mapView.convert(gesture.location(in: mapView), toCoordinateFrom: mapView)
+        // Drop (or move) the chosen-point pin and publish the coordinate.
+        func dropPin(on mapView: MKMapView, at coordinate: CLLocationCoordinate2D) {
             if let old = droppedPin { mapView.removeAnnotation(old) }
             let pin = MKPointAnnotation()
             pin.coordinate = coordinate
             pin.title = String(format: "%.5f, %.5f", coordinate.latitude, coordinate.longitude)
             mapView.addAnnotation(pin)
             droppedPin = pin
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             parent.tappedCoordinate = EquatableCoordinate(coordinate: coordinate)
         }
 
-        // TrollBox addition: recenter on the blue dot.
-        @objc func handleRecenter(_ sender: UIButton) {
-            guard let mapView = mapView else { return }
-            guard let loc = mapView.userLocation.location ?? CLLocationManager().location else {
-                UIApplication.shared.alert(title: "Location", body: "No position fix yet. Try again in a few seconds.")
-                return
-            }
+        // Clear the chosen-point pin (called when the spoof stops).
+        func clearPin() {
+            if let old = droppedPin, let mv = mapView { mv.removeAnnotation(old) }
+            droppedPin = nil
+        }
+
+        @objc func handleTap(_ gesture: UITapGestureRecognizer) {
+            let mapView = gesture.view as! MKMapView
+            let coordinate = mapView.convert(gesture.location(in: mapView), toCoordinateFrom: mapView)
+            dropPin(on: mapView, at: coordinate)
+        }
+
+        // Long-press → pin at the pressed spot (haptic), same as a tap.
+        @objc func handleLongPress(_ gesture: UILongPressGestureRecognizer) {
+            guard gesture.state == .began, let mapView = gesture.view as? MKMapView else { return }
+            let coordinate = mapView.convert(gesture.location(in: mapView), toCoordinateFrom: mapView)
+            dropPin(on: mapView, at: coordinate)
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        }
+
             let region = MKCoordinateRegion(center: loc.coordinate, latitudinalMeters: 500, longitudinalMeters: 500)
             mapView.setRegion(region, animated: true)
         }

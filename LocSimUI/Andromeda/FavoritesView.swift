@@ -7,7 +7,6 @@
 
 import SwiftUI
 import MapKit
-// import AlertKit — vendored into this module (LocSimUI/AlertKit)
 
 struct FavoritesView: View {
     @Binding var isPresented: Bool
@@ -156,15 +155,11 @@ struct FavoritesView: View {
         bookmarks = BookMarkRetrieve()
         newName = ""
         showAddSheet = false
-        AlertKitAPI.present(title: "Saved!", icon: .done, style: .iOS17AppleMusic, haptic: .success)
     }
-    
+
     private func deleteBookmark(at offsets: IndexSet) {
-        var allBookmarks = BookMarkRetrieve()
-        allBookmarks.remove(atOffsets: offsets)
-        let sharedUserDefaults = UserDefaults(suiteName: sharedUserDefaultsSuiteName)
-        sharedUserDefaults?.set(allBookmarks, forKey: "bookmarks")
-        bookmarks = allBookmarks
+        for idx in offsets.sorted(by: >) { BookMarkDeleteAt(idx) }
+        bookmarks = BookMarkRetrieve()
     }
     
     private func categoryColor(for name: String) -> Color {

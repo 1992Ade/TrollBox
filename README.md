@@ -56,15 +56,20 @@ How TrollBox detects a jailbreak (About Device → Diagnostics → Jailbreak):
 
 ## Sections
 
-### LocSim — Andromeda's LocSim
-The LocSim screen of [Andromeda](https://github.com/Son3ra1n/Andromeda)
-(son3ra1n, GPL-3.0), **reused as-is** — map, floating quick menu (joystick,
-timer, altitude, routes, GPX, app profiles, bookmarks, favourites), pop-up
-alerts by [AlertKit](https://github.com/sparrowcode/AlertKit). TrollBox only
-adds a **recenter button** (zooms on the blue dot) and a **long-press pin**
-(drops a pin and simulates there). Built into `TrollBox.app/Frameworks/LocSimUI.dylib`
-(iOS 15+, like Andromeda); on iOS 14 the older built-in LocSim is used.
-See `LocSimUI/README.md` for exactly what was copied.
+### LocSim — Andromeda's LocSim, simplified
+Built on the LocSim screen of
+[Andromeda](https://github.com/Son3ra1n/Andromeda) (son3ra1n, GPL-3.0), but
+**deliberately simplified to one job: spoofing a single fixed location**.
+Tap or long-press the map to choose a point (a pin drops); the big button's
+blue arrow turns into a **red square** while the spoof runs, tap again to stop
+(the pin clears). A **star** opens saved favourites and the **+** saves the
+current point (favourites persist in TrollBox's own storage). Faking a
+*moving route* (joystick, routes, GPX, altitude, auto-stop timer) is a very
+specific need that **Andromeda already does well — use
+[Andromeda](https://github.com/Son3ra1n/Andromeda) for that**; those screens,
+and their AlertKit dependency, were removed here. Built into
+`TrollBox.app/Frameworks/LocSimUI.dylib` (iOS 15+, like Andromeda); on iOS 14
+the older built-in LocSim is used. See `LocSimUI/README.md` for what was kept.
 
 ### Ad Blocking — MYbloXX mechanism, your own list
 Port of [MYbloXX for iOS](https://github.com/pegakmupyem/myxxdev): a Global
@@ -343,7 +348,7 @@ make package FINALPACKAGE=1
 
 ```
 TrollBox/               app sources (Objective-C) — one *MainViewController per section
-LocSimUI/               Andromeda LocSim (SwiftUI) + AlertKit + TrollBox glue → LocSimUI.dylib
+LocSimUI/               Andromeda LocSim (SwiftUI, simplified) + TrollBox glue → LocSimUI.dylib
 TrollBoxWidget/         Home Screen widget (SwiftUI, WidgetKit)
 HookDylib/              jailbreak tweaks: libClearShotHook, libClearAllHook, libBadgeColorHook
 ClearShotModule/        Control Center "Capture" module (jailbreak)
@@ -365,7 +370,6 @@ Short list; the in-app **About** screen has the per-project detail.
 | [TrollStore](https://github.com/opa334/TrollStore) by opa334 | Platform-application ecosystem |
 | [TrollInstallerDark](https://github.com/rockylabs-dev/TrollInstallerDark) by rockylabs-dev | TrollStore installer for iOS 15.8.x |
 | [Andromeda / Geranium](https://github.com/Son3ra1n/Andromeda) by Son3ra1n | The LocSim screen (reused as-is, GPL-3.0), Supervise, respring, `setuid(0)` pattern |
-| [AlertKit](https://github.com/sparrowcode/AlertKit) by Ivan Vorobei / sparrowcode | LocSim pop-up alerts (MIT) |
 | [TrollFools](https://github.com/Lessica/TrollFools) by Lessica | Tweaks injection engine (TFInjector / TFMachO / TFCodesign ports) + bundled tools and CydiaSubstrate (MIT) |
 | [ResolutionSetterSwift](https://github.com/haoict/ResolutionSetterSwift) by haoict | ResSetter mechanism (`/var/tmp` + symlink) |
 | [NiceBattery](https://github.com/khanhduytran0/NiceBattery) | About Device battery metrics + auto-refresh pattern |

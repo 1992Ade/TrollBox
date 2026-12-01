@@ -2,7 +2,7 @@
 // TrollBoxWidget — iOS 14+ WidgetKit extension.
 //
 // Two buttons side by side (medium size):
-//   • Kill All        — fires trollbox://killall (Clear All) through the main app
+//   • Close all apps  — fires trollbox://killall (Clear All) through the main app
 //   • Clean up        — fires trollbox://reclaim through the main app
 //
 // Widgets can't invoke code outside their own process, so each button is
@@ -55,7 +55,7 @@ struct TrollBoxWidgetView: View {
                 .foregroundColor(.white.opacity(0.8))
             HStack(spacing: 10) {
                 Link(destination: URL(string: "trollbox://killall")!) {
-                    tile(title: "Kill All", symbol: "xmark.circle.fill", color: .red)
+                    tile(title: "Close all apps", symbol: "xmark.circle.fill", color: .red)
                 }
                 Link(destination: URL(string: "trollbox://reclaim")!) {
                     tile(title: "Clean up", symbol: "trash.fill", color: .green)

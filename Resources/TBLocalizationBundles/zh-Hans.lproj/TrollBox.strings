@@ -576,3 +576,4 @@
 "The screen restarts for a few seconds. TrollBox keeps this resolution and re-applies it after each reboot. If the result is unusable, reboot: the native resolution comes back, then tap Reset before re-opening." = "屏幕会重启几秒。TrollBox 会保留此分辨率并在每次重启后重新应用。如果结果无法使用，请重启：原生分辨率会恢复，然后在重新打开前点按 Reset。";
 "Reset to native" = "恢复为原生";
 "The screen restarts to restore the native resolution." = "屏幕重启以恢复原生分辨率。";
+"Close all apps" = "关闭所有应用";

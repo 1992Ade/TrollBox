@@ -78,7 +78,7 @@
     // Sections included (post-2026-11-28 reorg).
     y = [self appendSection:TBL(@"Sections included")
                        body:TBL(@"• App settings — theme (Auto / Light / Dark) and language, at the top of this screen\n"
-                            @"• LocSim — Andromeda's LocSim (iOS 15+) with a recenter button and long-press pin\n"
+                            @"• LocSim — simplified Andromeda LocSim: spoof a fixed location (tap/long-press), favourites; see Andromeda for routes\n"
                             @"• Ad Blocking — MYbloXX mechanism, list from GitHub or served locally by TrollBox\n"
                             @"• Reclaim Memory — Clear All (frees RAM) + delete logs, caches, orphan containers iOS forgets\n"
                             @"• AppRepack — MuffinStore: add an app to your purchases, pick a version, patch an IPA\n"
@@ -103,8 +103,6 @@
                             @"  github.com/rockylabs-dev/TrollInstallerDark\n\n"
                             @"• Andromeda / Geranium (Son3ra1n) — the LocSim screen (reused as-is, GPL-3.0), Supervise, respring, setuid(0) pattern\n"
                             @"  github.com/Son3ra1n/Andromeda\n\n"
-                            @"• AlertKit (Ivan Vorobei / sparrowcode) — LocSim pop-up alerts (MIT)\n"
-                            @"  github.com/sparrowcode/AlertKit\n\n"
                             @"• TrollFools (Lessica) — Tweaks injection engine (TFInjector / TFMachO / TFCodesign ports)\n"
                             @"  github.com/Lessica/TrollFools\n\n"
                             @"• ResolutionSetterSwift (haoict) — ResSetter mechanism (/var/tmp + symlink)\n"

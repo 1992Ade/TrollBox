@@ -8,25 +8,35 @@
 import Foundation
 import SwiftUI
 
-let sharedUserDefaultsSuiteName = "group.live.cclerc.geraniumBookmarks"
+// Andromeda stored favourites in Geranium's app group
+// ("group.live.cclerc.geraniumBookmarks"), which TrollBox doesn't own — so
+// UserDefaults(suiteName:) returned a container that never persisted and the
+// favourites silently did nothing. Use TrollBox's standard defaults instead.
+private let bookmarkDefaults = UserDefaults.standard
+private let bookmarkKey = "TBLocSimBookmarks"
 
 func BookMarkSave(lat: Double, long: Double, name: String) -> Bool {
     let bookmark: [String: Any] = ["name": name, "lat": lat, "long": long]
     var bookmarks = BookMarkRetrieve()
     bookmarks.append(bookmark)
-    let sharedUserDefaults = UserDefaults(suiteName: sharedUserDefaultsSuiteName)
-    sharedUserDefaults?.set(bookmarks, forKey: "bookmarks")
+    bookmarkDefaults.set(bookmarks, forKey: bookmarkKey)
     successVibrate()
     return true
 }
 
 func BookMarkRetrieve() -> [[String: Any]] {
-    let sharedUserDefaults = UserDefaults(suiteName: sharedUserDefaultsSuiteName)
-    if let bookmarks = sharedUserDefaults?.array(forKey: "bookmarks") as? [[String: Any]] {
+    if let bookmarks = bookmarkDefaults.array(forKey: bookmarkKey) as? [[String: Any]] {
         return bookmarks
     } else {
         return []
     }
+}
+
+func BookMarkDeleteAt(_ index: Int) {
+    var bookmarks = BookMarkRetrieve()
+    guard index >= 0 && index < bookmarks.count else { return }
+    bookmarks.remove(at: index)
+    bookmarkDefaults.set(bookmarks, forKey: bookmarkKey)
 }
 
 func isThereAnyMika() -> Bool {
