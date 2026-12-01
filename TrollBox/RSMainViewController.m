@@ -33,7 +33,6 @@ static const double kFactorMax = 1.5;
 @property (strong, nonatomic) UISlider *factorSlider;
 @property (strong, nonatomic) UILabel *factorReadout;
 @property (weak, nonatomic) UILabel *targetLabel;
-@property (strong, nonatomic) UISwitch *applySwitch;
 @property (strong, nonatomic) UISwitch *dontLockSwitch;
 @end
 
@@ -149,45 +148,18 @@ static const double kFactorMax = 1.5;
     if (![[self d] boolForKey:kEnabledKey]) return;
     CGSize target = [self targetForFactor:[self savedFactor]];
     CGSize active = [self activeSize];
+    // Already live (we're past a reboot and it stuck) → nothing to do.
     if ((NSInteger)active.width == (NSInteger)target.width &&
         (NSInteger)active.height == (NSInteger)target.height && [self overrideActive]) return;
 
-    // Different (typically: after a reboot) → re-apply, with a 10 s
-    // countdown so a bad resolution can never lock you out.
+    // Different (typically after a reboot, which always restores native) →
+    // re-apply the saved target directly. No countdown: the method only acts
+    // when the live size differs from the target, Reset is one tap away, and
+    // the next reboot restores native again before TrollBox runs.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        UIViewController *top = UIApplication.sharedApplication.windows.firstObject.rootViewController;
-        while (top.presentedViewController) top = top.presentedViewController;
-        if (!top) return;
-        __block int remaining = 10;
-        NSString *(^msg)(void) = ^NSString *{
-            return TBLF(@"Re-applying %d × %d in %d s (the screen restarts).", (int)target.width, (int)target.height, remaining);
-        };
-        UIAlertController *ac = [UIAlertController alertControllerWithTitle:TBL(@"ResSetter")
-                                                                    message:msg()
-                                                             preferredStyle:UIAlertControllerStyleAlert];
-        __block NSTimer *timer = nil;
-        void (^apply)(void) = ^{
-            [timer invalidate];
-            NSString *err = [self writeSize:target];
-            if (err) { NSLog(@"[TrollBox/ResSetter] %@", err); return; }
-            [self restartDisplayServices];
-        };
-        [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Cancel and turn off") style:UIAlertActionStyleCancel
-                                             handler:^(UIAlertAction *a) {
-            [timer invalidate];
-            [[self d] setBool:NO forKey:kEnabledKey];
-        }]];
-        [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Apply now") style:UIAlertActionStyleDefault
-                                             handler:^(UIAlertAction *a) { apply(); }]];
-        [top presentViewController:ac animated:YES completion:nil];
-        timer = [NSTimer scheduledTimerWithTimeInterval:1.0 repeats:YES block:^(NSTimer *t) {
-            remaining--;
-            ac.message = msg();
-            if (remaining <= 0) {
-                [t invalidate];
-                [ac dismissViewControllerAnimated:YES completion:^{ apply(); }];
-            }
-        }];
+        NSString *err = [self writeSize:target];
+        if (err) { NSLog(@"[TrollBox/ResSetter] %@", err); return; }
+        [self restartDisplayServices];
     });
 }
 
@@ -233,7 +205,7 @@ static const double kFactorMax = 1.5;
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s {
     if (s == 0) return 2;
     if (s == 1) return 1;
-    if (s == 2) return ([self enabled] && [self targetDiffersFromActive]) ? 3 : 2;
+    if (s == 2) return 3;   // Target, Apply, Reset
     return 1;
 }
 
@@ -249,7 +221,7 @@ static const double kFactorMax = 1.5;
         return TBL(@"Applied to both axes so the screen ratio is preserved. Range ×1.00 – ×1.50.");
     }
     if (s == 2) {
-        return TBL(@"ON applies the target resolution (the screen restarts for a few seconds). A reboot always restores the native resolution; while this toggle is ON, TrollBox re-applies your resolution when you open it after a reboot — with a 10-second countdown you can cancel. OFF restores the native resolution.");
+        return TBL(@"Apply sets the target resolution (the screen restarts for a few seconds) and keeps it: a reboot restores the native resolution, then TrollBox re-applies the target when you next open it (only if it differs from what's live). Reset goes back to native and stops re-applying.");
     }
     return nil;
 }
@@ -289,17 +261,14 @@ static const double kFactorMax = 1.5;
             self.targetLabel = cell.detailTextLabel;
             [self updateTargetLabel];
         } else if (ip.row == 1) {
-            cell.textLabel.text = TBL(@"Apply resolution");
-            if (!self.applySwitch) {
-                self.applySwitch = [[UISwitch alloc] init];
-                [self.applySwitch addTarget:self action:@selector(didToggleApply:)
-                            forControlEvents:UIControlEventValueChanged];
-            }
-            self.applySwitch.on = [self enabled];
-            cell.accessoryView = self.applySwitch;
-        } else {
-            cell.textLabel.text = TBL(@"Apply the new target now");
+            cell.textLabel.text = TBL(@"Apply the target resolution");
             cell.textLabel.textColor = [UIColor systemBlueColor];
+            cell.textLabel.textAlignment = NSTextAlignmentCenter;
+            cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+        } else {
+            cell.textLabel.text = TBL(@"Reset to native (×1.00)");
+            cell.textLabel.textColor = [UIColor systemOrangeColor];
+            cell.textLabel.textAlignment = NSTextAlignmentCenter;
             cell.selectionStyle = UITableViewCellSelectionStyleDefault;
         }
 
@@ -325,7 +294,8 @@ static const double kFactorMax = 1.5;
 
 - (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
     [tv deselectRowAtIndexPath:ip animated:YES];
-    if (ip.section == 2 && ip.row == 2) [self confirmApply];
+    if (ip.section == 2 && ip.row == 1) [self confirmApply];
+    else if (ip.section == 2 && ip.row == 2) [self doReset];
 }
 
 #pragma mark - Slider
@@ -340,10 +310,8 @@ static const double kFactorMax = 1.5;
     self.factorSlider.tintColor    = [UIColor systemBlueColor];
     [self.factorSlider addTarget:self action:@selector(didSlide:)
                  forControlEvents:UIControlEventValueChanged];
-    // Only when the finger lifts do we rebuild the section (its row count
-    // changes with "apply new target"), so dragging never reloads the table.
-    [self.factorSlider addTarget:self action:@selector(didEndSlide:)
-                 forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
+    // Apply/Reset are fixed rows now and the target shows the factor live, so
+    // the slider never reloads the table — no touch-up handler, no freeze.
 
     self.factorReadout = [[UILabel alloc] init];
     self.factorReadout.font = [UIFont monospacedDigitSystemFontOfSize:17 weight:UIFontWeightSemibold];
@@ -389,49 +357,38 @@ static const double kFactorMax = 1.5;
     [self updateTargetLabel];
 }
 
-- (void)didEndSlide:(UISlider *)s {
-    [self.table reloadSections:[NSIndexSet indexSetWithIndex:2]
-              withRowAnimation:UITableViewRowAnimationNone];
-}
-
 #pragma mark - Apply / reset
-
-- (void)didToggleApply:(UISwitch *)sw {
-    if (sw.on) {
-        [self confirmApply];
-    } else {
-        [[NSUserDefaults standardUserDefaults] setBool:NO forKey:kEnabledKey];
-        [RSMainViewController removeOverride];
-        self.factor = kFactorMin;
-        [[NSUserDefaults standardUserDefaults] setDouble:kFactorMin forKey:kFactorKey];
-        [self.table reloadData];
-        [self alert:TBL(@"Native resolution")
-            message:TBL(@"The screen restarts to apply the native resolution.")
-           continue:^{ [RSMainViewController restartDisplayServices]; }];
-    }
-}
 
 - (void)confirmApply {
     CGSize t = [RSMainViewController targetForFactor:self.factor];
     UIAlertController *ac = [UIAlertController
         alertControllerWithTitle:TBLF(@"Apply %d × %d?", (int)t.width, (int)t.height)
-                         message:TBL(@"The screen restarts for a few seconds. If the result is unusable, reboot the iPhone: the native resolution always comes back. TrollBox will then ask before re-applying it.")
+                         message:TBL(@"The screen restarts for a few seconds. TrollBox keeps this resolution and re-applies it after each reboot. If the result is unusable, reboot: the native resolution comes back, then tap Reset before re-opening.")
                   preferredStyle:UIAlertControllerStyleAlert];
-    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Cancel") style:UIAlertActionStyleCancel
-                                         handler:^(UIAlertAction *a) { self.applySwitch.on = [self enabled]; }]];
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Apply") style:UIAlertActionStyleDefault
                                          handler:^(UIAlertAction *a) {
         NSString *err = [RSMainViewController writeSize:t];
-        if (err) {
-            self.applySwitch.on = [self enabled];
-            [self alert:TBL(@"Failed") message:err continue:nil];
-            return;
-        }
+        if (err) { [self alert:TBL(@"Failed") message:err continue:nil]; return; }
         [[NSUserDefaults standardUserDefaults] setBool:YES forKey:kEnabledKey];
         [[NSUserDefaults standardUserDefaults] synchronize];
         [RSMainViewController restartDisplayServices];
     }]];
     [self presentViewController:ac animated:YES completion:nil];
+}
+
+- (void)doReset {
+    [[NSUserDefaults standardUserDefaults] setBool:NO forKey:kEnabledKey];
+    [RSMainViewController removeOverride];
+    self.factor = kFactorMin;
+    [[NSUserDefaults standardUserDefaults] setDouble:kFactorMin forKey:kFactorKey];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+    self.factorSlider.value = (float)kFactorMin;
+    self.factorReadout.text = [NSString stringWithFormat:@"×%.2f", self.factor];
+    [self updateTargetLabel];
+    [self alert:TBL(@"Reset to native")
+        message:TBL(@"The screen restarts to restore the native resolution.")
+       continue:^{ [RSMainViewController restartDisplayServices]; }];
 }
 
 - (void)didToggleDontLock:(UISwitch *)sw {
