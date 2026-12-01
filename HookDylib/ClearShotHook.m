@@ -146,43 +146,6 @@ static void csh_save_to_photos(UIImage *img) {
 }
 
 // ----------------------------------------------------------------------------
-// The swizzle targets. iOS evolves the SBScreenshotManager method name
-// between point releases, so we try each candidate until one is present.
-// ----------------------------------------------------------------------------
-static NSArray<NSString *> *csh_candidates(void) {
-    return @[
-        @"_savePNGScreenshotToCameraRoll:",
-        @"_writeScreenshotToCameraRoll:",
-        @"_handleScreenshotActivationWithContext:",
-        @"takeScreenshot",
-        @"performScreenshotActions:",
-    ];
-}
-
-// ----------------------------------------------------------------------------
-// Our replacement implementation. Signature matches a 1-arg method; for
-// 0-arg targets (takeScreenshot) we just ignore the second parameter.
-// ----------------------------------------------------------------------------
-static void csh_replacement(id self, SEL _cmd, id arg1) {
-    @try {
-        UIImage *img = csh_capture();
-        if (img) {
-            csh_save_to_photos(img);
-            NSLog(@"[ClearShotHook] intercepted %@, saved CARenderServer capture",
-                  NSStringFromSelector(_cmd));
-            return;    // SUPPRESS the original — our save is the result
-        }
-        NSLog(@"[ClearShotHook] CARenderServer failed, falling through");
-    } @catch (NSException *e) {
-        NSLog(@"[ClearShotHook] replacement threw: %@", e);
-    }
-    // Fallback: original path (empty — we never got the pointer to it
-    // because we used setImplementation rather than exchange). On the
-    // fallthrough iOS WILL still take its normal screenshot via other
-    // code paths, so the user isn't left with nothing.
-}
-
-// ----------------------------------------------------------------------------
 // Preferences (TrollBox writes them; only SpringBoard can read them).
 // ----------------------------------------------------------------------------
 #import <notify.h>
