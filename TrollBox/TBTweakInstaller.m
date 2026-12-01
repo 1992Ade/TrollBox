@@ -4,9 +4,31 @@
 
 @implementation TBTweakInstaller
 
+// Where the active jailbreak's injector looks for tweaks. roothide Dopamine
+// (and standard Dopamine) use ElleKit, which scans <jbroot>/usr/lib/TweakInject.
+// The legacy <jbroot>/Library/MobileSubstrate/DynamicLibraries only works when
+// the bootstrap made a compat symlink to TweakInject — not guaranteed — which
+// is why tweaks copied there installed but never loaded. Prefer TweakInject.
++ (NSString *)tweakInjectDir { return @"usr/lib/TweakInject"; }
++ (NSString *)legacyDynDir  { return @"Library/MobileSubstrate/DynamicLibraries"; }
+
 + (NSString *)dynamicLibrariesDir {
     NSString *jb = [TBBootstrapDetect jbrootPath] ?: @"/var/jb";
-    return [jb stringByAppendingPathComponent:@"Library/MobileSubstrate/DynamicLibraries"];
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSString *ti = [jb stringByAppendingPathComponent:[self tweakInjectDir]];
+    NSString *dl = [jb stringByAppendingPathComponent:[self legacyDynDir]];
+    // Prefer whichever the bootstrap actually provides; default to TweakInject
+    // (the modern ElleKit location) when neither exists yet so we create it.
+    if ([fm fileExistsAtPath:ti]) return ti;
+    if ([fm fileExistsAtPath:dl]) return dl;
+    return ti;
+}
+
+// Every directory a tweak of ours might live in, for isInstalled / remove.
++ (NSArray<NSString *> *)allInjectDirs {
+    NSString *jb = [TBBootstrapDetect jbrootPath] ?: @"/var/jb";
+    return @[ [jb stringByAppendingPathComponent:[self tweakInjectDir]],
+              [jb stringByAppendingPathComponent:[self legacyDynDir]] ];
 }
 
 + (NSError *)err:(NSString *)msg code:(NSInteger)code {
@@ -101,10 +123,14 @@
 }
 
 + (BOOL)removeDylibLeaf:(NSString *)leaf error:(NSError **)error {
-    NSString *dst = [[self dynamicLibrariesDir] stringByAppendingPathComponent:leaf];
-    NSString *plistDst = [[dst stringByDeletingPathExtension] stringByAppendingPathExtension:@"plist"];
+    NSString *stem = [leaf stringByDeletingPathExtension];
+    NSMutableArray *paths = [NSMutableArray array];
+    for (NSString *dir in [self allInjectDirs]) {
+        [paths addObject:[dir stringByAppendingPathComponent:leaf]];
+        [paths addObject:[dir stringByAppendingPathComponent:[stem stringByAppendingPathExtension:@"plist"]]];
+    }
     NSString *e = nil;
-    int rc = [self spawn:@"rm" args:@[@"-f", dst, plistDst] errOut:&e];
+    int rc = [self spawn:@"rm" args:[@[@"-f"] arrayByAddingObjectsFromArray:paths] errOut:&e];
     if (rc != 0) {
         if (error) *error = [self err:[NSString stringWithFormat:@"rm failed (exit %d)\n%@", rc, e ?: @""] code:5];
         return NO;
@@ -113,13 +139,17 @@
 }
 
 + (BOOL)isInstalled:(NSString *)leaf {
-    return [[NSFileManager defaultManager] fileExistsAtPath:
-            [[self dynamicLibrariesDir] stringByAppendingPathComponent:leaf]];
+    NSFileManager *fm = [NSFileManager defaultManager];
+    for (NSString *dir in [self allInjectDirs]) {
+        if ([fm fileExistsAtPath:[dir stringByAppendingPathComponent:leaf]]) return YES;
+    }
+    return NO;
 }
 
 + (NSArray<NSString *> *)installedLeafs {
     NSMutableArray *out = [NSMutableArray array];
-    for (NSString *leaf in @[@"libClearShotHook.dylib", @"libClearAllHook.dylib"]) {
+    for (NSString *leaf in @[@"libClearShotHook.dylib", @"libClearAllHook.dylib",
+                             @"libBadgeColorHook.dylib"]) {
         if ([self isInstalled:leaf]) [out addObject:leaf];
     }
     return out;
