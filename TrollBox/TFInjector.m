@@ -150,29 +150,27 @@ static void tfWriteRegistry(NSDictionary *d) {
 }
 
 + (NSArray<NSString *> *)injectedDylibLeafsForAppID:(NSString *)bundleId {
+    if (!bundleId) return @[];
+    // The registry (written on every inject/eject) is the source of truth for
+    // what WE injected. This method is called once per app in the Tweaks list,
+    // so it MUST stay cheap: read the registry and keep only leaves whose dylib
+    // still sits in Frameworks/. No Mach-O parsing here — scanning every
+    // framework binary of every app on screen is what crashed the section.
+    NSArray *reg = tfReadRegistry()[bundleId];
+    if (![reg isKindOfClass:[NSArray class]] || reg.count == 0) return @[];
+
     NSString *appDir = [self appDirForBundleId:bundleId];
     if (!appDir) return @[];
-
-    NSString *execName = [self executableNameInApp:appDir];
-    NSString *execPath = [appDir stringByAppendingPathComponent:execName];
-
-    // Our load command may live in the main executable OR in any framework we
-    // targeted, so scan them all and collect every dylib pointing at Frameworks/.
+    NSString *frameworksDir = [appDir stringByAppendingPathComponent:@"Frameworks"];
     NSFileManager *fm = [NSFileManager defaultManager];
-    NSMutableSet *leafs = [NSMutableSet set];
-    for (NSString *macho in [self candidateMachOsInApp:appDir execPath:execPath]) {
-        for (NSString *ref in [TFMachO dylibReferencesInMachOAtPath:macho error:nil]) {
-            NSString *leaf = ref.lastPathComponent;
-            if ([ref containsString:@"@executable_path/Frameworks/"]) {
-                [leafs addObject:leaf];
-            } else if ([ref containsString:@"@rpath/"]) {
-                NSString *fwPath = [appDir stringByAppendingPathComponent:
-                                    [@"Frameworks/" stringByAppendingString:leaf]];
-                if ([fm fileExistsAtPath:fwPath]) [leafs addObject:leaf];
-            }
-        }
+
+    NSMutableArray *leafs = [NSMutableArray array];
+    for (NSString *leaf in reg) {
+        if (![leaf isKindOfClass:[NSString class]]) continue;
+        NSString *p = [frameworksDir stringByAppendingPathComponent:leaf];
+        if ([fm fileExistsAtPath:p]) [leafs addObject:leaf];
     }
-    return [leafs allObjects];
+    return leafs;
 }
 
 + (NSString *)injectDylibAtPath:(NSString *)src
