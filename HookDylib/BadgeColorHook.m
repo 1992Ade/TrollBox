@@ -107,6 +107,13 @@ static void bch_hooked_didMoveToWindow(id self, SEL _cmd) {
     }
 }
 
+// Recursively find every SBIconBadgeView under `view` and re-tint it.
+static void bch_walk_and_retint(UIView *view, Class badgeC, UIColor *color) {
+    if (!view) return;
+    if ([view isKindOfClass:badgeC]) bch_tint_now_and_deferred(view, color);
+    for (UIView *sub in view.subviews) bch_walk_and_retint(sub, badgeC, color);
+}
+
 // Re-tint every badge currently on screen (used when the colour changes so it
 // takes effect without a respring).
 static void bch_retint_all_visible(void) {
@@ -114,11 +121,7 @@ static void bch_retint_all_visible(void) {
     Class badgeC = NSClassFromString(@"SBIconBadgeView");
     if (!badgeC) return;
     for (UIWindow *w in [UIApplication sharedApplication].windows) {
-        void (^__block walk)(UIView *) = ^(UIView *v) {
-            if ([v isKindOfClass:badgeC]) bch_tint_now_and_deferred(v, bch_color);
-            for (UIView *s in v.subviews) walk(s);
-        };
-        walk(w);
+        bch_walk_and_retint(w, badgeC, bch_color);
     }
 }
 
