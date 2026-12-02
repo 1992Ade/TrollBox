@@ -146,13 +146,12 @@ jobs:
           fi
           echo "== .app contents =="
           ls -la "$APP"
-          if [ -d "$APP/ClearShotModule.bundle" ]; then
-            echo "== CC bundle =="
-            ls -la "$APP/ClearShotModule.bundle"
-          else
-            echo "ERROR: ClearShotModule.bundle is NOT embedded inside the .app!"
-            exit 1
-          fi
+          for h in libClearAllHook.dylib libUnseen.dylib libUnseen.plist; do
+            if [ ! -e "$APP/$h" ]; then
+              echo "ERROR: jailbreak hook $h is NOT embedded inside the .app!"
+              exit 1
+            fi
+          done
           for d in AdBlock/PAC AdBlock/Profiles Frameworks/LocSimUI.dylib PlugIns/TrollBoxWidget.appex; do
             if [ ! -e "$APP/$d" ]; then
               echo "ERROR: $d is missing from TrollBox.app"
