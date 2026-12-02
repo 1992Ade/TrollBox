@@ -511,7 +511,15 @@ static UIColor *BCHexToColor(NSString *hex) {
 }
 
 - (void)didTapApply {
-    UIImage *circle = [self badgeImageForRadius:self.chosenRadius color:self.chosenColor];
+    // Cowabunga BadgeChanger.change(to:with:): circle(radius:) at the raw slider
+    // value (×2 on iPad). The slider value is the IMAGE size; that's what makes
+    // the badge rounder/flatter once SpringBoard stretches it — do not swap it
+    // for a fixed-size rounded rect (that produced an invalid :26:26 cpbitmap
+    // and the badge vanished).
+    CGFloat radius = MAX(1, self.chosenRadius);
+    BOOL isPad = (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad);
+    CGFloat drawSize = isPad ? radius * 2 : radius;
+    UIImage *circle = [self circleImageOfSize:drawSize color:self.chosenColor];
     if (!circle) {
         [self alert:TBL(@"Draw failed") message:TBL(@"Couldn't render the badge image.")];
         return;
@@ -614,21 +622,19 @@ static UIColor *BCHexToColor(NSString *hex) {
 
 #pragma mark - Drawing
 
-// Draw the badge background as a rounded rectangle whose corner radius comes
-// from the factor, so the slider actually changes the SHAPE (not just the
-// source resolution — the old code always filled a full ellipse, which is why
-// the colour changed but the shape never did). A fixed 60px source keeps the
-// corners crisp when SpringBoard stretches the image for multi-digit badges.
-// factor 24 → corner = side/2 = perfect circle; smaller → squarer.
-- (UIImage *)badgeImageForRadius:(CGFloat)radius color:(UIColor *)color {
-    const CGFloat side = 60.0;
-    CGFloat corner = MIN(side / 2.0, side * MAX(0.0, radius) / 24.0);
-    UIGraphicsBeginImageContextWithOptions(CGSizeMake(side, side), NO, 0);
-    if (!UIGraphicsGetCurrentContext()) { UIGraphicsEndImageContext(); return nil; }
-    UIBezierPath *p = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, side, side)
-                                                 cornerRadius:corner];
-    [color setFill];
-    [p fill];
+// Cowabunga UIImage.circle(radius:color:) ported verbatim: a filled ellipse
+// the size of the slider value. SpringBoard resizes this into the badge
+// background, so the slider value (= image size) controls how round the badge
+// looks. Device scale (0) matches Cowabunga.
+- (UIImage *)circleImageOfSize:(CGFloat)size color:(UIColor *)color {
+    if (size < 1) size = 1;
+    UIGraphicsBeginImageContextWithOptions(CGSizeMake(size, size), NO, 0);
+    CGContextRef ctx = UIGraphicsGetCurrentContext();
+    if (!ctx) { UIGraphicsEndImageContext(); return nil; }
+    CGContextSaveGState(ctx);
+    CGContextSetFillColorWithColor(ctx, color.CGColor);
+    CGContextFillEllipseInRect(ctx, CGRectMake(0, 0, size, size));
+    CGContextRestoreGState(ctx);
     UIImage *img = UIGraphicsGetImageFromCurrentImageContext();
     UIGraphicsEndImageContext();
     return img;
