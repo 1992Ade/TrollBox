@@ -6,8 +6,7 @@ ARCHS = arm64
 include $(THEOS)/makefiles/common.mk
 
 APPLICATION_NAME = TrollBox
-BUNDLE_NAME      = ClearShotModule ClearShotRecordModule
-LIBRARY_NAME     = libClearShotHook libClearAllHook
+LIBRARY_NAME     = libClearAllHook libUnseen
 
 # ============================================================================
 # 1) The wrapper app — TrollBox.app. Root-UID via TrollStore's platform-
@@ -26,49 +25,31 @@ TrollBox_INSTALL_PATH = /Applications
 include $(THEOS_MAKE_PATH)/application.mk
 
 # ============================================================================
-# 2) The Control Center module bundle — ClearShotModule.bundle. Runs inside
-# SpringBoard, which already has every entitlement we need for CARenderServer.
-# No custom entitlements on the bundle itself.
-# ============================================================================
-# 2.1.0 — everything that loads into SpringBoard / apps through the
-# jailbreak must also carry an arm64e slice (A12+ devices run SpringBoard
-# as arm64e and refuse arm64-only dylibs).
-ClearShotModule_ARCHS = arm64 arm64e
-ClearShotModule_FILES = $(wildcard ClearShotModule/*.m)
-ClearShotModule_FRAMEWORKS = UIKit Foundation QuartzCore CoreGraphics ImageIO Photos
-ClearShotModule_PRIVATE_FRAMEWORKS = ControlCenterUIKit
-ClearShotModule_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -Wno-unguarded-availability-new
-ClearShotModule_INSTALL_PATH = /Library/ControlCenter/Bundles
-
-# Second CC module bundle — the Record twin. Same install path, same
-# ControlCenterUIKit dependency, plus AVFoundation + CoreVideo + CoreMedia
-# for the AVAssetWriter pipeline.
-ClearShotRecordModule_ARCHS = arm64 arm64e
-ClearShotRecordModule_FILES = $(wildcard ClearShotRecordModule/*.m)
-ClearShotRecordModule_FRAMEWORKS = UIKit Foundation QuartzCore CoreGraphics ImageIO Photos AVFoundation CoreVideo CoreMedia IOSurface
-ClearShotRecordModule_PRIVATE_FRAMEWORKS = ControlCenterUIKit
-ClearShotRecordModule_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -Wno-unguarded-availability-new
-ClearShotRecordModule_INSTALL_PATH = /Library/ControlCenter/Bundles
-
-include $(THEOS_MAKE_PATH)/bundle.mk
-
-# ============================================================================
 # 3) Hook dylibs — installed as jailbreak tweaks by TBTweakInstaller
-#    (jailbreak required). Both ship INSIDE TrollBox.app so the user can
-#    install them with one toggle (ClearShot → Gestures tweak;
-#    SpringBoard Tweaks → Clear All in app switcher).
+#    (jailbreak required). They ship INSIDE TrollBox.app so the user can
+#    install them with one toggle in Jailbreak Tweaks (Clear All, Unseen).
+#    Everything that loads into SpringBoard / backboardd must carry an arm64e
+#    slice (A12+ run those as arm64e and refuse arm64-only dylibs).
 # ============================================================================
-libClearShotHook_ARCHS = arm64 arm64e
-libClearShotHook_FILES = HookDylib/ClearShotHook.m
-libClearShotHook_FRAMEWORKS = UIKit QuartzCore CoreGraphics Photos IOSurface
-libClearShotHook_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -Wno-unguarded-availability-new
-libClearShotHook_INSTALL_PATH = /Applications
-
 libClearAllHook_ARCHS = arm64 arm64e
 libClearAllHook_FILES = HookDylib/ClearAllHook.m
 libClearAllHook_FRAMEWORKS = UIKit Foundation
 libClearAllHook_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -Wno-unguarded-availability-new
 libClearAllHook_INSTALL_PATH = /Applications
+
+# libUnseen — Lessica/82Flex's Unseen (MIT), vendored verbatim under
+# Vendor/unseen. It neutralises CALayer disableUpdateMask in the render server
+# (backboardd) and filters screenshot actions in SpringBoard, so it loads into
+# BOTH those system processes via ElleKit (filter plist below). Uses Dobby
+# (vendored static libdobby.a, arm64+arm64e) + Substrate (MSHookMessageEx).
+# This is a jailbreak tweak — installed per-toggle by TBTweakInstaller.
+libUnseen_ARCHS = arm64 arm64e
+libUnseen_FILES = Vendor/unseen/Unseen.mm
+libUnseen_FRAMEWORKS = Foundation CoreFoundation QuartzCore
+libUnseen_LIBRARIES = dobby substrate
+libUnseen_CFLAGS = -fobjc-arc -IVendor/unseen/include -Wno-deprecated-declarations -Wno-unguarded-availability-new
+libUnseen_LDFLAGS = -LVendor/unseen/lib
+libUnseen_INSTALL_PATH = /Applications
 
 
 include $(THEOS_MAKE_PATH)/library.mk
@@ -94,66 +75,19 @@ include $(THEOS_MAKE_PATH)/library.mk
 HAS_WIDGET_TOOLCHAIN := $(shell command -v xcrun >/dev/null 2>&1 && xcrun --sdk iphoneos --show-sdk-path >/dev/null 2>&1 && echo yes)
 
 # ============================================================================
-# Packaging. Theos stages:
-#   $(THEOS_STAGING_DIR)/Applications/TrollBox.app
-#   $(THEOS_STAGING_DIR)/Library/ControlCenter/Bundles/ClearShotModule.bundle
-#
-# We want the final .tipa to carry ONLY Payload/TrollBox.app, with the
-# CC bundle and Ad Blocking assets embedded inside the .app — so first-launch
-# install code can copy them where they need to go.
+# Packaging. Theos stages $(THEOS_STAGING_DIR)/Applications/TrollBox.app.
+# The final .tipa carries ONLY Payload/TrollBox.app, with the hook dylibs and
+# Ad Blocking assets embedded inside the .app — first-launch install code
+# copies them where they need to go.
 # ============================================================================
 APP_BUNDLE     = $(THEOS_STAGING_DIR)/Applications/TrollBox.app
-CC_BUNDLE      = $(THEOS_STAGING_DIR)/Library/ControlCenter/Bundles/ClearShotModule.bundle
-CC_REC_BUNDLE  = $(THEOS_STAGING_DIR)/Library/ControlCenter/Bundles/ClearShotRecordModule.bundle
-HOOK_SHOT      = $(THEOS_STAGING_DIR)/Applications/libClearShotHook.dylib
 HOOK_CLEAR     = $(THEOS_STAGING_DIR)/Applications/libClearAllHook.dylib
+HOOK_UNSEEN    = $(THEOS_STAGING_DIR)/Applications/libUnseen.dylib
 
 after-stage::
 	@echo "========== after-stage =========="
 	@echo "Staged tree:"
 	@find $(THEOS_STAGING_DIR) -maxdepth 4 -type d
-	@# --- 1) Make sure both CC bundles carry their Info.plist.
-	@if [ -f ClearShotModule/Info.plist ]; then \
-	  cp -f ClearShotModule/Info.plist $(CC_BUNDLE)/Info.plist; \
-	  echo "Copied ClearShotModule/Info.plist into the bundle."; \
-	fi
-	@if [ -f ClearShotRecordModule/Info.plist ] && [ -d "$(CC_REC_BUNDLE)" ]; then \
-	  cp -f ClearShotRecordModule/Info.plist $(CC_REC_BUNDLE)/Info.plist; \
-	  echo "Copied ClearShotRecordModule/Info.plist into the bundle."; \
-	fi
-	@# --- 2) Embed both CC bundles inside the .app so the app can install
-	@# them at runtime (needs TrollStore root perms to write /Library/...).
-	@if [ -d "$(CC_BUNDLE)" ]; then \
-	  cp -R "$(CC_BUNDLE)" "$(APP_BUNDLE)/"; \
-	  echo "Embedded ClearShotModule.bundle inside TrollBox.app."; \
-	else \
-	  echo "ERROR: CC bundle not built at $(CC_BUNDLE)"; \
-	  find $(THEOS_STAGING_DIR) -name 'ClearShotModule*'; \
-	  exit 1; \
-	fi
-	@if [ -d "$(CC_REC_BUNDLE)" ]; then \
-	  cp -R "$(CC_REC_BUNDLE)" "$(APP_BUNDLE)/"; \
-	  echo "Embedded ClearShotRecordModule.bundle inside TrollBox.app."; \
-	else \
-	  echo "NOTE: Record CC bundle missing at $(CC_REC_BUNDLE) — Capture-only install"; \
-	fi
-	@# --- 2b) 2.0.9 — Theos auto-copies Resources/ into every bundle
-	@# target (both .app AND the two CC .bundles). TBLocalizationBundles,
-	@# the AdBlock PACs + templates, icons and killall all live under
-	@# Resources/ so they only ever belong at the .app root, never inside
-	@# the CC bundles. Strip them out explicitly after the cp -R above so
-	@# the final .app holds one copy of each asset. The regex rm patterns
-	@# are narrow so an accidental Resources/ addition later doesn't get
-	@# silently nuked — every pattern is a known asset.
-	@for sub in ClearShotModule.bundle ClearShotRecordModule.bundle; do \
-	  if [ -d "$(APP_BUNDLE)/$$sub" ]; then \
-	    rm -rf "$(APP_BUNDLE)/$$sub/TBLocalizationBundles" \
-	           "$(APP_BUNDLE)/$$sub/AdBlock" \
-	           "$(APP_BUNDLE)/$$sub/killall"; \
-	    rm -f  "$(APP_BUNDLE)/$$sub/icon-"*.png; \
-	    echo "  Cleaned auto-copied Resources from $$sub."; \
-	  fi; \
-	done
 	@# --- 3) App-level Info.plist and icons at the root of the .app bundle.
 	@cp -f Info.plist $(APP_BUNDLE)/Info.plist
 	@find Resources -maxdepth 1 -name 'icon-*.png' -exec cp -f {} $(APP_BUNDLE)/ \; 2>/dev/null || true
@@ -167,23 +101,21 @@ after-stage::
 	  echo "Embedded killall helper for ResSetter."; \
 	fi
 	@# --- 3b) Embed the hook dylibs inside the .app so the UI can hand
-	@# them to TFInjector at one tap (SpringBoard Tweaks → Clear All,
-	@# ClearShot → Native gesture bypass). Both dylibs land at
-	@# $(APP_BUNDLE)/<leafname> which matches the path the UI probes.
-	@# The hook dylibs are jailbreak tweaks installed by TBTweakInstaller.
-	@# They ship inside TrollBox.app with a pre-generated MobileSubstrate
-	@# filter .plist each (ClearShot filters UIKit → loads into SpringBoard
-	@# and every app; ClearAll filters SpringBoard). TBTweakInstaller cp's
-	@# both FROM THE BUNDLE (a non-virtualised path roothide's cp can read)
-	@# instead of staging to /var/tmp, which roothide remaps.
-	@if [ ! -f "$(HOOK_SHOT)" ] || [ ! -f "$(HOOK_CLEAR)" ]; then \
-	  echo "ERROR: a hook dylib is missing from staging — cannot ship ClearShot / Clear All"; \
+	@# them to TBTweakInstaller at one tap (Jailbreak Tweaks → Clear All,
+	@# Unseen). The dylibs land at $(APP_BUNDLE)/<leafname> which matches the
+	@# path the installer probes. Each ships with a pre-generated ElleKit /
+	@# MobileSubstrate filter .plist (ClearAll filters SpringBoard; Unseen
+	@# filters backboardd + SpringBoard). TBTweakInstaller cp's them FROM THE
+	@# BUNDLE (a non-virtualised path roothide's cp can read) instead of
+	@# staging to /var/tmp, which roothide remaps.
+	@if [ ! -f "$(HOOK_CLEAR)" ] || [ ! -f "$(HOOK_UNSEEN)" ]; then \
+	  echo "ERROR: a hook dylib is missing from staging — cannot ship Clear All / Unseen"; \
 	  exit 1; \
 	fi
-	@cp -f "$(HOOK_SHOT)"   "$(APP_BUNDLE)/"
 	@cp -f "$(HOOK_CLEAR)"  "$(APP_BUNDLE)/"
-	@printf '%s' '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>Filter</key><dict><key>Bundles</key><array><string>com.apple.UIKit</string></array></dict></dict></plist>' > "$(APP_BUNDLE)/libClearShotHook.plist"
+	@cp -f "$(HOOK_UNSEEN)" "$(APP_BUNDLE)/"
 	@printf '%s' '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>Filter</key><dict><key>Bundles</key><array><string>com.apple.springboard</string></array></dict></dict></plist>' > "$(APP_BUNDLE)/libClearAllHook.plist"
+	@printf '%s' '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>Filter</key><dict><key>Bundles</key><array><string>com.apple.backboardd</string><string>com.apple.springboard</string></array></dict></dict></plist>' > "$(APP_BUNDLE)/libUnseen.plist"
 	@echo "Embedded hook dylibs + filter plists inside TrollBox.app."
 	@# --- 3c) TweakTools: TrollFools' binaries (MIT) + CydiaSubstrate.framework.
 	@# Tweaks runs these as root to write target apps' Frameworks and re-sign.
@@ -243,8 +175,6 @@ after-stage::
 	fi
 	@echo "== Final .app bundle contents =="
 	@ls -la $(APP_BUNDLE)
-	@echo "== CC bundle inside .app =="
-	@ls -la $(APP_BUNDLE)/ClearShotModule.bundle
 	@echo "== AdBlock assets =="
 	@ls -la $(APP_BUNDLE)/AdBlock/PAC/ $(APP_BUNDLE)/AdBlock/Templates/ 2>/dev/null
 	@# --- 4c) Build and embed the WidgetKit extension.

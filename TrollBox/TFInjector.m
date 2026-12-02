@@ -49,6 +49,20 @@ static void tfWriteRegistry(NSDictionary *d) {
     [[NSUserDefaults standardUserDefaults] synchronize];
 }
 
+// Persist store — a copy of each injection's ORIGINAL source (.deb / .dylib),
+// kept in Application Support. An App Store update replaces the target app's
+// bundle and wipes our injection; at TrollBox launch we re-run the exact same
+// inject from this copy. Layout: <AppSupport>/TrollBox/Persist/<bundleId>/<leaf>/<origName>
+static NSString *tfPersistRoot(void) {
+    NSString *as = [NSSearchPathForDirectoriesInDomains(
+        NSApplicationSupportDirectory, NSUserDomainMask, YES) firstObject];
+    return [as stringByAppendingPathComponent:@"TrollBox/Persist"];
+}
+static NSString *tfPersistDir(NSString *bundleId, NSString *leaf) {
+    return [[tfPersistRoot() stringByAppendingPathComponent:bundleId]
+            stringByAppendingPathComponent:leaf];
+}
+
 @implementation TFInjector
 
 #pragma mark - Public
@@ -183,6 +197,11 @@ static void tfWriteRegistry(NSDictionary *d) {
     NSString *execPath = [appDir stringByAppendingPathComponent:execName];
     NSString *frameworksDir = [appDir stringByAppendingPathComponent:@"Frameworks"];
 
+    // Original source the user picked (.deb or .dylib). We persist a copy of
+    // THIS so an app update (which wipes the injection) can be auto-repaired at
+    // TrollBox launch by re-running the exact same inject.
+    NSString *origSrc = src;
+
     // Host app's team ID — stamped into every ct_bypass signature below so the
     // injected dylib, the Substrate framework and the patched main executable
     // all pass CoreTrust and the app relaunches.
@@ -196,6 +215,7 @@ static void tfWriteRegistry(NSDictionary *d) {
     // .bundle resources are copied next to the dylib in Frameworks.
     NSString *extractDir = nil;
     NSArray<NSString *> *extractedBundles = @[];
+    NSArray<NSString *> *extractedDeps = @[];   // extra dylibs/frameworks from a .deb
     if ([TFDebExtractor isPackagePath:src]) {
         extractDir = [NSTemporaryDirectory() stringByAppendingPathComponent:
                       [@"tbpkg-" stringByAppendingString:[[NSUUID UUID] UUIDString]]];
@@ -209,10 +229,17 @@ static void tfWriteRegistry(NSDictionary *d) {
         }
         NSString *dylib = nil;
         NSMutableArray *bundles = [NSMutableArray array];
+        NSMutableArray *deps = [NSMutableArray array];   // extra dylibs/frameworks
         for (NSString *it in items) {
             NSString *e = it.pathExtension.lowercaseString;
-            if ([e isEqualToString:@"dylib"]) { if (!dylib) dylib = it; }
-            else if ([e isEqualToString:@"bundle"]) [bundles addObject:it];
+            if ([e isEqualToString:@"dylib"]) {
+                if (!dylib) dylib = it;        // first = the tweak's main dylib
+                else [deps addObject:it];      // the rest = dependencies
+            } else if ([e isEqualToString:@"framework"]) {
+                [deps addObject:it];
+            } else if ([e isEqualToString:@"bundle"]) {
+                [bundles addObject:it];
+            }
         }
         if (!dylib) {
             [fm removeItemAtPath:extractDir error:nil];
@@ -221,6 +248,7 @@ static void tfWriteRegistry(NSDictionary *d) {
         }
         src = dylib;
         extractedBundles = bundles;
+        extractedDeps = deps;
     }
 
     NSString *leafname = [src lastPathComponent];
@@ -331,12 +359,33 @@ static void tfWriteRegistry(NSDictionary *d) {
     NSString *dstDylib = [frameworksDir stringByAppendingPathComponent:leafname];
     [TBTweakTools remove:dstDylib error:nil];
     if (![TBTweakTools copyFrom:stagedDylib to:dstDylib error:&signErr]) { cleanup(); if (err) *err = signErr; return nil; }
-    // Resource bundles extracted from a .deb/.zip, placed next to the dylib.
+    // Resource bundles (e.g. YTLite.bundle) go at the APP BUNDLE ROOT, exactly
+    // like TrollFools' injectBundles (bundleURL.appendingPathComponent(name)).
+    // Tweaks resolve their bundle via [NSBundle mainBundle].bundlePath + name,
+    // so placing it in Frameworks/ made YTLite report "bundle missing".
     for (NSString *b in extractedBundles) {
-        NSString *dstB = [frameworksDir stringByAppendingPathComponent:b.lastPathComponent];
+        NSString *dstB = [appDir stringByAppendingPathComponent:b.lastPathComponent];
         [TBTweakTools remove:dstB error:nil];
         if ([TBTweakTools copyFrom:b to:dstB error:NULL]) {
             [TBTweakTools chownRoot:dstB error:nil];
+        }
+    }
+    // Dependency dylibs / frameworks the main dylib links — placed in
+    // Frameworks/ (resolves @rpath/@loader_path references). Signed like any
+    // injected binary so they pass CoreTrust. Install names referencing an
+    // absolute rootless path (/var/jb/...) still won't resolve on TrollStore,
+    // but @rpath/@loader_path deps (the common case) now load.
+    for (NSString *dep in extractedDeps) {
+        NSString *dstDep = [frameworksDir stringByAppendingPathComponent:dep.lastPathComponent];
+        [TBTweakTools remove:dstDep error:nil];
+        if ([TBTweakTools copyFrom:dep to:dstDep error:NULL]) {
+            NSString *depBin = dstDep;
+            if ([dep.pathExtension.lowercaseString isEqualToString:@"framework"]) {
+                depBin = [dstDep stringByAppendingPathComponent:
+                          [dep.lastPathComponent stringByDeletingPathExtension]];
+            }
+            [TFCodesign signInjectedDylibAtPath:depBin teamID:teamID error:nil];
+            [TBTweakTools chownRoot:dstDep error:nil];
         }
     }
     if (stagedSubstrate) {
@@ -357,8 +406,47 @@ static void tfWriteRegistry(NSDictionary *d) {
     reg[bundleId] = list;
     tfWriteRegistry(reg);
 
+    // Persist the original source so an app update can be auto-repaired at
+    // launch (see reinjectAllIfNeeded). Best-effort — never fails the inject.
+    if (origSrc.length && [fm fileExistsAtPath:origSrc]) {
+        NSString *pdir = tfPersistDir(bundleId, leafname);
+        [fm removeItemAtPath:pdir error:nil];
+        if ([fm createDirectoryAtPath:pdir withIntermediateDirectories:YES attributes:nil error:nil]) {
+            [fm copyItemAtPath:origSrc
+                        toPath:[pdir stringByAppendingPathComponent:origSrc.lastPathComponent]
+                         error:nil];
+        }
+    }
+
     [self kickLaunchServicesForApp:bundleId];
     return leafname;
+}
+
+// Repair injections wiped by an app update. For every registered injection
+// whose dylib is no longer present in the app's Frameworks/, re-run the inject
+// from the persisted original source. Safe to call on every TrollBox launch;
+// it only touches apps whose injection actually went missing. Slow (re-signs),
+// so callers should run it off the main thread.
++ (void)reinjectAllIfNeeded {
+    NSDictionary *reg = tfReadRegistry();
+    NSFileManager *fm = [NSFileManager defaultManager];
+    for (NSString *bundleId in reg.allKeys) {
+        NSArray *leafs = reg[bundleId];
+        if (![leafs isKindOfClass:[NSArray class]]) continue;
+        NSString *appDir = [self appDirForBundleId:bundleId];
+        if (!appDir) continue;   // app uninstalled — leave the registry for now
+        NSString *fwDir = [appDir stringByAppendingPathComponent:@"Frameworks"];
+        for (NSString *leaf in leafs) {
+            if (![leaf isKindOfClass:[NSString class]]) continue;
+            if ([fm fileExistsAtPath:[fwDir stringByAppendingPathComponent:leaf]]) continue; // intact
+            NSString *pdir = tfPersistDir(bundleId, leaf);
+            NSString *src = nil;
+            for (NSString *f in [fm contentsOfDirectoryAtPath:pdir error:nil]) {
+                if (![f hasPrefix:@"."]) { src = [pdir stringByAppendingPathComponent:f]; break; }
+            }
+            if (src) [self injectDylibAtPath:src intoAppID:bundleId error:nil];
+        }
+    }
 }
 
 + (BOOL)ejectDylibLeaf:(NSString *)leafname
@@ -395,6 +483,7 @@ static void tfWriteRegistry(NSDictionary *d) {
     // the dylib file and the registry entry so the UI reflects reality.
     if (!targetMachO) {
         [TBTweakTools remove:dylibPath error:nil];
+        [fm removeItemAtPath:tfPersistDir(bundleId, leafname) error:nil];
         NSMutableDictionary *reg = tfReadRegistry();
         NSMutableArray *list = [(reg[bundleId] ?: @[]) mutableCopy];
         [list removeObject:leafname];
@@ -421,6 +510,7 @@ static void tfWriteRegistry(NSDictionary *d) {
         }
         [TBTweakTools remove:dylibPath error:nil];
         [TBTweakTools remove:tbBackup error:nil];
+        [fm removeItemAtPath:[tfPersistRoot() stringByAppendingPathComponent:bundleId] error:nil];
         NSMutableDictionary *reg0 = tfReadRegistry();
         [reg0 removeObjectForKey:bundleId];
         tfWriteRegistry(reg0);
@@ -461,6 +551,7 @@ static void tfWriteRegistry(NSDictionary *d) {
     }
     [TBTweakTools chownRoot:targetMachO error:nil];
     [TBTweakTools remove:dylibPath error:nil];
+    [fm removeItemAtPath:tfPersistDir(bundleId, leafname) error:nil];
     cleanup();
 
     NSMutableDictionary *reg = tfReadRegistry();

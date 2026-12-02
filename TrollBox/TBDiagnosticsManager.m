@@ -11,7 +11,6 @@
 // Section classes that currently export diagnostics. A class that doesn't
 // conform to TBDiagnosticProvider is simply skipped — this list can grow
 // faster than every section catches up.
-#import "CSInstaller.h"              // ClearShot — already has diagnosticReport
 #import "TBProcessUtils.h"           // for the rootSpawn live-fire test
 #import "TBBootstrapDetect.h"        // roothide Bootstrap presence check
 #import "TBTweakInstaller.h"         // jailbreak tweaks listing
@@ -32,7 +31,6 @@ extern int kTBSetgidErrno;
         NSClassFromString(@"ABMainViewController")       ?: (Class)NSNull.class,
         NSClassFromString(@"RSMainViewController")       ?: (Class)NSNull.class,
         NSClassFromString(@"BCMainViewController")       ?: (Class)NSNull.class,
-        NSClassFromString(@"CSInstaller")                ?: (Class)NSNull.class,
         NSClassFromString(@"RMMainViewController")       ?: (Class)NSNull.class,
         NSClassFromString(@"ARMainViewController")       ?: (Class)NSNull.class,
         NSClassFromString(@"WFMainViewController")       ?: (Class)NSNull.class,
@@ -177,8 +175,7 @@ extern int kTBSetgidErrno;
     }
     NSArray<NSString *> *leafs = [TBTweakInstaller installedLeafs];
     if (leafs.count == 0) {
-        [s appendString:@"  No TrollBox tweak installed (ClearShot, Clear All in "
-                        @"the app switcher are off).\n"];
+        [s appendString:@"  No TrollBox tweak installed (Clear All, Unseen are off).\n"];
         return s;
     }
     [s appendString:@"  TrollBox tweaks installed:\n"];

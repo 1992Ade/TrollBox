@@ -1,7 +1,7 @@
 #import "TBHomeViewController.h"
 #import "TBTheme.h"
 #import "TBL10n.h"
-#import "CSMainViewController.h"
+#import "BCMainViewController.h"
 #import "LSMainViewController.h"
 #import <dlfcn.h>
 #import <objc/message.h>
@@ -157,11 +157,11 @@ typedef UIViewController *(^TBSectionFactory)(void);
                           tint:[UIColor systemMintColor]
                        factory:^UIViewController *{ return [[ARMainViewController alloc] init]; }]];
 
-    [s addObject:[self section:TBL(@"SpringBoard Tweaks")
-                      subtitle:TBL(@"Badge Color, Clear All, Don't Lock")
-                        symbol:@"square.grid.2x2.fill"
+    [s addObject:[self section:TBL(@"Badge Color")
+                      subtitle:TBL(@"Recolor SpringBoard notification badges")
+                        symbol:@"app.badge.fill"
                           tint:[UIColor systemPinkColor]
-                       factory:^UIViewController *{ return [[STMainViewController alloc] init]; }]];
+                       factory:^UIViewController *{ return [[BCMainViewController alloc] init]; }]];
 
     [s addObject:[self section:TBL(@"ResSetter")
                       subtitle:TBL(@"Display resolution multiplier")
@@ -169,11 +169,11 @@ typedef UIViewController *(^TBSectionFactory)(void);
                           tint:[UIColor systemYellowColor]
                        factory:^UIViewController *{ return [[RSMainViewController alloc] init]; }]];
 
-    [s addObject:[self section:TBL(@"ClearShot")
-                      subtitle:TBL(@"Unprotected screenshots (jailbreak)")
-                        symbol:@"camera.viewfinder"
+    [s addObject:[self section:TBL(@"Jailbreak Tweaks")
+                      subtitle:TBL(@"Unseen screenshots, Clear All, eject (jailbreak)")
+                        symbol:@"lock.open.fill"
                           tint:[UIColor systemBlueColor]
-                       factory:^UIViewController *{ return [[CSMainViewController alloc] init]; }]];
+                       factory:^UIViewController *{ return [[STMainViewController alloc] init]; }]];
 
     [s addObject:[self section:TBL(@"Supervise")
                       subtitle:TBL(@"Fake org name, supervised flag")
@@ -210,7 +210,7 @@ typedef UIViewController *(^TBSectionFactory)(void);
     // is added or removed.
     NSArray<NSString *> *idents = @[
         @"LocSim", @"Ad Blocking", @"Reclaim Memory", @"AppRepack",
-        @"SpringBoard Tweaks", @"ResSetter", @"ClearShot", @"Supervise",
+        @"Badge Color", @"ResSetter", @"Jailbreak Tweaks", @"Supervise",
         @"Tweaks", @"Saved WiFi", @"About Device", @"About" ];
     for (NSUInteger i = 0; i < s.count && i < idents.count; i++) {
         ((TBSection *)s[i]).ident = idents[i];

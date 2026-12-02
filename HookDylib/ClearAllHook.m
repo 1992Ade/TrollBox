@@ -145,10 +145,16 @@ static void cah_set_button_visible(UIViewController *switcherVC, BOOL visible) {
 // SBAppSwitcherViewController, SBFluidSwitcherViewController. We try each
 // and hook the first one that resolves.
 // ----------------------------------------------------------------------------
+// SBMainSwitcherViewController is the switcher controller whose visibility
+// actually tracks the app switcher opening/closing. SBFluidSwitcherViewController
+// (iOS 15) is a PERSISTENT backdrop — its view never leaves the hierarchy, so
+// viewWillAppear:/Disappear: never fire for it and a button parented there
+// stays visible over every app. That was the bug. We target the main switcher
+// controller and drive the button off -setVisible:, its real show/hide signal.
 static NSArray<NSString *> *cah_switcher_classes(void) {
     return @[
-        @"SBFluidSwitcherViewController",
         @"SBMainSwitcherViewController",
+        @"SBFluidSwitcherViewController",
         @"SBAppSwitcherController",
         @"SBAppSwitcherViewController",
     ];
@@ -159,16 +165,30 @@ static viewDidLoad_t cah_orig_viewDidLoad = NULL;
 
 static void cah_hooked_viewDidLoad(id self, SEL _cmd) {
     if (cah_orig_viewDidLoad) cah_orig_viewDidLoad(self, _cmd);
-    cah_inject_button(self);
+    cah_inject_button(self);   // create it hidden; -setVisible: reveals it
 }
 
+// -[SBMainSwitcherViewController setVisible:] — the authoritative app-switcher
+// show/hide signal. YES as you enter the switcher, NO as you leave it.
+typedef void (*setVisible_t)(id self, SEL _cmd, BOOL visible);
+static setVisible_t cah_orig_setVisible = NULL;
+
+static void cah_hooked_setVisible(id self, SEL _cmd, BOOL visible) {
+    if (cah_orig_setVisible) cah_orig_setVisible(self, _cmd, visible);
+    @try {
+        cah_inject_button(self);              // ensure it exists
+        cah_set_button_visible(self, visible);
+    } @catch (__unused NSException *e) {}
+}
+
+// Fallback for versions where -setVisible: isn't present: the VC lifecycle.
 typedef void (*viewAppear_t)(id self, SEL _cmd, BOOL animated);
 static viewAppear_t cah_orig_willAppear = NULL;
 static viewAppear_t cah_orig_willDisappear = NULL;
 
 static void cah_hooked_willAppear(id self, SEL _cmd, BOOL animated) {
     if (cah_orig_willAppear) cah_orig_willAppear(self, _cmd, animated);
-    cah_inject_button(self);                  // ensure it exists
+    cah_inject_button(self);
     cah_set_button_visible(self, YES);
 }
 static void cah_hooked_willDisappear(id self, SEL _cmd, BOOL animated) {
@@ -187,8 +207,18 @@ static void cah_init(void) {
             cah_orig_viewDidLoad = (viewDidLoad_t)method_getImplementation(m);
             method_setImplementation(m, (IMP)cah_hooked_viewDidLoad);
 
-            // Tie the button's visibility to the switcher's appearance so it
-            // only shows in the app switcher, never over a running app.
+            // Primary: the real visibility setter, so the button only shows
+            // while the app switcher is up and never leaks onto running apps.
+            BOOL boundVisibility = NO;
+            Method sv = class_getInstanceMethod(c, @selector(setVisible:));
+            if (sv) {
+                cah_orig_setVisible = (setVisible_t)method_getImplementation(sv);
+                method_setImplementation(sv, (IMP)cah_hooked_setVisible);
+                boundVisibility = YES;
+            }
+
+            // Fallback: VC appearance lifecycle (only meaningful on classes
+            // whose view is actually presented/dismissed per switcher open).
             Method wa = class_getInstanceMethod(c, @selector(viewWillAppear:));
             if (wa) {
                 cah_orig_willAppear = (viewAppear_t)method_getImplementation(wa);
@@ -199,7 +229,7 @@ static void cah_init(void) {
                 cah_orig_willDisappear = (viewAppear_t)method_getImplementation(wd);
                 method_setImplementation(wd, (IMP)cah_hooked_willDisappear);
             }
-            NSLog(@"[ClearAllHook] hooked -[%@ viewDidLoad/appear]", name);
+            NSLog(@"[ClearAllHook] hooked %@ (setVisible:=%d)", name, boundVisibility);
             return;
         }
         NSLog(@"[ClearAllHook] no switcher candidate matched");

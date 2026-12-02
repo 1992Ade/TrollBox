@@ -6,6 +6,7 @@
 #import "TBL10n.h"
 #import "TBAboutViewController.h"
 #import "RSMainViewController.h"
+#import "TFInjector.h"
 
 @implementation TBAppDelegate
 
@@ -50,6 +51,13 @@
     // 2.1.0 — ResSetter: re-apply the chosen resolution after a reboot
     // (it is only ever written to /var/tmp, which iOS wipes at boot).
     [RSMainViewController reapplyResolutionAtLaunchIfNeeded];
+
+    // Tweaks persist: an App Store update replaces a target app's bundle and
+    // wipes our injection. Re-apply any that went missing, from the persisted
+    // source. Off the main thread (it re-signs binaries).
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        [TFInjector reinjectAllIfNeeded];
+    });
     return YES;
 }
 

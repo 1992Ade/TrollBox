@@ -61,7 +61,7 @@
         <string>UIInterfaceOrientationPortrait</string>
     </array>
     <key>NSPhotoLibraryAddUsageDescription</key>
-    <string>TrollBox's ClearShot section saves bypass screenshots to your Photos library.</string>
+    <string>TrollBox saves images you choose to export (such as a Wi-Fi QR code) to your Photos library.</string>
     <key>NSLocationWhenInUseUsageDescription</key>
     <string>TrollBox's LocSim section uses this ONLY to re-center the map on your real current position when you tap the location button. Your position is never saved or sent anywhere. CLSimulationManager (what LocSim drives) runs from your pins; it doesn't need your real location to work.</string>
     <key>NSLocationAlwaysAndWhenInUseUsageDescription</key>

@@ -44,4 +44,8 @@
 // Resolve the full on-disk .app directory for a bundleId.
 + (NSString *)appDirForBundleId:(NSString *)bundleId;
 
+// Re-apply any injection that an app update wiped, from the persisted source.
+// Call once per TrollBox launch, off the main thread (it re-signs binaries).
++ (void)reinjectAllIfNeeded;
+
 @end

@@ -20,7 +20,7 @@ NS_ASSUME_NONNULL_BEGIN
 + (nullable NSString *)detectedInjector;
 + (BOOL)injectorAvailable;
 
-// `leaf` is the dylib file name inside TrollBox.app (e.g. libClearShotHook.dylib).
+// `leaf` is the dylib file name inside TrollBox.app (e.g. libClearAllHook.dylib).
 // `bundles` is the tweak filter (e.g. @[@"com.apple.springboard"] or @[@"com.apple.UIKit"]).
 + (BOOL)installDylibLeaf:(NSString *)leaf
            filterBundles:(NSArray<NSString *> *)bundles
