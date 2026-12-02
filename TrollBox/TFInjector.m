@@ -1,6 +1,7 @@
 #import "TFInjector.h"
 #import "TFMachO.h"
 #import "TFCodesign.h"
+#import "TFDebExtractor.h"
 #import "TBProcessUtils.h"
 #import "TBTweakTools.h"
 
@@ -95,9 +96,43 @@ static void tfWriteRegistry(NSDictionary *d) {
     if (!execName) { if (err) *err = TIErr(@"Target app has no CFBundleExecutable in Info.plist."); return nil; }
     NSString *execPath = [appDir stringByAppendingPathComponent:execName];
     NSString *frameworksDir = [appDir stringByAppendingPathComponent:@"Frameworks"];
-    NSString *leafname = [src lastPathComponent];
 
     NSFileManager *fm = [NSFileManager defaultManager];
+
+    // If the user picked a package (.deb / .zip) instead of a bare .dylib,
+    // crack it open first and inject the .dylib inside — otherwise ldid is
+    // handed the ar archive and fails with "unknown header magic". Any
+    // .bundle resources are copied next to the dylib in Frameworks.
+    NSString *extractDir = nil;
+    NSArray<NSString *> *extractedBundles = @[];
+    if ([TFDebExtractor isPackagePath:src]) {
+        extractDir = [NSTemporaryDirectory() stringByAppendingPathComponent:
+                      [@"tbpkg-" stringByAppendingString:[[NSUUID UUID] UUIDString]]];
+        NSError *xe = nil;
+        NSArray<NSString *> *items = [TFDebExtractor extractPackageAtPath:src
+                                                                   toDir:extractDir error:&xe];
+        if (!items) {
+            [fm removeItemAtPath:extractDir error:nil];
+            if (err) *err = xe ?: TIErr(@"Couldn't unpack the package.");
+            return nil;
+        }
+        NSString *dylib = nil;
+        NSMutableArray *bundles = [NSMutableArray array];
+        for (NSString *it in items) {
+            NSString *e = it.pathExtension.lowercaseString;
+            if ([e isEqualToString:@"dylib"]) { if (!dylib) dylib = it; }
+            else if ([e isEqualToString:@"bundle"]) [bundles addObject:it];
+        }
+        if (!dylib) {
+            [fm removeItemAtPath:extractDir error:nil];
+            if (err) *err = TIErr(@"No .dylib found inside the package.");
+            return nil;
+        }
+        src = dylib;
+        extractedBundles = bundles;
+    }
+
+    NSString *leafname = [src lastPathComponent];
 
     // Staging dir we own. The TweakTools binaries run as root and (unlike
     // the jailbreak's own cp) read it fine, then write the root-owned
@@ -105,7 +140,11 @@ static void tfWriteRegistry(NSDictionary *d) {
     NSString *work = [NSTemporaryDirectory() stringByAppendingPathComponent:
                       [@"tbinj-" stringByAppendingString:[[NSUUID UUID] UUIDString]]];
     [fm createDirectoryAtPath:work withIntermediateDirectories:YES attributes:nil error:nil];
-    void (^cleanup)(void) = ^{ [fm removeItemAtPath:work error:nil]; };
+    NSString *extractDirForCleanup = extractDir;
+    void (^cleanup)(void) = ^{
+        [fm removeItemAtPath:work error:nil];
+        if (extractDirForCleanup) [fm removeItemAtPath:extractDirForCleanup error:nil];
+    };
 
     // 1) stage the dylib.
     NSString *stagedDylib = [work stringByAppendingPathComponent:leafname];
@@ -178,6 +217,14 @@ static void tfWriteRegistry(NSDictionary *d) {
     NSString *dstDylib = [frameworksDir stringByAppendingPathComponent:leafname];
     [TBTweakTools remove:dstDylib error:nil];
     if (![TBTweakTools copyFrom:stagedDylib to:dstDylib error:&signErr]) { cleanup(); if (err) *err = signErr; return nil; }
+    // Resource bundles extracted from a .deb/.zip, placed next to the dylib.
+    for (NSString *b in extractedBundles) {
+        NSString *dstB = [frameworksDir stringByAppendingPathComponent:b.lastPathComponent];
+        [TBTweakTools remove:dstB error:nil];
+        if ([TBTweakTools copyFrom:b to:dstB error:NULL]) {
+            [TBTweakTools chownRoot:dstB error:nil];
+        }
+    }
     if (stagedSubstrate) {
         NSString *dstFw = [frameworksDir stringByAppendingPathComponent:@"CydiaSubstrate.framework"];
         if (![fm fileExistsAtPath:dstFw]) {

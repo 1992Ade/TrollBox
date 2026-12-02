@@ -1,5 +1,6 @@
 #import "TBJailbreakBanner.h"
 #import "TBBootstrapDetect.h"
+#import "TBTweakInstaller.h"
 #import "TBTheme.h"
 #import "TBL10n.h"
 
@@ -38,9 +39,16 @@ static const CGFloat kBottomGap = 20.0;
 - (void)build {
     BOOL active = [TBBootstrapDetect isActive];
     BOOL installed = [TBBootstrapDetect isInstalled];
-    UIColor *accent = active ? [UIColor systemGreenColor]
-                    : installed ? [UIColor systemOrangeColor]
-                                : [UIColor systemRedColor];
+    // A jailbreak alone doesn't load tweaks — an injector (ElleKit, or
+    // Substrate/Substitute) must be present and loaded into processes.
+    // "Ready" (green) means both are there; jailbreak-but-no-injector is a
+    // distinct warning, because that's exactly when a tweak installs yet
+    // never runs.
+    NSString *injector = active ? [TBTweakInstaller detectedInjector] : nil;
+    BOOL ready = active && injector != nil;
+    UIColor *accent = ready ? [UIColor systemGreenColor]
+                    : (active || installed) ? [UIColor systemOrangeColor]
+                                            : [UIColor systemRedColor];
 
     self.card = [[UIView alloc] init];
     self.card.backgroundColor = [accent colorWithAlphaComponent:0.15];
@@ -51,15 +59,19 @@ static const CGFloat kBottomGap = 20.0;
 
     self.titleLabel = [[UILabel alloc] init];
     self.titleLabel.text = [NSString stringWithFormat:@"%@  %@",
-        active ? @"✅" : @"⚠️", TBL(@"Requires a jailbreak")];
+        ready ? @"✅" : @"⚠️", TBL(@"Requires a jailbreak + tweak injector")];
     self.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
     self.titleLabel.textColor = [TBTheme primaryText];
     [self.card addSubview:self.titleLabel];
 
     NSString *status;
-    if (active) {
-        status = [NSString stringWithFormat:@"%@ (%@)", TBL(@"Jailbreak active"),
-                  [TBBootstrapDetect installedVariant] ?: @"jailbreak"];
+    if (ready) {
+        status = [NSString stringWithFormat:@"%@ (%@) — %@: %@",
+                  TBL(@"Jailbreak active"),
+                  [TBBootstrapDetect installedVariant] ?: @"jailbreak",
+                  TBL(@"injector"), injector];   // injector = ElleKit / Substrate
+    } else if (active && !injector) {
+        status = TBL(@"Jailbreak active, but no tweak injector found. Tweaks install but won't load — install ElleKit (or any tweak from Sileo / your package manager, which pulls it in), then re-open TrollBox.");
     } else if (installed) {
         status = TBL(@"Jailbreak installed but not active — re-jailbreak with your jailbreak app, then re-open TrollBox.");
     } else {
@@ -67,7 +79,7 @@ static const CGFloat kBottomGap = 20.0;
     }
     self.bodyLabel = [[UILabel alloc] init];
     self.bodyLabel.text = [NSString stringWithFormat:@"%@\n\n%@", status,
-        TBL(@"You choose your jailbreak; Dopamine-roothide (github.com/roothide/Dopamine-roothide) is the one recommended for TrollStore devices.")];
+        TBL(@"You choose your jailbreak; Dopamine-roothide (github.com/roothide/Dopamine-roothide) is the one recommended for TrollStore devices. The tweak injector (ElleKit) comes in with your first Sileo tweak.")];
     self.bodyLabel.numberOfLines = 0;
     self.bodyLabel.font = [UIFont systemFontOfSize:13];
     self.bodyLabel.textColor = [TBTheme secondaryText];

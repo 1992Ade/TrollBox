@@ -642,3 +642,9 @@ Changer la source (ou le niveau) relit une adresse différente, ce qui nécessit
 /* Home section order */
 "Order of sections" = "Ordre des sections";
 "Drag to reorder the Home screen cards. Put the ones you use most at the top." = "Glissez pour réorganiser les cartes de l'accueil. Placez en haut celles que vous utilisez le plus.";
+
+/* Jailbreak banner: injector detection */
+"Requires a jailbreak + tweak injector" = "Nécessite un jailbreak + injecteur de tweaks";
+"injector" = "injecteur";
+"Jailbreak active, but no tweak injector found. Tweaks install but won't load — install ElleKit (or any tweak from Sileo / your package manager, which pulls it in), then re-open TrollBox." = "Jailbreak actif, mais aucun injecteur de tweaks trouvé. Les tweaks s'installent mais ne se chargent pas — installe ElleKit (ou n'importe quel tweak depuis Sileo / ton gestionnaire de paquets, qui l'embarque), puis rouvre TrollBox.";
+"You choose your jailbreak; Dopamine-roothide (github.com/roothide/Dopamine-roothide) is the one recommended for TrollStore devices. The tweak injector (ElleKit) comes in with your first Sileo tweak." = "Tu choisis ton jailbreak ; Dopamine-roothide (github.com/roothide/Dopamine-roothide) est celui recommandé pour les appareils TrollStore. L'injecteur de tweaks (ElleKit) arrive avec ton premier tweak Sileo.";
