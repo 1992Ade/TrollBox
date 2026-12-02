@@ -104,22 +104,58 @@ static NSArray<NSString *> *tfKnownLdidPaths(void) {
     return YES;
 }
 
+// CoreTrust bypass, exactly as TrollFools' cmdCoreTrustBypass:
+// `ct_bypass -r -i <path> -t <teamID>`. This is THE step that lets a Mach-O
+// whose load commands we modified pass CoreTrust and relaunch. Our bundled
+// ct_bypass (the very tool TrollFools ships) understands -i / -r / -t / -o /
+// -I but NOT -e, so entitlements are never handed here — they are applied by
+// the ldid pseudo-sign that runs *before* this call. We sign in place (-r),
+// never spawning a second output path.
++ (BOOL)ctBypassAtPath:(NSString *)path teamID:(NSString *)teamID error:(NSError **)err {
+    NSString *ctb = [TBTweakTools toolPath:@"ct_bypass"];
+    if (!ctb) {
+        if (err) *err = [NSError errorWithDomain:@"TFCodesign" code:3
+                                         userInfo:@{NSLocalizedDescriptionKey:
+            @"ct_bypass introuvable dans TweakTools. Sans lui une app modifiée "
+            @"ne peut pas se relancer : CoreTrust refuse la signature."}];
+        return NO;
+    }
+    NSMutableArray *args = [NSMutableArray arrayWithObjects:@"-r", @"-i", path, nil];
+    if (teamID.length) { [args addObject:@"-t"]; [args addObject:teamID]; }
+
+    NSString *o = nil, *e = nil;
+    int rc = [TBProcessUtils rootSpawn:ctb args:args stdOut:&o stdErr:&e];
+    if (rc != 0) {
+        if (err) *err = [NSError errorWithDomain:@"TFCodesign" code:4
+                                         userInfo:@{NSLocalizedDescriptionKey:
+            [NSString stringWithFormat:@"ct_bypass rc=%d%@%@",
+             rc,
+             e.length ? [@"\nstderr: " stringByAppendingString:e] : @"",
+             o.length ? [@"\nstdout: " stringByAppendingString:o] : @""]}];
+        return NO;
+    }
+    return YES;
+}
+
++ (BOOL)signInjectedDylibAtPath:(NSString *)path
+                         teamID:(NSString *)teamID
+                          error:(NSError **)err {
+    // 1) ad-hoc pseudo-sign (no entitlements for a plain dylib/framework bin).
+    if (![self signMachOAtPath:path entitlementsPath:nil error:err]) return NO;
+    // 2) CoreTrust bypass so the injected binary itself is accepted on launch.
+    return [self ctBypassAtPath:path teamID:teamID error:err];
+}
+
 + (BOOL)signMainExecutableAtPath:(NSString *)path
                     entitlements:(NSString *)entitlementsPath
+                          teamID:(NSString *)teamID
                            error:(NSError **)err {
-    // CoreTrust-compat pass (bundled). If the tool is missing we still try
-    // the plain ldid path below — some setups don't need it.
-    NSString *ctb = [TBTweakTools toolPath:@"ct_bypass"];
-    if (ctb) {
-        NSString *o = nil, *e = nil;
-        NSArray *args = entitlementsPath.length
-            ? @[@"-i", path, @"-o", path, @"-e", entitlementsPath, @"-r"]
-            : @[@"-i", path, @"-o", path, @"-r"];
-        int rc = [TBProcessUtils rootSpawn:ctb args:args stdOut:&o stdErr:&e];
-        if (rc == 0) return YES;
-        NSLog(@"[TFCodesign] ct_bypass rc=%d %@ — falling back to ldid", rc, e);
-    }
-    return [self signMachOAtPath:path entitlementsPath:entitlementsPath error:err];
+    // 1) pseudo-sign preserving the app's own entitlements (ldid -S<ents>).
+    //    signMachOAtPath validates the Mach-O magic first.
+    if (![self signMachOAtPath:path entitlementsPath:entitlementsPath error:err]) return NO;
+    // 2) CoreTrust bypass with the host app's real team ID — without it the
+    //    signature is rejected and the app will not relaunch after injection.
+    return [self ctBypassAtPath:path teamID:teamID error:err];
 }
 
 @end

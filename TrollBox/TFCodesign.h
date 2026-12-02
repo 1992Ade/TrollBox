@@ -31,11 +31,22 @@ NS_ASSUME_NONNULL_BEGIN
 // is available. Cached across calls.
 + (nullable NSString *)availableLdidPath;
 
-// Sign a main executable whose load commands were modified: runs the
-// bundled CoreTrust-compat tool first, then ad-hoc signs with ldid using
-// the given entitlements (nil = keep adhoc/none). TrollFools pattern.
+// Sign an injected dylib / framework binary the TrollFools way: ad-hoc
+// pseudo-sign with ldid (no entitlements), then CoreTrust bypass stamping
+// the host app's `teamID` (pass nil to let ct_bypass use its default).
+// Every injected Mach-O must pass CoreTrust, not just the main executable.
++ (BOOL)signInjectedDylibAtPath:(NSString *)path
+                         teamID:(nullable NSString *)teamID
+                          error:(NSError **)error;
+
+// Sign a main executable whose load commands were modified. Faithful to
+// TrollFools' cmdCoreTrustBypass: pseudo-sign with ldid preserving the app's
+// own `entitlements` (nil = none), then `ct_bypass -r -i <path> -t <teamID>`.
+// The teamID MUST be the host app's real team identifier, otherwise CoreTrust
+// rejects the signature and the app refuses to relaunch.
 + (BOOL)signMainExecutableAtPath:(NSString *)path
                     entitlements:(nullable NSString *)entitlementsPath
+                          teamID:(nullable NSString *)teamID
                            error:(NSError **)error;
 
 @end
