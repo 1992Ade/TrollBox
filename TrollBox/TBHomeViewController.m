@@ -192,7 +192,7 @@ typedef UIViewController *(^TBSectionFactory)(void);
                        factory:^UIViewController *{ return [[ADMainViewController alloc] init]; }]];
 
     [s addObject:[self section:TBL(@"About")
-                      subtitle:TBL(@"Version, credits, license")
+                      subtitle:TBL(@"Settings, version, credits, license")
                         symbol:@"info.circle.fill"
                           tint:[UIColor systemGrayColor]
                        factory:^UIViewController *{ return [[TBAboutViewController alloc] init]; }]];

@@ -83,14 +83,20 @@ static const CGFloat kBottomGap = 20.0;
 }
 
 - (CGSize)sizeThatFits:(CGSize)size {
+    // The active banner's body is one short line; the inactive states wrap to
+    // several, so their height depends on the width. heightForHeaderInSection
+    // measures a throwaway banner at the table's width, which can be stale
+    // (wider) during the first layout pass — the long body then reserves too
+    // few lines and the first row overlaps it (the active state never shows
+    // this because one line fits at any width). So measure DEFENSIVELY: a
+    // narrower width than layoutSubviews will use, which can only over-reserve
+    // (a little extra bottom gap), never under-reserve. kMeasureSafety covers
+    // the stale-width case and any rounding.
+    const CGFloat kMeasureSafety = 16.0;
     CGFloat iw = [self innerWidthForWidth:size.width];
-    // Pin the wrap width before measuring, or a multi-line label under-reports
-    // its height (it assumes fewer line breaks). The active banner's body is
-    // one short line and measured fine either way; the inactive states have a
-    // longer, wrapping body that otherwise under-reserved and overlapped the
-    // first row below. Measure with the same width layoutSubviews will use.
-    self.bodyLabel.preferredMaxLayoutWidth = iw;
-    CGFloat bodyH = ceil([self.bodyLabel sizeThatFits:CGSizeMake(iw, CGFLOAT_MAX)].height);
+    CGFloat measureW = MAX(40.0, iw - kMeasureSafety);
+    self.bodyLabel.preferredMaxLayoutWidth = measureW;
+    CGFloat bodyH = ceil([self.bodyLabel sizeThatFits:CGSizeMake(measureW, CGFLOAT_MAX)].height);
     CGFloat cardH = 12 + kTitleH + 6 + bodyH + 12;
     return CGSizeMake(size.width, 12 + cardH + kBottomGap);
 }

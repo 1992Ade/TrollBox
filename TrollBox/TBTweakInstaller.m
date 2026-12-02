@@ -1,6 +1,7 @@
 #import "TBTweakInstaller.h"
 #import "TBBootstrapDetect.h"
 #import "TBProcessUtils.h"
+#import "TFCodesign.h"
 
 @implementation TBTweakInstaller
 
@@ -106,6 +107,17 @@
             if (![self writeFilterPlistBundles:bundles toJBRootPath:plistDst error:&pe]) { lastErr = pe; continue; }
         }
         [self spawn:@"chmod" args:@[@"644", dst, plistDst] errOut:NULL];
+        // Ad-hoc re-sign the installed dylib. The copy carries TrollStore's
+        // bundle signature, which ElleKit on roothide does not treat as a
+        // loadable tweak — a tweak is expected to be ad-hoc signed (what
+        // Sileo's ldid -S does on install), which roothide's amfid patch
+        // then accepts. Without this the dylib sits in TweakInject but the
+        // injector skips it: "installed but not functional". Best-effort —
+        // a sign failure is recorded but doesn't undo a good copy.
+        NSError *se = nil;
+        if (![TFCodesign signMachOAtPath:dst entitlementsPath:nil error:&se]) {
+            lastErr = se ?: [self err:@"ad-hoc sign failed" code:9];
+        }
         anyOK = YES;
     }
     if (!anyOK && error) *error = lastErr ?: [self err:@"no injector folder was writable" code:7];
@@ -167,7 +179,7 @@
 + (NSArray<NSString *> *)installedLeafs {
     NSMutableArray *out = [NSMutableArray array];
     for (NSString *leaf in @[@"libClearShotHook.dylib", @"libClearAllHook.dylib",
-                             @"libBadgeColorHook.dylib"]) {
+                             @"libBadgeColorHook.dylib", @"libDetectHideHook.dylib"]) {
         if ([self isInstalled:leaf]) [out addObject:leaf];
     }
     return out;

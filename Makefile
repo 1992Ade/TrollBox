@@ -119,6 +119,7 @@ CC_REC_BUNDLE  = $(THEOS_STAGING_DIR)/Library/ControlCenter/Bundles/ClearShotRec
 HOOK_SHOT      = $(THEOS_STAGING_DIR)/Applications/libClearShotHook.dylib
 HOOK_CLEAR     = $(THEOS_STAGING_DIR)/Applications/libClearAllHook.dylib
 HOOK_BADGE     = $(THEOS_STAGING_DIR)/Applications/libBadgeColorHook.dylib
+HOOK_DETECT    = $(THEOS_STAGING_DIR)/Applications/libDetectHideHook.dylib
 
 after-stage::
 	@echo "========== after-stage =========="
@@ -188,16 +189,18 @@ after-stage::
 	@# and every app; ClearAll filters SpringBoard). TBTweakInstaller cp's
 	@# both FROM THE BUNDLE (a non-virtualised path roothide's cp can read)
 	@# instead of staging to /var/tmp, which roothide remaps.
-	@if [ ! -f "$(HOOK_SHOT)" ] || [ ! -f "$(HOOK_CLEAR)" ] || [ ! -f "$(HOOK_BADGE)" ]; then \
-	  echo "ERROR: a hook dylib is missing from staging — cannot ship ClearShot / Clear All / Badge Color"; \
+	@if [ ! -f "$(HOOK_SHOT)" ] || [ ! -f "$(HOOK_CLEAR)" ] || [ ! -f "$(HOOK_BADGE)" ] || [ ! -f "$(HOOK_DETECT)" ]; then \
+	  echo "ERROR: a hook dylib is missing from staging — cannot ship ClearShot / Clear All / Badge Color / DetectHide"; \
 	  exit 1; \
 	fi
-	@cp -f "$(HOOK_SHOT)"  "$(APP_BUNDLE)/"
-	@cp -f "$(HOOK_CLEAR)" "$(APP_BUNDLE)/"
-	@cp -f "$(HOOK_BADGE)" "$(APP_BUNDLE)/"
+	@cp -f "$(HOOK_SHOT)"   "$(APP_BUNDLE)/"
+	@cp -f "$(HOOK_CLEAR)"  "$(APP_BUNDLE)/"
+	@cp -f "$(HOOK_BADGE)"  "$(APP_BUNDLE)/"
+	@cp -f "$(HOOK_DETECT)" "$(APP_BUNDLE)/"
 	@printf '%s' '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>Filter</key><dict><key>Bundles</key><array><string>com.apple.UIKit</string></array></dict></dict></plist>' > "$(APP_BUNDLE)/libClearShotHook.plist"
 	@printf '%s' '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>Filter</key><dict><key>Bundles</key><array><string>com.apple.springboard</string></array></dict></dict></plist>' > "$(APP_BUNDLE)/libClearAllHook.plist"
 	@printf '%s' '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>Filter</key><dict><key>Bundles</key><array><string>com.apple.springboard</string></array></dict></dict></plist>' > "$(APP_BUNDLE)/libBadgeColorHook.plist"
+	@printf '%s' '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>Filter</key><dict><key>Bundles</key><array><string>com.apple.UIKit</string></array></dict></dict></plist>' > "$(APP_BUNDLE)/libDetectHideHook.plist"
 	@echo "Embedded hook dylibs + filter plists inside TrollBox.app."
 	@# --- 3c) TweakTools: TrollFools' binaries (MIT) + CydiaSubstrate.framework.
 	@# Tweaks runs these as root to write target apps' Frameworks and re-sign.

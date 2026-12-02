@@ -28,13 +28,11 @@ static NSString * const kBCSharedNumKey     = @"TBBadgeNumberColor";
 static NSString * const kHookBadgeColor     = @"libBadgeColorHook.dylib";
 #define BCH_NOTIFY_PREFS  "com.rockylabs.trollbox.badge.prefs"
 
-// 2.0.7: perfect-circle lock. badgeDot is 38px wide and we draw with
-// cornerRadius = 38 * (radius / 24). radius = 12 → cornerRadius = 19 =
-// half the width = perfect circle. The slider snaps to 12 with haptic
-// feedback within a ±0.4 window on either side so dragging past it
-// feels like a detent.
-static const CGFloat kBCCircleRadius     = 12.0;
-static const CGFloat kBCCircleLockWindow = 0.4;
+// Canvas half-size for the drawn badge (the shape image is kBCCircleRadius*2
+// = 24 pt square, the top of the size range that writes a valid :26:26
+// cpbitmap). The shape slider is now a plain linear square→circle control
+// with no detent.
+static const CGFloat kBCCircleRadius = 12.0;
 
 static NSString *BCColorToHex(UIColor *c) {
     CGFloat r = 0, g = 0, b = 0, a = 0;
@@ -77,8 +75,6 @@ static UIColor *BCHexToColor(NSString *hex) {
 
 // Haptic generator for the perfect-circle detent. Kept as a property so
 // we can prepare() it once (reduces first-fire latency) and then reuse.
-@property (strong, nonatomic) UIImpactFeedbackGenerator *circleHaptic;
-@property (assign, nonatomic) BOOL circleLockFiredThisDrag;
 @end
 
 @implementation BCMainViewController
@@ -105,18 +101,12 @@ static UIColor *BCHexToColor(NSString *hex) {
     self.chosenNumberColor = (savedNum ? BCHexToColor(savedNum) : nil) ?: [UIColor whiteColor];
     CGFloat savedRadius = [d doubleForKey:kBCPersistRadiusKey];
     // Default = the centre of the slider, the perfect-circle detent.
-    self.chosenRadius = (savedRadius > 0 ? savedRadius : kBCCircleRadius);
+    self.chosenRadius = (savedRadius > 0 ? savedRadius : 24.0);   // default = circle
     // Opacity: 0 is a legitimate value (fully transparent), so a missing key
     // can't be told from a saved 0 by the value alone — gate on the key's
     // presence and default to fully opaque.
     self.chosenAlpha = ([d objectForKey:kBCPersistAlphaKey] != nil)
                         ? [d doubleForKey:kBCPersistAlphaKey] : 1.0;
-
-    if (@available(iOS 10.0, *)) {
-        self.circleHaptic = [[UIImpactFeedbackGenerator alloc]
-                              initWithStyle:UIImpactFeedbackStyleMedium];
-        [self.circleHaptic prepare];
-    }
 
     [self buildUI];
     [self refreshPreview];
@@ -292,12 +282,13 @@ static UIColor *BCHexToColor(NSString *hex) {
         y += 4;
     }
 
-    // Radius slider row. Upstream clamps to 0…24 but passes max(1, radius)
-    // into drawing, so 1…24 is the effective range. The slider has a soft
-    // detent at value 12 (perfect circle) — see didChangeRadius: for the
-    // snap + haptic logic.
+    // Shape slider row. The full travel maps linearly (homothety) from a
+    // square (left) to a perfect circle (right). The old right half tried to
+    // reach a diamond/losange, but SpringBoard stretches the badge bitmap
+    // into the capsule so a rotated square never renders as a diamond — that
+    // range was dead, so it's gone. No mid-point detent any more.
     UILabel *radLabel = [[UILabel alloc] initWithFrame:CGRectMake(20, y, 240, 20)];
-    radLabel.text = TBL(@"Corner radius (12 = perfect circle)");
+    radLabel.text = TBL(@"Shape (square → circle)");
     radLabel.textColor = [TBTheme primaryText];
     radLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
     [self.contentView addSubview:radLabel];
@@ -310,28 +301,17 @@ static UIColor *BCHexToColor(NSString *hex) {
     radSlider.tag = 1002;   // read by -didTapReset to snap the slider back to default
     [radSlider addTarget:self action:@selector(didChangeRadius:)
          forControlEvents:UIControlEventValueChanged];
-    // The lock resets on every new drag so the haptic fires once per pass
-    // through 12, not once per change notification when the slider lands
-    // inside the window.
-    [radSlider addTarget:self action:@selector(didStartRadiusDrag:)
-         forControlEvents:UIControlEventTouchDown];
     [self.contentView addSubview:radSlider];
 
-    // Tick marks at 1 / 12 / 24 for visual reference — the 12 one gets a
-    // brighter colour so the detent is visible as well as felt.
-    CGFloat sliderUsableWidth = radSlider.frame.size.width - 32; // thumb inset
-    CGFloat tickY = y + 22 + 32 + 2;
-    NSArray *ticks = @[@1.0, @12.0, @24.0];
-    for (NSNumber *tick in ticks) {
-        CGFloat ratio = ([tick floatValue] - 1.0) / (24.0 - 1.0);
-        CGFloat tickX = radSlider.frame.origin.x + 16 + ratio * sliderUsableWidth;
-        BOOL isCenter = ([tick floatValue] == kBCCircleRadius);
-        UIView *tickV = [[UIView alloc] initWithFrame:CGRectMake(tickX - 1, tickY, 2, 6)];
-        tickV.backgroundColor = isCenter
-            ? [UIColor systemPinkColor]
-            : [UIColor colorWithWhite:0.5 alpha:1.0];
-        [self.contentView addSubview:tickV];
-    }
+    // End labels: square at the left, circle at the right.
+    UILabel *sq = [[UILabel alloc] initWithFrame:CGRectMake(20, y + 22 + 32, 80, 14)];
+    sq.text = TBL(@"Square"); sq.font = [UIFont systemFontOfSize:11];
+    sq.textColor = [TBTheme secondaryText];
+    [self.contentView addSubview:sq];
+    UILabel *ci = [[UILabel alloc] initWithFrame:CGRectMake(w - 20 - 80, y + 22 + 32, 80, 14)];
+    ci.text = TBL(@"Circle"); ci.font = [UIFont systemFontOfSize:11];
+    ci.textColor = [TBTheme secondaryText]; ci.textAlignment = NSTextAlignmentRight;
+    [self.contentView addSubview:ci];
     y += 76;
 
     // Opacity slider row (Cowabunga BadgeChanger alpha). 0 = invisible badge,
@@ -444,7 +424,8 @@ static UIColor *BCHexToColor(NSString *hex) {
     self.badgeDot.backgroundColor = [self effectiveColor];
     // Match the upstream heuristic: badge size × (radius / 24) controls how
     // round the pill looks. Our badge is 38 px in the preview.
-    self.badgeDot.layer.cornerRadius = 38.0 * self.chosenRadius / 24.0;
+    // Match the drawn badge: linear square→circle, circle (19 = half of 38) at max.
+    self.badgeDot.layer.cornerRadius = (MAX(1.0, self.chosenRadius) - 1.0) / 23.0 * 19.0;
     // Keep the chosen-colour button in sync too.
     UIButton *colBtn = [self.contentView viewWithTag:1001];
     colBtn.backgroundColor = self.chosenColor;
@@ -469,38 +450,9 @@ static UIColor *BCHexToColor(NSString *hex) {
 
 #pragma mark - Actions
 
-// 2.0.7: slider detent at radius=12 (perfect circle). The slider has no
-// native snap, so we clamp the value to 12 within a ±kBCCircleLockWindow
-// window, fire a medium impact haptic once per drag the first time we
-// enter the window, and resume free motion once the user pulls out past
-// the window — the lock "sticks" visually by holding at 12 until the
-// tap has travelled a noticeable distance.
-- (void)didStartRadiusDrag:(UISlider *)s {
-    self.circleLockFiredThisDrag = NO;
-}
-
 - (void)didChangeRadius:(UISlider *)s {
-    CGFloat raw = s.value;
-    CGFloat delta = fabs(raw - kBCCircleRadius);
-    if (delta <= kBCCircleLockWindow) {
-        // Inside the detent window: snap the slider to exactly 12 so the
-        // thumb visibly locks, and fire the haptic the first time per drag.
-        if (!self.circleLockFiredThisDrag) {
-            self.circleLockFiredThisDrag = YES;
-            if (@available(iOS 10.0, *)) {
-                [self.circleHaptic impactOccurred];
-                // Re-prepare so the next drag's haptic fires with low latency.
-                [self.circleHaptic prepare];
-            }
-        }
-        s.value = kBCCircleRadius;
-        self.chosenRadius = kBCCircleRadius;
-    } else {
-        // Outside the window — free motion. Reset the fired-this-drag
-        // flag so the next pass through 12 re-fires the haptic.
-        self.circleLockFiredThisDrag = NO;
-        self.chosenRadius = raw;
-    }
+    // Free linear motion square→circle; no detent.
+    self.chosenRadius = s.value;
     [self refreshPreview];
 }
 
@@ -578,7 +530,8 @@ static UIColor *BCHexToColor(NSString *hex) {
     // Corner fraction 0…1: reaches a perfect circle at the detent (radius 12)
     // and stays circular above it, exactly like the live preview below. Values
     // under 12 square the badge off progressively.
-    CGFloat frac = MIN(MAX(1, self.chosenRadius), kBCCircleRadius) / kBCCircleRadius;
+    // Linear square→circle across the slider's 1…24 travel.
+    CGFloat frac = (MAX(1.0, self.chosenRadius) - 1.0) / 23.0;
     UIImage *circle = [self badgeImageWithColor:[self effectiveColor] cornerFraction:frac];
     if (!circle) {
         [self alert:TBL(@"Draw failed") message:TBL(@"Couldn't render the badge image.")];
@@ -666,7 +619,7 @@ static UIColor *BCHexToColor(NSString *hex) {
     // came back — which triggered viewDidLoad and re-read the (now empty)
     // NSUserDefaults. Refresh in place instead.
     self.chosenColor  = [UIColor systemRedColor];
-    self.chosenRadius = kBCCircleRadius;   // slider back to the centre (the circle)
+    self.chosenRadius = 24.0;   // slider back to the right end (the circle)
     self.chosenAlpha  = 1.0;               // back to fully opaque
     self.chosenNumberColor = [UIColor whiteColor];
     UIButton *colBtn = (UIButton *)[self.contentView viewWithTag:1001];
