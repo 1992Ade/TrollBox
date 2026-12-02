@@ -78,35 +78,54 @@ static void cah_perform_clear_all(void) {
 // ----------------------------------------------------------------------------
 // Insert a UIButton into the app switcher view controller we just loaded.
 // ----------------------------------------------------------------------------
+#define CAH_BTN_TAG 0xC1EA4A11
+
 static void cah_inject_button(UIViewController *switcherVC) {
     @try {
         UIView *v = switcherVC.view;
         if (!v) return;
         // Idempotency — don't add a second button on a reload.
-        if ([v viewWithTag:0xC1EA4A11]) return;
+        if ([v viewWithTag:CAH_BTN_TAG]) return;
 
         UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
-        b.tag = 0xC1EA4A11;
+        b.tag = CAH_BTN_TAG;
         [b setTitle:@"Clear All" forState:UIControlStateNormal];
         [b setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
         b.backgroundColor = [[UIColor systemRedColor] colorWithAlphaComponent:0.9];
-        b.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
-        b.layer.cornerRadius = 10;
+        b.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+        b.layer.cornerRadius = 20;
         b.translatesAutoresizingMaskIntoConstraints = NO;
+        // Hidden by default; only shown while the switcher is on screen (see
+        // the viewWillAppear/Disappear hooks). Without this the button leaked
+        // onto ordinary apps, not just the app switcher.
+        b.hidden = YES;
         [b addTarget:nil action:@selector(csh_clearAllPressed:)
              forControlEvents:UIControlEventTouchUpInside];
         [v addSubview:b];
 
+        // Bottom-centre.
         UILayoutGuide *g = v.safeAreaLayoutGuide;
         [NSLayoutConstraint activateConstraints:@[
-            [b.topAnchor      constraintEqualToAnchor:g.topAnchor constant:10],
-            [b.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-16],
-            [b.heightAnchor   constraintEqualToConstant:36],
-            [b.widthAnchor    constraintEqualToConstant:94],
+            [b.centerXAnchor constraintEqualToAnchor:g.centerXAnchor],
+            [b.bottomAnchor  constraintEqualToAnchor:g.bottomAnchor constant:-20],
+            [b.heightAnchor  constraintEqualToConstant:40],
+            [b.widthAnchor   constraintEqualToConstant:130],
         ]];
     } @catch (NSException *e) {
         NSLog(@"[ClearAllHook] inject_button threw: %@", e);
     }
+}
+
+// Show/hide the button as the switcher appears and disappears, so it never
+// shows on top of a regular app.
+static void cah_set_button_visible(UIViewController *switcherVC, BOOL visible) {
+    @try {
+        UIView *b = [switcherVC.view viewWithTag:CAH_BTN_TAG];
+        if (b) {
+            [switcherVC.view bringSubviewToFront:b];
+            b.hidden = !visible;
+        }
+    } @catch (__unused NSException *e) {}
 }
 
 // Install this as an instance method on every candidate switcher class so
@@ -143,6 +162,20 @@ static void cah_hooked_viewDidLoad(id self, SEL _cmd) {
     cah_inject_button(self);
 }
 
+typedef void (*viewAppear_t)(id self, SEL _cmd, BOOL animated);
+static viewAppear_t cah_orig_willAppear = NULL;
+static viewAppear_t cah_orig_willDisappear = NULL;
+
+static void cah_hooked_willAppear(id self, SEL _cmd, BOOL animated) {
+    if (cah_orig_willAppear) cah_orig_willAppear(self, _cmd, animated);
+    cah_inject_button(self);                  // ensure it exists
+    cah_set_button_visible(self, YES);
+}
+static void cah_hooked_willDisappear(id self, SEL _cmd, BOOL animated) {
+    if (cah_orig_willDisappear) cah_orig_willDisappear(self, _cmd, animated);
+    cah_set_button_visible(self, NO);
+}
+
 __attribute__((constructor))
 static void cah_init(void) {
     @try {
@@ -153,7 +186,20 @@ static void cah_init(void) {
             if (!m) continue;
             cah_orig_viewDidLoad = (viewDidLoad_t)method_getImplementation(m);
             method_setImplementation(m, (IMP)cah_hooked_viewDidLoad);
-            NSLog(@"[ClearAllHook] hooked -[%@ viewDidLoad]", name);
+
+            // Tie the button's visibility to the switcher's appearance so it
+            // only shows in the app switcher, never over a running app.
+            Method wa = class_getInstanceMethod(c, @selector(viewWillAppear:));
+            if (wa) {
+                cah_orig_willAppear = (viewAppear_t)method_getImplementation(wa);
+                method_setImplementation(wa, (IMP)cah_hooked_willAppear);
+            }
+            Method wd = class_getInstanceMethod(c, @selector(viewWillDisappear:));
+            if (wd) {
+                cah_orig_willDisappear = (viewAppear_t)method_getImplementation(wd);
+                method_setImplementation(wd, (IMP)cah_hooked_willDisappear);
+            }
+            NSLog(@"[ClearAllHook] hooked -[%@ viewDidLoad/appear]", name);
             return;
         }
         NSLog(@"[ClearAllHook] no switcher candidate matched");
