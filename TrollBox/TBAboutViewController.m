@@ -48,7 +48,7 @@
     y += 30;
 
     UILabel *blurb = [[UILabel alloc] initWithFrame:CGRectMake(20, y, w - 40, 120)];
-    blurb.text = TBL(@"TrollBox is a re-bundle of various TrollStore utilities that work on iOS 14 to 16 and that I use daily on an iPhone SE 1st-gen. Other similar tools exist; these are the ones I use and judge useful and functional. Everything runs with TrollStore alone, except the options marked \"Requires a jailbreak\" (ClearShot, Clear All in the app switcher, badge number colour). Those are tuned for roothide Dopamine (ElleKit injection) and work on iOS 15.0–18.7.1; they stay greyed out until a jailbreak is active.");
+    blurb.text = TBL(@"TrollBox is a re-bundle of various TrollStore utilities that work on iOS 14 to 16 and that I use daily on an iPhone SE 1st-gen. Other similar tools exist; these are the ones I use and judge useful and functional. Everything runs with TrollStore alone, except the options marked \"Requires a jailbreak\" (ClearShot, Clear All in the app switcher). Those are tuned for roothide Dopamine (ElleKit injection) and work on iOS 15.0–18.7.1; they stay greyed out until a jailbreak is active.");
     blurb.textColor = [TBTheme secondaryText];
     blurb.font = [UIFont systemFontOfSize:14];
     blurb.numberOfLines = 0;

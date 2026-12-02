@@ -178,7 +178,7 @@ extern int kTBSetgidErrno;
     NSArray<NSString *> *leafs = [TBTweakInstaller installedLeafs];
     if (leafs.count == 0) {
         [s appendString:@"  No TrollBox tweak installed (ClearShot, Clear All in "
-                        @"the app switcher, Badge number colour are off).\n"];
+                        @"the app switcher are off).\n"];
         return s;
     }
     [s appendString:@"  TrollBox tweaks installed:\n"];

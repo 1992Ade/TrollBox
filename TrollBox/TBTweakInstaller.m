@@ -178,8 +178,7 @@
 
 + (NSArray<NSString *> *)installedLeafs {
     NSMutableArray *out = [NSMutableArray array];
-    for (NSString *leaf in @[@"libClearShotHook.dylib", @"libClearAllHook.dylib",
-                             @"libBadgeColorHook.dylib"]) {
+    for (NSString *leaf in @[@"libClearShotHook.dylib", @"libClearAllHook.dylib"]) {
         if ([self isInstalled:leaf]) [out addObject:leaf];
     }
     return out;
