@@ -1,10 +1,46 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Entitlements for the bundled TweakTools (cp, mkdir, ldid, …) so they can
+  be spawned AND can write into other apps' bundles under
+  /var/containers/Bundle/Application/<UUID>/<App>.app.
+
+  - platform-application: lets AMFI launch the tool (fixes posix_spawn 202 /
+    ldid rc=-1). Without it the tool can't even start.
+  - no-sandbox / no-container / container-required=false: run the tool
+    outside the app sandbox, so it isn't confined to TrollBox's container.
+  - storage.AppBundles / AppDataContainers: the MACF exemptions that permit
+    touching another app's bundle and data container.
+  - files.absolute-path.read-write "/": the sandbox file exception that
+    allows read-write anywhere on disk.
+
+  This matches the subset of TrollFools' own entitlements that governs app
+  bundle injection — without the storage/no-sandbox keys the tool spawns but
+  the write fails with "Operation not permitted" (EPERM).
+-->
 <plist version="1.0">
 <dict>
 	<key>platform-application</key>
 	<true/>
 	<key>com.apple.private.security.no-container</key>
 	<true/>
+	<key>com.apple.private.security.no-sandbox</key>
+	<true/>
+	<key>com.apple.private.security.container-required</key>
+	<false/>
+	<key>com.apple.private.security.storage.AppBundles</key>
+	<true/>
+	<key>com.apple.private.security.storage.AppDataContainers</key>
+	<true/>
+	<key>com.apple.private.security.container-manager</key>
+	<true/>
+	<key>com.apple.private.MobileContainerManager.allowed</key>
+	<true/>
+	<key>com.apple.private.vfs.allow-low-space-writes</key>
+	<true/>
+	<key>com.apple.security.exception.files.absolute-path.read-write</key>
+	<array>
+		<string>/</string>
+	</array>
 </dict>
 </plist>
