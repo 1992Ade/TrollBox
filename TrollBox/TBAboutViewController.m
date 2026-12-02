@@ -20,61 +20,14 @@
     CGFloat w = self.view.bounds.size.width;
     CGFloat y = 80;
 
-    // 2.0.7 — App settings (theme + language) sit at the TOP of About,
-    // before the version blurb. Embedded as a child view controller so
-    // row selection + check-mark state is handled by the dedicated
-    // table controller instead of recreated here.
-    TBAppSettingsViewController *settings = [[TBAppSettingsViewController alloc] init];
-    [self addChildViewController:settings];
-    // Fit two sections' worth of inset-grouped cells: 3 (theme) + 8
-    // (languages) × 44 + headers + inset padding ≈ 630 px. Tune up
-    // if a language name wraps on narrow screens.
-    CGFloat settingsHeight = 630;
-    settings.view.frame = CGRectMake(0, y, w, settingsHeight);
-    settings.view.backgroundColor = [TBTheme background];
-    settings.view.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-    // Inner table should scroll with the outer scroll view (the
-    // about screen owns the vertical scroll), not independently.
-    if ([settings.view isKindOfClass:[UIScrollView class]]) {
-        [(UIScrollView *)settings.view setScrollEnabled:NO];
-    } else {
-        for (UIView *sub in settings.view.subviews) {
-            if ([sub isKindOfClass:[UIScrollView class]]) {
-                [(UIScrollView *)sub setScrollEnabled:NO];
-            }
-        }
-    }
-    [scroll addSubview:settings.view];
-    [settings didMoveToParentViewController:self];
-    y += settingsHeight + 20;
-
-    // Tappable row: reorder the Home screen cards.
-    UIButton *orderBtn = [UIButton buttonWithType:UIButtonTypeSystem];
-    orderBtn.frame = CGRectMake(16, y, w - 32, 50);
-    orderBtn.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-    orderBtn.layer.cornerRadius = 10;
-    if (@available(iOS 13.0, *)) {
-        orderBtn.backgroundColor = [UIColor secondarySystemGroupedBackgroundColor];
-    } else {
-        orderBtn.backgroundColor = [TBTheme background];
-    }
-    [orderBtn setTitle:TBL(@"Order of sections") forState:UIControlStateNormal];
-    [orderBtn setTitleColor:[TBTheme primaryText] forState:UIControlStateNormal];
-    orderBtn.titleLabel.font = [UIFont systemFontOfSize:17];
-    orderBtn.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
-    orderBtn.contentEdgeInsets = UIEdgeInsetsMake(0, 16, 0, 16);
-    if (@available(iOS 13.0, *)) {
-        UIImageView *chev = [[UIImageView alloc] initWithImage:
-            [UIImage systemImageNamed:@"chevron.right"]];
-        chev.tintColor = [UIColor tertiaryLabelColor];
-        chev.frame = CGRectMake(orderBtn.frame.size.width - 28, 17, 10, 16);
-        chev.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
-        [orderBtn addSubview:chev];
-    }
-    [orderBtn addTarget:self action:@selector(openSectionOrder)
-       forControlEvents:UIControlEventTouchUpInside];
-    [scroll addSubview:orderBtn];
-    y += 50 + 20;
+    // iOS-Settings-style rows that each push a dedicated screen, instead of
+    // embedding the long theme/language table inline (which pushed the actual
+    // About content off the first screen).
+    y = [self addRowTitled:TBL(@"About.AppSettings") atY:y width:w in:scroll
+                    action:@selector(openAppSettings)];
+    y = [self addRowTitled:TBL(@"Order of sections") atY:y width:w in:scroll
+                    action:@selector(openSectionOrder)];
+    y += 8;
 
     UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(20, y, w - 40, 40)];
     title.text = TBL(@"TrollBox");
@@ -207,6 +160,41 @@
     CGRect bf = b.frame; bf.size.width = w - 40; b.frame = bf;
     [scroll addSubview:b];
     return y + b.frame.size.height + 24;
+}
+
+// An iOS-Settings-style tappable row (title + chevron) that opens a sub-screen.
+- (CGFloat)addRowTitled:(NSString *)title atY:(CGFloat)y width:(CGFloat)w
+                     in:(UIScrollView *)scroll action:(SEL)action {
+    UIButton *row = [UIButton buttonWithType:UIButtonTypeSystem];
+    row.frame = CGRectMake(16, y, w - 32, 50);
+    row.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    row.layer.cornerRadius = 10;
+    if (@available(iOS 13.0, *)) {
+        row.backgroundColor = [UIColor secondarySystemGroupedBackgroundColor];
+    } else {
+        row.backgroundColor = [TBTheme background];
+    }
+    [row setTitle:title forState:UIControlStateNormal];
+    [row setTitleColor:[TBTheme primaryText] forState:UIControlStateNormal];
+    row.titleLabel.font = [UIFont systemFontOfSize:17];
+    row.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+    row.contentEdgeInsets = UIEdgeInsetsMake(0, 16, 0, 40);
+    if (@available(iOS 13.0, *)) {
+        UIImageView *chev = [[UIImageView alloc] initWithImage:
+            [UIImage systemImageNamed:@"chevron.right"]];
+        chev.tintColor = [UIColor tertiaryLabelColor];
+        chev.frame = CGRectMake(w - 32 - 28, 17, 10, 16);
+        chev.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
+        [row addSubview:chev];
+    }
+    [row addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
+    [scroll addSubview:row];
+    return y + 50 + 12;
+}
+
+- (void)openAppSettings {
+    [self.navigationController pushViewController:[[TBAppSettingsViewController alloc] init]
+                                        animated:YES];
 }
 
 - (void)openSectionOrder {
