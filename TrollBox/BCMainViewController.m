@@ -244,36 +244,46 @@ static UIColor *BCHexToColor(NSString *hex) {
     [self.contentView addSubview:colBtn];
     y += 56;
 
-    // Number colour row (system-wide needs a jailbreak: libBadgeColorHook).
+    // Number colour row — a jailbreak feature (libBadgeColorHook). Greyed out
+    // and white when no jailbreak is active; no note needed when it is (it's
+    // obvious it works then).
+    BOOL jb = [TBBootstrapDetect isActive];
+    UIColor *numDisplay = jb ? self.chosenNumberColor : [UIColor whiteColor];
+
     UILabel *numLabel = [[UILabel alloc] initWithFrame:CGRectMake(20, y, w - 40 - 56, 44)];
     numLabel.text = TBL(@"Number colour");
-    numLabel.textColor = [TBTheme primaryText];
+    numLabel.textColor = jb ? [TBTheme primaryText]
+                            : [[TBTheme secondaryText] colorWithAlphaComponent:0.6];
     numLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
     [self.contentView addSubview:numLabel];
 
     UIButton *numBtn = [UIButton buttonWithType:UIButtonTypeSystem];
     numBtn.frame = CGRectMake(w - 20 - 44, y, 44, 44);
-    numBtn.backgroundColor = self.chosenNumberColor;
+    numBtn.backgroundColor = numDisplay;
     numBtn.layer.cornerRadius = 10;
     numBtn.layer.borderColor = [UIColor grayColor].CGColor;
     numBtn.layer.borderWidth = 1;
     numBtn.tag = 1003;
+    numBtn.enabled = jb;
+    numBtn.alpha = jb ? 1.0 : 0.5;
     [numBtn addTarget:self action:@selector(didTapPickNumberColor) forControlEvents:UIControlEventTouchUpInside];
     [self.contentView addSubview:numBtn];
     y += 48;
 
-    UILabel *numNote = [[UILabel alloc] init];
-    numNote.text = [TBBootstrapDetect isActive]
-        ? TBL(@"The number colour is applied by a small SpringBoard tweak, installed on Apply.")
-        : TBL(@"Number colour requires an active jailbreak (SpringBoard tweak). Without it, only the badge background changes.");
-    numNote.textColor = [TBTheme secondaryText];
-    numNote.font = [UIFont systemFontOfSize:12];
-    numNote.numberOfLines = 0;
-    numNote.textAlignment = NSTextAlignmentJustified;
-    CGSize nf = [numNote sizeThatFits:CGSizeMake(w - 40, CGFLOAT_MAX)];
-    numNote.frame = CGRectMake(20, y, w - 40, ceil(nf.height));
-    [self.contentView addSubview:numNote];
-    y += ceil(nf.height) + 12;
+    if (!jb) {
+        UILabel *numNote = [[UILabel alloc] init];
+        numNote.text = TBL(@"Jailbreak feature — inactive without a jailbreak. The badge number stays white.");
+        numNote.textColor = [TBTheme secondaryText];
+        numNote.font = [UIFont systemFontOfSize:12];
+        numNote.numberOfLines = 0;
+        numNote.textAlignment = NSTextAlignmentJustified;
+        CGSize nf = [numNote sizeThatFits:CGSizeMake(w - 40, CGFLOAT_MAX)];
+        numNote.frame = CGRectMake(20, y, w - 40, ceil(nf.height));
+        [self.contentView addSubview:numNote];
+        y += ceil(nf.height) + 12;
+    } else {
+        y += 4;
+    }
 
     // Radius slider row. Upstream clamps to 0…24 but passes max(1, radius)
     // into drawing, so 1…24 is the effective range. The slider has a soft
@@ -401,9 +411,12 @@ static UIColor *BCHexToColor(NSString *hex) {
     // Keep the chosen-colour button in sync too.
     UIButton *colBtn = [self.contentView viewWithTag:1001];
     colBtn.backgroundColor = self.chosenColor;
-    self.badgeCount.textColor = self.chosenNumberColor;
+    // Number colour only applies with a jailbreak; otherwise the badge number
+    // is white, so show white in the preview and the swatch.
+    UIColor *numDisplay = [TBBootstrapDetect isActive] ? self.chosenNumberColor : [UIColor whiteColor];
+    self.badgeCount.textColor = numDisplay;
     UIButton *numBtn = [self.contentView viewWithTag:1003];
-    numBtn.backgroundColor = self.chosenNumberColor;
+    numBtn.backgroundColor = numDisplay;
 }
 
 - (void)refreshStatus {
