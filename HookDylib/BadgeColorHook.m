@@ -66,6 +66,19 @@ static void bch_tint_labels(UIView *view, UIColor *color) {
 // Swizzle -[SBIconBadgeView layoutSubviews]: after SpringBoard lays the badge
 // out (and sets its own colour), we re-tint the digit to the chosen colour.
 // ----------------------------------------------------------------------------
+// Tint `view` now and again on the next runloop. SpringBoard frequently sets
+// the badge digit's own colour AFTER layoutSubviews returns (iOS 15/16), so a
+// single synchronous pass gets overwritten; the deferred pass lands last.
+static void bch_tint_now_and_deferred(UIView *view, UIColor *color) {
+    if (!view || !color) return;
+    bch_tint_labels(view, color);
+    __weak UIView *weakView = view;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIView *v = weakView;
+        if (v) bch_tint_labels(v, color);
+    });
+}
+
 typedef void (*layoutSubviews_t)(id self, SEL _cmd);
 static layoutSubviews_t bch_orig_layoutSubviews = NULL;
 
@@ -73,10 +86,39 @@ static void bch_hooked_layoutSubviews(id self, SEL _cmd) {
     if (bch_orig_layoutSubviews) bch_orig_layoutSubviews(self, _cmd);
     @try {
         if (bch_color && [self isKindOfClass:[UIView class]]) {
-            bch_tint_labels((UIView *)self, bch_color);
+            bch_tint_now_and_deferred((UIView *)self, bch_color);
         }
     } @catch (NSException *e) {
         NSLog(@"[BadgeColorHook] tint threw: %@", e);
+    }
+}
+
+typedef void (*didMoveToWindow_t)(id self, SEL _cmd);
+static didMoveToWindow_t bch_orig_didMoveToWindow = NULL;
+
+static void bch_hooked_didMoveToWindow(id self, SEL _cmd) {
+    if (bch_orig_didMoveToWindow) bch_orig_didMoveToWindow(self, _cmd);
+    @try {
+        if (bch_color && [self isKindOfClass:[UIView class]]) {
+            bch_tint_now_and_deferred((UIView *)self, bch_color);
+        }
+    } @catch (NSException *e) {
+        NSLog(@"[BadgeColorHook] didMoveToWindow tint threw: %@", e);
+    }
+}
+
+// Re-tint every badge currently on screen (used when the colour changes so it
+// takes effect without a respring).
+static void bch_retint_all_visible(void) {
+    if (!bch_color) return;
+    Class badgeC = NSClassFromString(@"SBIconBadgeView");
+    if (!badgeC) return;
+    for (UIWindow *w in [UIApplication sharedApplication].windows) {
+        void (^__block walk)(UIView *) = ^(UIView *v) {
+            if ([v isKindOfClass:badgeC]) bch_tint_now_and_deferred(v, bch_color);
+            for (UIView *s in v.subviews) walk(s);
+        };
+        walk(w);
     }
 }
 
@@ -92,15 +134,27 @@ static void bch_init(void) {
             // Nudge a relayout so the new colour takes effect without a respring.
             [[NSNotificationCenter defaultCenter]
                 postNotificationName:@"SBApplicationBadgeChangedNotification" object:nil];
+            bch_retint_all_visible();
         });
 
         Class c = NSClassFromString(@"SBIconBadgeView");
         if (!c) { NSLog(@"[BadgeColorHook] SBIconBadgeView not found"); return; }
+
         Method m = class_getInstanceMethod(c, @selector(layoutSubviews));
-        if (!m) { NSLog(@"[BadgeColorHook] layoutSubviews not found"); return; }
-        bch_orig_layoutSubviews = (layoutSubviews_t)method_getImplementation(m);
-        method_setImplementation(m, (IMP)bch_hooked_layoutSubviews);
-        NSLog(@"[BadgeColorHook] hooked -[SBIconBadgeView layoutSubviews]");
+        if (m) {
+            bch_orig_layoutSubviews = (layoutSubviews_t)method_getImplementation(m);
+            method_setImplementation(m, (IMP)bch_hooked_layoutSubviews);
+            NSLog(@"[BadgeColorHook] hooked -[SBIconBadgeView layoutSubviews]");
+        } else {
+            NSLog(@"[BadgeColorHook] layoutSubviews not found");
+        }
+
+        Method m2 = class_getInstanceMethod(c, @selector(didMoveToWindow));
+        if (m2) {
+            bch_orig_didMoveToWindow = (didMoveToWindow_t)method_getImplementation(m2);
+            method_setImplementation(m2, (IMP)bch_hooked_didMoveToWindow);
+            NSLog(@"[BadgeColorHook] hooked -[SBIconBadgeView didMoveToWindow]");
+        }
     } @catch (NSException *e) {
         NSLog(@"[BadgeColorHook] init threw: %@ — SpringBoard untouched", e);
     }

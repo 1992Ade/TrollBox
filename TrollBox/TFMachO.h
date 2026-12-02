@@ -47,4 +47,13 @@
 + (NSArray<NSString *> *)dylibReferencesInMachOAtPath:(NSString *)machOPath
                                                   error:(NSError **)err;
 
+// YES if the file begins with a thin or fat Mach-O magic. Cheap sniff used to
+// decide whether a framework file is an injectable binary.
++ (BOOL)isMachOAtPath:(NSString *)machOPath;
+
+// YES if ANY slice carries an LC_ENCRYPTION_INFO[_64] with cryptid != 0, i.e.
+// the binary is still FairPlay/App-Store encrypted. ct_bypass refuses to
+// re-sign such a binary, so these are never valid injection targets.
++ (BOOL)isEncryptedMachOAtPath:(NSString *)machOPath;
+
 @end

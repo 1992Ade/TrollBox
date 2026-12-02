@@ -73,28 +73,102 @@ static void tfWriteRegistry(NSDictionary *d) {
     return tid.length ? tid : nil;
 }
 
+// Injectable binaries inside the app's Frameworks/: each Foo.framework's
+// executable (Foo.framework/Foo) and bare .dylib files. Mirrors TrollFools'
+// frameworkMachOsInBundle. Hidden entries (our .bak / .tbbackup) are skipped.
++ (NSArray<NSString *> *)frameworkMachOsInApp:(NSString *)appDir {
+    NSString *fwDir = [appDir stringByAppendingPathComponent:@"Frameworks"];
+    NSFileManager *fm = [NSFileManager defaultManager];
+    BOOL isDir = NO;
+    if (![fm fileExistsAtPath:fwDir isDirectory:&isDir] || !isDir) return @[];
+    NSMutableArray *out = [NSMutableArray array];
+    for (NSString *entry in [fm contentsOfDirectoryAtPath:fwDir error:nil]) {
+        if ([entry hasPrefix:@"."]) continue;
+        NSString *full = [fwDir stringByAppendingPathComponent:entry];
+        NSString *ext = entry.pathExtension.lowercaseString;
+        if ([ext isEqualToString:@"framework"]) {
+            NSString *bin = [full stringByAppendingPathComponent:
+                             [entry stringByDeletingPathExtension]];
+            if ([TFMachO isMachOAtPath:bin]) [out addObject:bin];
+        } else if ([ext isEqualToString:@"dylib"]) {
+            if ([TFMachO isMachOAtPath:full]) [out addObject:full];
+        }
+    }
+    return out;
+}
+
+// Choose the Mach-O we insert the tweak's load command into. App Store apps
+// ship a FairPlay-encrypted main executable that ct_bypass cannot re-sign, so
+// (exactly like TrollFools) we target an UNENCRYPTED framework binary the app
+// loads at launch. Preference: a framework referenced by the main exec → any
+// unencrypted framework → the main exec itself only if it isn't encrypted.
+// Returns nil (+ *err) when every candidate is encrypted/unreadable.
++ (NSString *)injectTargetForAppDir:(NSString *)appDir
+                           execPath:(NSString *)execPath
+                              error:(NSError **)err {
+    NSArray<NSString *> *fwMachOs = [self frameworkMachOsInApp:appDir];
+    NSArray *execRefs = [TFMachO dylibReferencesInMachOAtPath:execPath error:nil];
+
+    // Never pick one of our own injected dylibs (or the bundled CydiaSubstrate)
+    // as a host — the tweak must ride a binary the app itself loads.
+    NSString *bundleId = [[NSBundle bundleWithPath:appDir] bundleIdentifier];
+    NSSet *ourInjections = bundleId
+        ? [NSSet setWithArray:[self injectedDylibLeafsForAppID:bundleId]] : [NSSet set];
+
+    NSMutableArray *linked = [NSMutableArray array];
+    NSMutableArray *others = [NSMutableArray array];
+    for (NSString *mo in fwMachOs) {
+        if ([TFMachO isEncryptedMachOAtPath:mo]) continue;
+        NSString *leaf = mo.lastPathComponent;
+        if ([ourInjections containsObject:leaf] ||
+            [leaf isEqualToString:@"CydiaSubstrate"]) continue;
+        BOOL isLinked = NO;
+        for (NSString *ref in execRefs) {
+            if ([ref.lastPathComponent isEqualToString:leaf]) { isLinked = YES; break; }
+        }
+        if (isLinked) [linked addObject:mo]; else [others addObject:mo];
+    }
+    if (linked.count) return linked.firstObject;
+    if (others.count) return others.firstObject;
+
+    if (![TFMachO isEncryptedMachOAtPath:execPath]) return execPath;
+
+    if (err) *err = TIErr(@"Aucun Mach-O éligible : l'exécutable principal est "
+        @"chiffré (DRM App Store) et aucun framework non chiffré n'a été trouvé "
+        @"dans Frameworks/. Réinstalle l'app depuis l'App Store (évite Asspp / "
+        @"NoAppThinning).");
+    return nil;
+}
+
+// Every binary the tweak's load command could live in: the framework targets
+// plus the main executable. Used by eject + the injected-list scan so we find
+// our load command wherever injectTarget put it.
++ (NSArray<NSString *> *)candidateMachOsInApp:(NSString *)appDir execPath:(NSString *)execPath {
+    NSMutableArray *all = [[self frameworkMachOsInApp:appDir] mutableCopy];
+    if (execPath.length) [all addObject:execPath];
+    return all;
+}
+
 + (NSArray<NSString *> *)injectedDylibLeafsForAppID:(NSString *)bundleId {
     NSString *appDir = [self appDirForBundleId:bundleId];
     if (!appDir) return @[];
 
     NSString *execName = [self executableNameInApp:appDir];
     NSString *execPath = [appDir stringByAppendingPathComponent:execName];
-    NSArray *refs = [TFMachO dylibReferencesInMachOAtPath:execPath error:nil];
 
+    // Our load command may live in the main executable OR in any framework we
+    // targeted, so scan them all and collect every dylib pointing at Frameworks/.
+    NSFileManager *fm = [NSFileManager defaultManager];
     NSMutableSet *leafs = [NSMutableSet set];
-    for (NSString *ref in refs) {
-        // Only user-injected dylibs land under Frameworks/. System dylibs
-        // start with /System, /usr, @rpath, etc.
-        if ([ref containsString:@"@executable_path/Frameworks/"]) {
-            [leafs addObject:[ref lastPathComponent]];
-        } else if ([ref containsString:@"@rpath/"]) {
-            // might be ours too if we wrote an @rpath form; include leaf
-            // only when it also exists under Frameworks/ (= we put it there)
-            NSString *leaf = [ref lastPathComponent];
-            NSString *fwPath = [appDir stringByAppendingPathComponent:
-                                [@"Frameworks/" stringByAppendingString:leaf]];
-            if ([[NSFileManager defaultManager] fileExistsAtPath:fwPath]) {
+    for (NSString *macho in [self candidateMachOsInApp:appDir execPath:execPath]) {
+        for (NSString *ref in [TFMachO dylibReferencesInMachOAtPath:macho error:nil]) {
+            NSString *leaf = ref.lastPathComponent;
+            if ([ref containsString:@"@executable_path/Frameworks/"]) {
                 [leafs addObject:leaf];
+            } else if ([ref containsString:@"@rpath/"]) {
+                NSString *fwPath = [appDir stringByAppendingPathComponent:
+                                    [@"Frameworks/" stringByAppendingString:leaf]];
+                if ([fm fileExistsAtPath:fwPath]) [leafs addObject:leaf];
             }
         }
     }
@@ -205,25 +279,28 @@ static void tfWriteRegistry(NSDictionary *d) {
         cleanup(); if (err) *err = signErr; return nil;
     }
 
-    // 4) stage a writable copy of the executable, add the load command,
-    //    preserve its entitlements, then re-sign.
-    NSString *stagedExec = [work stringByAppendingPathComponent:execName];
-    if (![TBTweakTools copyFrom:execPath to:stagedExec error:&signErr] ||
+    // 4) choose the Mach-O to patch. App Store apps have a FairPlay-encrypted
+    //    main executable ct_bypass can't re-sign, so we inject into an
+    //    unencrypted framework the app loads at launch (TrollFools strategy).
+    NSString *targetMachO = [self injectTargetForAppDir:appDir execPath:execPath error:&signErr];
+    if (!targetMachO) { cleanup(); if (err) *err = signErr; return nil; }
+    BOOL targetIsMainExec = [targetMachO isEqualToString:execPath];
+    NSString *targetLeaf = targetMachO.lastPathComponent;
+
+    // Stage a writable copy of the target binary.
+    NSString *stagedExec = [work stringByAppendingPathComponent:targetLeaf];
+    if (![TBTweakTools copyFrom:targetMachO to:stagedExec error:&signErr] ||
         ![TBTweakTools chownMobile:stagedExec error:&signErr]) {
         cleanup(); if (err) *err = signErr; return nil;
     }
     [fm setAttributes:@{NSFilePosixPermissions:@0644} ofItemAtPath:stagedExec error:nil];
 
-    // Back up the pristine executable the first time we touch this app, so
-    // eject can restore it verbatim instead of gambling on reversing the load
-    // command + re-signing (which left YouTube unlaunchable). Only written
-    // once: on a later inject execPath is already modified, and the backup
-    // already exists, so we keep the real original.
+    // Back up the pristine target binary (sibling .tbbackup), once, so eject
+    // has a verbatim fallback if the per-asset re-sign ever fails.
     [TBTweakTools mkdirP:frameworksDir error:NULL];
-    NSString *tbBackup = [frameworksDir stringByAppendingPathComponent:
-                          [NSString stringWithFormat:@".%@.tbbackup", execName]];
+    NSString *tbBackup = [targetMachO stringByAppendingPathExtension:@"tbbackup"];
     if (![fm fileExistsAtPath:tbBackup]) {
-        [TBTweakTools copyFrom:execPath to:tbBackup error:NULL];
+        [TBTweakTools copyFrom:targetMachO to:tbBackup error:NULL];
         [TBTweakTools chownRoot:tbBackup error:nil];
     }
 
@@ -233,16 +310,22 @@ static void tfWriteRegistry(NSDictionary *d) {
         cleanup(); if (err) *err = patchErr; return nil;
     }
 
-    // Preserve existing entitlements (ldid -e dumps them).
-    NSString *entPath = nil;
-    NSString *entXML = nil;
-    if ([TBTweakTools runTool:@"ldid" args:@[@"-e", execPath] stdOut:&entXML stdErr:NULL] == 0 &&
-        [entXML containsString:@"<plist"]) {
-        entPath = [work stringByAppendingPathComponent:@"ent.plist"];
-        [entXML writeToFile:entPath atomically:YES encoding:NSUTF8StringEncoding error:nil];
-    }
-    if (![TFCodesign signMainExecutableAtPath:stagedExec entitlements:entPath teamID:teamID error:&signErr]) {
-        cleanup(); if (err) *err = signErr; return nil;
+    // Re-sign: the main executable keeps its own entitlements; a framework
+    // binary signs plain (no entitlements), both followed by CoreTrust bypass.
+    if (targetIsMainExec) {
+        NSString *entPath = nil, *entXML = nil;
+        if ([TBTweakTools runTool:@"ldid" args:@[@"-e", execPath] stdOut:&entXML stdErr:NULL] == 0 &&
+            [entXML containsString:@"<plist"]) {
+            entPath = [work stringByAppendingPathComponent:@"ent.plist"];
+            [entXML writeToFile:entPath atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        }
+        if (![TFCodesign signMainExecutableAtPath:stagedExec entitlements:entPath teamID:teamID error:&signErr]) {
+            cleanup(); if (err) *err = signErr; return nil;
+        }
+    } else {
+        if (![TFCodesign signInjectedDylibAtPath:stagedExec teamID:teamID error:&signErr]) {
+            cleanup(); if (err) *err = signErr; return nil;
+        }
     }
 
     // 5) place everything as root.
@@ -265,9 +348,9 @@ static void tfWriteRegistry(NSDictionary *d) {
             [TBTweakTools chownRoot:dstFw error:nil];
         }
     }
-    if (![TBTweakTools copyFrom:stagedExec to:execPath error:&signErr]) { cleanup(); if (err) *err = signErr; return nil; }
+    if (![TBTweakTools copyFrom:stagedExec to:targetMachO error:&signErr]) { cleanup(); if (err) *err = signErr; return nil; }
     [TBTweakTools chownRoot:dstDylib error:nil];
-    [TBTweakTools chownRoot:execPath error:nil];
+    [TBTweakTools chownRoot:targetMachO error:nil];
     cleanup();
 
     NSMutableDictionary *reg = tfReadRegistry();
@@ -291,22 +374,50 @@ static void tfWriteRegistry(NSDictionary *d) {
     NSString *dylibPath = [frameworksDir stringByAppendingPathComponent:leafname];
     NSString *teamID = [self teamIDForBundleId:bundleId];
 
+    NSString *loadName = [@"@executable_path/Frameworks/" stringByAppendingString:leafname];
+    NSString *rpathName = [@"@rpath/" stringByAppendingString:leafname];
+
+    // Find the Mach-O that actually carries this tweak's load command — it may
+    // be the main executable or (the usual case now) one of the frameworks.
+    NSString *targetMachO = nil;
+    for (NSString *cand in [self candidateMachOsInApp:appDir execPath:execPath]) {
+        NSArray *refs = [TFMachO dylibReferencesInMachOAtPath:cand error:nil];
+        if ([refs containsObject:loadName] || [refs containsObject:rpathName]) {
+            targetMachO = cand; break;
+        }
+    }
+
     NSFileManager *fm = [NSFileManager defaultManager];
     NSString *work = [NSTemporaryDirectory() stringByAppendingPathComponent:
                       [@"tbejc-" stringByAppendingString:[[NSUUID UUID] UUIDString]]];
     [fm createDirectoryAtPath:work withIntermediateDirectories:YES attributes:nil error:nil];
     void (^cleanup)(void) = ^{ [fm removeItemAtPath:work error:nil]; };
 
-    NSString *tbBackup = [frameworksDir stringByAppendingPathComponent:
-                          [NSString stringWithFormat:@".%@.tbbackup", execName]];
+    // The load command is already gone (or we never tracked where): just drop
+    // the dylib file and the registry entry so the UI reflects reality.
+    if (!targetMachO) {
+        [TBTweakTools remove:dylibPath error:nil];
+        NSMutableDictionary *reg = tfReadRegistry();
+        NSMutableArray *list = [(reg[bundleId] ?: @[]) mutableCopy];
+        [list removeObject:leafname];
+        if (list.count) reg[bundleId] = list; else [reg removeObjectForKey:bundleId];
+        tfWriteRegistry(reg);
+        cleanup();
+        [self kickLaunchServicesForApp:bundleId];
+        return YES;
+    }
 
-    // Helper: restore the pristine backup wholesale (last resort — removes
-    // every injection for this app at once). Used only if the per-asset
-    // removal below fails to produce a launchable binary.
+    BOOL targetIsMainExec = [targetMachO isEqualToString:execPath];
+    NSString *targetLeaf = targetMachO.lastPathComponent;
+    NSString *tbBackup = [targetMachO stringByAppendingPathExtension:@"tbbackup"];
+
+    // Last-resort fallback: restore the pristine target binary from its backup.
+    // Since every injection for an app goes into the same target, this yields a
+    // clean, launchable binary; we then strip all our dylib files + registry.
     BOOL (^restoreFromBackup)(void) = ^BOOL{
         if (![fm fileExistsAtPath:tbBackup]) return NO;
-        if (![TBTweakTools copyFrom:tbBackup to:execPath error:NULL]) return NO;
-        [TBTweakTools chownRoot:execPath error:nil];
+        if (![TBTweakTools copyFrom:tbBackup to:targetMachO error:NULL]) return NO;
+        [TBTweakTools chownRoot:targetMachO error:nil];
         for (NSString *leaf in [self injectedDylibLeafsForAppID:bundleId]) {
             [TBTweakTools remove:[frameworksDir stringByAppendingPathComponent:leaf] error:nil];
         }
@@ -318,39 +429,39 @@ static void tfWriteRegistry(NSDictionary *d) {
         return YES;
     };
 
-    // Primary path — per-asset eject, exactly like TrollFools: pull only THIS
-    // dylib's load command out of the main executable, re-sign (preserving
-    // entitlements + CoreTrust bypass with the app's teamID), and leave every
-    // other injection in place. No wholesale executable restore.
-    NSString *stagedExec = [work stringByAppendingPathComponent:execName];
+    // Primary path — per-asset eject (TrollFools): pull only THIS dylib's load
+    // command out of the target, re-sign, leave other injections in place.
+    NSString *stagedExec = [work stringByAppendingPathComponent:targetLeaf];
     NSError *e = nil;
-    if (![TBTweakTools copyFrom:execPath to:stagedExec error:&e] ||
+    if (![TBTweakTools copyFrom:targetMachO to:stagedExec error:&e] ||
         ![TBTweakTools chownMobile:stagedExec error:&e]) {
         if (restoreFromBackup()) { cleanup(); [self kickLaunchServicesForApp:bundleId]; return YES; }
         cleanup(); if (err) *err = e; return NO;
     }
     [fm setAttributes:@{NSFilePosixPermissions:@0644} ofItemAtPath:stagedExec error:nil];
 
-    NSString *loadName = [@"@executable_path/Frameworks/" stringByAppendingString:leafname];
     NSUInteger n = [TFMachO removeDylibReference:loadName fromMachOAtPath:stagedExec error:nil];
     if (n == 0) {
-        [TFMachO removeDylibReference:[@"@rpath/" stringByAppendingString:leafname]
-                     fromMachOAtPath:stagedExec error:nil];
+        [TFMachO removeDylibReference:rpathName fromMachOAtPath:stagedExec error:nil];
     }
 
-    NSString *entPath = nil, *entXML = nil;
-    if ([TBTweakTools runTool:@"ldid" args:@[@"-e", execPath] stdOut:&entXML stdErr:NULL] == 0 &&
-        [entXML containsString:@"<plist"]) {
-        entPath = [work stringByAppendingPathComponent:@"ent.plist"];
-        [entXML writeToFile:entPath atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    BOOL signedOK;
+    if (targetIsMainExec) {
+        NSString *entPath = nil, *entXML = nil;
+        if ([TBTweakTools runTool:@"ldid" args:@[@"-e", execPath] stdOut:&entXML stdErr:NULL] == 0 &&
+            [entXML containsString:@"<plist"]) {
+            entPath = [work stringByAppendingPathComponent:@"ent.plist"];
+            [entXML writeToFile:entPath atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        }
+        signedOK = [TFCodesign signMainExecutableAtPath:stagedExec entitlements:entPath teamID:teamID error:&e];
+    } else {
+        signedOK = [TFCodesign signInjectedDylibAtPath:stagedExec teamID:teamID error:&e];
     }
-    if (![TFCodesign signMainExecutableAtPath:stagedExec entitlements:entPath teamID:teamID error:&e] ||
-        ![TBTweakTools copyFrom:stagedExec to:execPath error:&e]) {
-        // Re-sign or write-back failed → fall back to the pristine backup.
+    if (!signedOK || ![TBTweakTools copyFrom:stagedExec to:targetMachO error:&e]) {
         if (restoreFromBackup()) { cleanup(); [self kickLaunchServicesForApp:bundleId]; return YES; }
         cleanup(); if (err) *err = e; return NO;
     }
-    [TBTweakTools chownRoot:execPath error:nil];
+    [TBTweakTools chownRoot:targetMachO error:nil];
     [TBTweakTools remove:dylibPath error:nil];
     cleanup();
 
@@ -361,7 +472,7 @@ static void tfWriteRegistry(NSDictionary *d) {
         reg[bundleId] = list;
     } else {
         // Last injection gone — drop the registry entry and the now-useless
-        // executable backup so we don't keep a full copy around.
+        // target backup so we don't keep a full copy around.
         [reg removeObjectForKey:bundleId];
         [TBTweakTools remove:tbBackup error:nil];
     }

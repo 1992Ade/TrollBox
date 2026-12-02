@@ -356,4 +356,53 @@ static uint32_t tfBuildLoadDylib(uint8_t *buf, const char *name) {
     return [seen allObjects];
 }
 
+// True if the slice at `slice` has an encryption-info load command whose
+// cryptid is non-zero (= still FairPlay encrypted).
+static BOOL tfSliceIsEncrypted(const uint8_t *slice) {
+    uint32_t magic = *(const uint32_t *)slice;
+    BOOL swap = tfIsSwapped(magic);
+    uint32_t ncmds = 0, sizeOfCmds = 0, cmdsOffset = 0; BOOL is64 = NO;
+    if (!tfReadMachHeader(slice, &ncmds, &sizeOfCmds, &cmdsOffset, &is64)) return NO;
+    const uint8_t *cmd = slice + cmdsOffset;
+    for (uint32_t i = 0; i < ncmds; i++) {
+        const struct load_command *lc = (const struct load_command *)cmd;
+        uint32_t cmdType = tfU32(lc->cmd, swap);
+        uint32_t cmdSize = tfU32(lc->cmdsize, swap);
+        if (cmdSize == 0) break;
+        if (cmdType == LC_ENCRYPTION_INFO) {
+            const struct encryption_info_command *ec =
+                (const struct encryption_info_command *)cmd;
+            if (tfU32(ec->cryptid, swap) != 0) return YES;
+        } else if (cmdType == LC_ENCRYPTION_INFO_64) {
+            const struct encryption_info_command_64 *ec =
+                (const struct encryption_info_command_64 *)cmd;
+            if (tfU32(ec->cryptid, swap) != 0) return YES;
+        }
+        cmd += cmdSize;
+    }
+    return NO;
+}
+
++ (BOOL)isMachOAtPath:(NSString *)machOPath {
+    NSData *data = [NSData dataWithContentsOfFile:machOPath];
+    if (data.length < sizeof(uint32_t)) return NO;
+    uint32_t magic = *(const uint32_t *)data.bytes;
+    return (magic == MH_MAGIC || magic == MH_CIGAM ||
+            magic == MH_MAGIC_64 || magic == MH_CIGAM_64 ||
+            magic == FAT_MAGIC || magic == FAT_CIGAM ||
+            magic == FAT_MAGIC_64 || magic == FAT_CIGAM_64);
+}
+
++ (BOOL)isEncryptedMachOAtPath:(NSString *)machOPath {
+    NSData *data = [NSData dataWithContentsOfFile:machOPath];
+    if (!data) return NO;
+    NSArray *slices = tfSlicesIn(data);
+    for (NSDictionary *s in slices) {
+        uint64_t off = [s[@"offset"] unsignedLongLongValue];
+        if (off + sizeof(struct mach_header) > data.length) continue;
+        if (tfSliceIsEncrypted((const uint8_t *)data.bytes + off)) return YES;
+    }
+    return NO;
+}
+
 @end
