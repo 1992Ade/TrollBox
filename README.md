@@ -231,16 +231,8 @@ when both are off. Section order:
    after respring*. The tweak also loads the modules itself, so a separate
    loader such as CCSupport is only needed if they still don't appear.
 5. **Video recording** settings (FPS, resolution, audio, H.264/HEVC).
-6. **Hide capture detection** — the complement to the bypass: it stops apps
-   from *knowing* a capture happened. Its own tweak, `libDetectHideHook.dylib`
-   (filter UIKit), forces `-[UIScreen isCaptured]` to `NO` and drops the
-   `UIApplicationUserDidTakeScreenshot` / `UIScreenCapturedDidChange`
-   notifications, so apps that blur or warn on capture no longer react. It
-   hides the *signal* only — it does not reveal FLAG_SECURE or DRM content.
-   Public-API runtime swizzling, so it is version-robust across iOS 14–16
-   with no hard-coded offsets. Install == on; a respring applies it.
 
-> **Revealing FLAG_SECURE content** (making a *system* screenshot capture a
+> **Hiding capture detection and revealing FLAG_SECURE content** (making a *system* screenshot capture a
 > view an app renders black) is a different job: it needs a QuartzCore
 > render-path patch whose offsets are specific to each iOS build, so it only
 > pays off per exact firmware. TrollBox doesn't ship that — if you want it,
@@ -385,7 +377,7 @@ make package FINALPACKAGE=1
 TrollBox/               app sources (Objective-C) — one *MainViewController per section
 LocSimUI/               Andromeda LocSim (SwiftUI, simplified) + TrollBox glue → LocSimUI.dylib
 TrollBoxWidget/         Home Screen widget (SwiftUI, WidgetKit)
-HookDylib/              jailbreak tweaks: libClearShotHook, libClearAllHook, libBadgeColorHook, libDetectHideHook
+HookDylib/              jailbreak tweaks: libClearShotHook, libClearAllHook, libBadgeColorHook
 ClearShotModule/        Control Center "Capture" module (jailbreak)
 ClearShotRecordModule/  Control Center "Record" module (jailbreak)
 MYbloXX/                PACs, profile templates, StevenBlack merge + profile generator

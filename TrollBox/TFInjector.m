@@ -194,6 +194,19 @@ static void tfWriteRegistry(NSDictionary *d) {
     }
     [fm setAttributes:@{NSFilePosixPermissions:@0644} ofItemAtPath:stagedExec error:nil];
 
+    // Back up the pristine executable the first time we touch this app, so
+    // eject can restore it verbatim instead of gambling on reversing the load
+    // command + re-signing (which left YouTube unlaunchable). Only written
+    // once: on a later inject execPath is already modified, and the backup
+    // already exists, so we keep the real original.
+    [TBTweakTools mkdirP:frameworksDir error:NULL];
+    NSString *tbBackup = [frameworksDir stringByAppendingPathComponent:
+                          [NSString stringWithFormat:@".%@.tbbackup", execName]];
+    if (![fm fileExistsAtPath:tbBackup]) {
+        [TBTweakTools copyFrom:execPath to:tbBackup error:NULL];
+        [TBTweakTools chownRoot:tbBackup error:nil];
+    }
+
     NSString *loadName = [@"@executable_path/Frameworks/" stringByAppendingString:leafname];
     NSError *patchErr = nil;
     if (![TFMachO addDylibReference:loadName toMachOAtPath:stagedExec error:&patchErr]) {
@@ -262,6 +275,32 @@ static void tfWriteRegistry(NSDictionary *d) {
                       [@"tbejc-" stringByAppendingString:[[NSUUID UUID] UUIDString]]];
     [fm createDirectoryAtPath:work withIntermediateDirectories:YES attributes:nil error:nil];
     void (^cleanup)(void) = ^{ [fm removeItemAtPath:work error:nil]; };
+
+    // Preferred, reliable path: restore the pristine executable we backed up
+    // at inject time. This removes ALL of our injections for this app at once
+    // (the common case is one tweak per app) and guarantees a launchable
+    // binary with its original signature — no re-sign gamble. Falls through
+    // to the load-command removal below only if there is no backup.
+    NSString *tbBackup = [frameworksDir stringByAppendingPathComponent:
+                          [NSString stringWithFormat:@".%@.tbbackup", execName]];
+    if ([fm fileExistsAtPath:tbBackup]) {
+        NSError *re = nil;
+        if ([TBTweakTools copyFrom:tbBackup to:execPath error:&re]) {
+            [TBTweakTools chownRoot:execPath error:nil];
+            for (NSString *leaf in [self injectedDylibLeafsForAppID:bundleId]) {
+                [TBTweakTools remove:[frameworksDir stringByAppendingPathComponent:leaf] error:nil];
+            }
+            [TBTweakTools remove:dylibPath error:nil];
+            [TBTweakTools remove:tbBackup error:nil];
+            cleanup();
+            NSMutableDictionary *reg0 = tfReadRegistry();
+            [reg0 removeObjectForKey:bundleId];
+            tfWriteRegistry(reg0);
+            [self kickLaunchServicesForApp:bundleId];
+            return YES;
+        }
+        // If the restore copy failed, fall through to the removal method.
+    }
 
     NSString *stagedExec = [work stringByAppendingPathComponent:execName];
     NSError *e = nil;
