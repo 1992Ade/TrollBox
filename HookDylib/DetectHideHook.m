@@ -40,6 +40,16 @@ static BOOL dh_isCaptured(id self, SEL _cmd) {
 __attribute__((constructor))
 static void dh_init(void) {
     @try {
+        // NEVER touch SpringBoard or any Apple system process. The filter is
+        // com.apple.UIKit, which loads this into SpringBoard too; swizzling
+        // isCaptured there breaks SpringBoard's own capture pipeline and the
+        // respring never completes — an endless boot loop (the user had to
+        // pull the dylib with Filza to recover). Capture-detection hiding is
+        // only wanted in third-party apps, so bail out of every com.apple.*
+        // bundle. This also keeps us out of Settings, the App Switcher, etc.
+        NSString *bid = [[NSBundle mainBundle] bundleIdentifier];
+        if (!bid || [bid hasPrefix:@"com.apple."]) return;
+
         if (![UIScreen instancesRespondToSelector:@selector(isCaptured)]) return;
         Method m = class_getInstanceMethod([UIScreen class], @selector(isCaptured));
         if (m) method_setImplementation(m, (IMP)dh_isCaptured);
