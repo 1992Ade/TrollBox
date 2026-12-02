@@ -185,10 +185,6 @@ struct CustomMapView: UIViewRepresentable {
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         }
 
-            let region = MKCoordinateRegion(center: loc.coordinate, latitudinalMeters: 500, longitudinalMeters: 500)
-            mapView.setRegion(region, animated: true)
-        }
-        
         // MARK: - Route colors
         private let routeColors: [UIColor] = [
             .systemBlue,
