@@ -13,4 +13,11 @@
 #import <UIKit/UIKit.h>
 
 @interface TBHomeViewController : UIViewController
+
+// Home-card ordering (used by the reorder screen in About).
+// Each dict: @"ident" (stable id), @"title", @"symbol", @"tint".
++ (NSArray<NSDictionary *> *)orderedSectionCards;
++ (void)saveSectionOrder:(NSArray<NSString *> *)idents;
++ (void)resetSectionOrder;
+
 @end

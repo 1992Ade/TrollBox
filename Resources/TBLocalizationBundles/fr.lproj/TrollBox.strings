@@ -638,3 +638,7 @@ Changer la source (ou le niveau) relit une adresse différente, ce qui nécessit
 "Shape (square → circle)" = "Forme (carré → cercle)";
 "Square" = "Carré";
 "Circle" = "Cercle";
+
+/* Home section order */
+"Order of sections" = "Ordre des sections";
+"Drag to reorder the Home screen cards. Put the ones you use most at the top." = "Glissez pour réorganiser les cartes de l'accueil. Placez en haut celles que vous utilisez le plus.";

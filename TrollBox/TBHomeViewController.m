@@ -22,6 +22,7 @@
 typedef UIViewController *(^TBSectionFactory)(void);
 
 @interface TBSection : NSObject
+@property (copy) NSString *ident;     // stable id (English name) for ordering
 @property (copy) NSString *title;
 @property (copy) NSString *subtitle;
 @property (copy) NSString *symbol;
@@ -83,6 +84,13 @@ typedef UIViewController *(^TBSectionFactory)(void);
     [[NSNotificationCenter defaultCenter] addObserver:self
         selector:@selector(openReclaimSection)
             name:@"TBOpenReclaimSection" object:nil];
+}
+
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    // Re-apply the card order in case it was changed on the reorder screen.
+    [self buildSections];
+    [self.grid reloadData];
 }
 
 - (void)viewDidAppear:(BOOL)animated {
@@ -197,7 +205,69 @@ typedef UIViewController *(^TBSectionFactory)(void);
                           tint:[UIColor systemGrayColor]
                        factory:^UIViewController *{ return [[TBAboutViewController alloc] init]; }]];
 
-    self.sections = s;
+    // Stable ids in default order — parallel to the cards above. Used only
+    // for persisting a custom order; never localized. Keep in sync if a card
+    // is added or removed.
+    NSArray<NSString *> *idents = @[
+        @"LocSim", @"Ad Blocking", @"Reclaim Memory", @"AppRepack",
+        @"SpringBoard Tweaks", @"ResSetter", @"ClearShot", @"Supervise",
+        @"Tweaks", @"Saved WiFi", @"About Device", @"About" ];
+    for (NSUInteger i = 0; i < s.count && i < idents.count; i++) {
+        ((TBSection *)s[i]).ident = idents[i];
+    }
+    self.sections = [TBHomeViewController applyOrder:s];
+}
+
+// Persisted custom order of the home cards (array of idents). Absent = default.
+static NSString * const kHomeOrderKey = @"TBHomeSectionOrder";
+
+// Reorder a default-order section array by the saved ident order. Any card
+// not named in the saved order (a newly added one, say) keeps its default
+// position, appended after the saved ones in default order — so adding a
+// card later never breaks a user's saved arrangement.
++ (NSArray<TBSection *> *)applyOrder:(NSArray<TBSection *> *)defaultSections {
+    NSArray *saved = [[NSUserDefaults standardUserDefaults] arrayForKey:kHomeOrderKey];
+    if (![saved isKindOfClass:[NSArray class]] || saved.count == 0) return defaultSections;
+    NSMutableDictionary<NSString *, TBSection *> *byId = [NSMutableDictionary dictionary];
+    for (TBSection *sec in defaultSections) if (sec.ident) byId[sec.ident] = sec;
+    NSMutableArray<TBSection *> *ordered = [NSMutableArray array];
+    NSMutableSet<NSString *> *used = [NSMutableSet set];
+    for (NSString *ident in saved) {
+        TBSection *sec = byId[ident];
+        if (sec && ![used containsObject:ident]) { [ordered addObject:sec]; [used addObject:ident]; }
+    }
+    for (TBSection *sec in defaultSections) {
+        if (sec.ident && ![used containsObject:sec.ident]) {
+            [ordered addObject:sec]; [used addObject:sec.ident];
+        }
+    }
+    return ordered.count ? ordered : defaultSections;
+}
+
+// For the reorder screen: the cards in their current effective order, as
+// light dicts (ident / title / symbol / tint) — no factories.
++ (NSArray<NSDictionary *> *)orderedSectionCards {
+    TBHomeViewController *h = [[TBHomeViewController alloc] init];
+    [h buildSections];
+    NSMutableArray<NSDictionary *> *out = [NSMutableArray array];
+    for (TBSection *sec in h.sections) {
+        if (!sec.ident) continue;
+        [out addObject:@{ @"ident": sec.ident,
+                          @"title": sec.title ?: sec.ident,
+                          @"symbol": sec.symbol ?: @"square.fill",
+                          @"tint": sec.tint ?: [UIColor systemGrayColor] }];
+    }
+    return out;
+}
+
++ (void)saveSectionOrder:(NSArray<NSString *> *)idents {
+    [[NSUserDefaults standardUserDefaults] setObject:idents forKey:kHomeOrderKey];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+}
+
++ (void)resetSectionOrder {
+    [[NSUserDefaults standardUserDefaults] removeObjectForKey:kHomeOrderKey];
+    [[NSUserDefaults standardUserDefaults] synchronize];
 }
 
 - (TBSection *)section:(NSString *)title

@@ -1,5 +1,6 @@
 #import "TBAboutViewController.h"
 #import "TBAppSettingsViewController.h"
+#import "TBSectionOrderViewController.h"
 #import "TBTheme.h"
 #import "TBL10n.h"
 
@@ -46,6 +47,34 @@
     [scroll addSubview:settings.view];
     [settings didMoveToParentViewController:self];
     y += settingsHeight + 20;
+
+    // Tappable row: reorder the Home screen cards.
+    UIButton *orderBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+    orderBtn.frame = CGRectMake(16, y, w - 32, 50);
+    orderBtn.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    orderBtn.layer.cornerRadius = 10;
+    if (@available(iOS 13.0, *)) {
+        orderBtn.backgroundColor = [UIColor secondarySystemGroupedBackgroundColor];
+    } else {
+        orderBtn.backgroundColor = [TBTheme background];
+    }
+    [orderBtn setTitle:TBL(@"Order of sections") forState:UIControlStateNormal];
+    [orderBtn setTitleColor:[TBTheme primaryText] forState:UIControlStateNormal];
+    orderBtn.titleLabel.font = [UIFont systemFontOfSize:17];
+    orderBtn.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+    orderBtn.contentEdgeInsets = UIEdgeInsetsMake(0, 16, 0, 16);
+    if (@available(iOS 13.0, *)) {
+        UIImageView *chev = [[UIImageView alloc] initWithImage:
+            [UIImage systemImageNamed:@"chevron.right"]];
+        chev.tintColor = [UIColor tertiaryLabelColor];
+        chev.frame = CGRectMake(orderBtn.frame.size.width - 28, 17, 10, 16);
+        chev.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
+        [orderBtn addSubview:chev];
+    }
+    [orderBtn addTarget:self action:@selector(openSectionOrder)
+       forControlEvents:UIControlEventTouchUpInside];
+    [scroll addSubview:orderBtn];
+    y += 50 + 20;
 
     UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(20, y, w - 40, 40)];
     title.text = TBL(@"TrollBox");
@@ -178,6 +207,11 @@
     CGRect bf = b.frame; bf.size.width = w - 40; b.frame = bf;
     [scroll addSubview:b];
     return y + b.frame.size.height + 24;
+}
+
+- (void)openSectionOrder {
+    [self.navigationController pushViewController:[[TBSectionOrderViewController alloc] init]
+                                        animated:YES];
 }
 
 @end
