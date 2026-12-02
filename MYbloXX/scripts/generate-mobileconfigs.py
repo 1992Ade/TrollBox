@@ -3,7 +3,7 @@
 Generate the TrollBox Ad Blocking mobileconfigs.
 
 Mirrors the MYbloXX layout verified to install on iOS 15.8.8:
-  - ONE Global HTTP Proxy payload (no mixed tvOS-OTA by default).
+  - ONE Global HTTP Proxy payload.
   - ProxyPACURL must be http(s) — iOS rejects data: and file:// URLs
     at install time ("invalid value"). We point at TrollBox's own list:
     the GitHub release asset or the on-device local server. Never at
@@ -13,8 +13,8 @@ Mirrors the MYbloXX layout verified to install on iOS 15.8.8:
   - PayloadScope = System (missing from earlier builds, crucial for
     system-wide proxy).
 
-The script also emits the -noOTA variants that bundle a tvOS-beta
-profile payload (identical to MYbloXX's own) alongside the proxy.
+Two profiles, no OTA/tvos payload, no noFB variant (FB/IG login is always
+allowed inside the PAC itself). 2 PACs × 2 sources = 4 mobileconfigs.
 """
 import argparse
 import plistlib
@@ -24,7 +24,7 @@ from pathlib import Path
 
 # Where iOS fetches the blocklist (PAC) from. Two sources, chosen in the
 # app with the "Blocklist source" toggle:
-#   github — the 4 merged PACs uploaded as assets of the rolling "latest"
+#   github — the 2 merged PACs uploaded as assets of the rolling "latest"
 #            release by build.yml.
 #   local  — TrollBox's own server on the device (127.0.0.1). Must match
 #            kABLocalPACPort in TrollBox/TBPACServer.h.
@@ -33,11 +33,12 @@ PAC_SOURCES = {
     "local":  "http://127.0.0.1:47321",
 }
 
+# The two strength profiles. "Standard" = ads/trackers/malware; "NoTemptation"
+# = that plus StevenBlack fake-news/gambling/porn/social (a wellbeing / reduce-
+# temptation profile, explained in the README and the app).
 PAC_MAP = {
-    "Standard":  "MYbloXX.pac",
-    "noFB":      "MYbloXXnoFB.pac",
-    "noXXX":     "MYbloXXnoXXX.pac",
-    "noFBnoXXX": "MYbloXXnoFBnoXXX.pac",
+    "Standard":     "MYbloXX.pac",
+    "NoTemptation": "MYbloXXMax.pac",
 }
 
 
@@ -46,16 +47,12 @@ def load_template(path):
         return plistlib.load(fh)
 
 
-def build_mobileconfig(proxy_tpl, tvos_tpl, pac_url, label):
+def build_mobileconfig(proxy_tpl, pac_url, label):
     proxy = dict(proxy_tpl)
     proxy["ProxyPACURL"] = pac_url
     proxy["PayloadUUID"] = str(uuid.uuid4())
 
     content = [proxy]
-    if tvos_tpl:
-        tvos = dict(tvos_tpl)
-        tvos["PayloadUUID"] = str(uuid.uuid4())
-        content.append(tvos)
 
     return {
         "PayloadContent":           content,
@@ -83,27 +80,24 @@ def main():
     out_dir.mkdir(parents=True, exist_ok=True)
 
     proxy_tpl = load_template(tpl_dir / "proxy-payload.plist")
-    tvos_tpl  = load_template(tpl_dir / "tvos-beta-payload.plist")
 
     for source, base in PAC_SOURCES.items():
       for label, pac_name in PAC_MAP.items():
         pac_url = f"{base}/{pac_name}"
-        for ota_suffix, tvos in [("", None), ("-noOTA", tvos_tpl)]:
-            cfg = build_mobileconfig(proxy_tpl, tvos, pac_url,
-                                     f"{label}{' noOTA' if ota_suffix else ''}, {source}")
-            name = f"TrollBoxAdBlock-{label}{ota_suffix}-{source}.mobileconfig"
-            dst  = out_dir / name
-            raw = plistlib.dumps(cfg, fmt=plistlib.FMT_XML)
-            # Apple's canonical preamble uses double quotes. plistlib
-            # emits single quotes, which iOS QuickLook occasionally
-            # classifies as text/xml instead of a config profile.
-            raw = raw.replace(
-                b"<?xml version='1.0' encoding='UTF-8'?>",
-                b'<?xml version="1.0" encoding="UTF-8"?>',
-                1,
-            )
-            dst.write_bytes(raw)
-            print(f"[+] {name}: {dst.stat().st_size:,} bytes")
+        cfg = build_mobileconfig(proxy_tpl, pac_url, f"{label}, {source}")
+        name = f"TrollBoxAdBlock-{label}-{source}.mobileconfig"
+        dst  = out_dir / name
+        raw = plistlib.dumps(cfg, fmt=plistlib.FMT_XML)
+        # Apple's canonical preamble uses double quotes. plistlib
+        # emits single quotes, which iOS QuickLook occasionally
+        # classifies as text/xml instead of a config profile.
+        raw = raw.replace(
+            b"<?xml version='1.0' encoding='UTF-8'?>",
+            b'<?xml version="1.0" encoding="UTF-8"?>',
+            1,
+        )
+        dst.write_bytes(raw)
+        print(f"[+] {name}: {dst.stat().st_size:,} bytes")
 
 
 if __name__ == "__main__":

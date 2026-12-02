@@ -578,3 +578,55 @@
 "The screen restarts to restore the native resolution." = "L'écran redémarre pour restaurer la résolution native.";
 "Close all apps" = "Fermer toutes les applications";
 "Jailbreak feature — inactive without a jailbreak. The badge number stays white." = "Fonction jailbreak — inactive sans jailbreak. Le chiffre du badge reste blanc.";
+
+/* AdBlock 2 modes + allow/block (2.1.x) */
+"No temptation" = "Anti-tentation";
+"Filtering level" = "Niveau de filtrage";
+"Allowlist (local)" = "Liste blanche (local)";
+"Blocklist (local)" = "Liste noire (local)";
+"Ads, trackers, miners, anti-revoke" = "Pubs, pisteurs, mineurs, anti-révocation";
+"+ fake news, gambling, adult, social" = "+ fausses infos, jeux d'argent, adulte, réseaux sociaux";
+"✓ always allowed" = "✓ toujours autorisé";
+"⊘ always blocked" = "⊘ toujours bloqué";
+"＋ Add allowed domain" = "＋ Ajouter un domaine autorisé";
+"＋ Add blocked domain" = "＋ Ajouter un domaine bloqué";
+"Pick a level below, then tap Install." = "Choisissez un niveau ci-dessous, puis touchez Installer.";
+"The level changed, so the profile now points at a different list. Tap Install profile to apply it." = "Le niveau a changé, le profil pointe donc vers une autre liste. Touchez Installer le profil pour l'appliquer.";
+"Allow a domain" = "Autoriser un domaine";
+"Block a domain" = "Bloquer un domaine";
+"Enter a host, e.g. example.com. Applies in local mode; reinstall the profile after editing." = "Saisissez un hôte, ex. example.com. Actif en mode local ; réinstallez le profil après modification.";
+"Invalid host" = "Hôte invalide";
+"That doesn't look like a domain." = "Cela ne ressemble pas à un domaine.";
+"%lu allowed" = "%lu autorisés";
+"%lu blocked" = "%lu bloqués";
+"Rebuilt the %@ list with %lu domains from StevenBlack. The local list uses it right away." = "Liste %@ reconstruite avec %lu domaines de StevenBlack. La liste locale l'utilise immédiatement.";
+"Build failed" = "Échec de construction";
+"Base PAC template is missing from the app bundle." = "Le modèle PAC de base est absent du paquet de l'app.";
+"• Standard: ads, trackers, crypto-miners, anti-revoke.
+• No temptation: the same, plus fake news, gambling, adult content and social networks (StevenBlack lists).
+
+No temptation is a wellbeing aid, not a parental lock: the profile can be removed in Settings in seconds, with no passcode. It works as self-imposed friction (making a visit deliberate rather than automatic), not as enforcement. For a real lock, use Apple's Screen Time content restrictions with a Screen Time passcode." = "• Standard : pubs, pisteurs, cryptomineurs, anti-révocation.
+• Anti-tentation : idem, plus fausses infos, jeux d'argent, contenu adulte et réseaux sociaux (listes StevenBlack).
+
+L'Anti-tentation est une aide au bien-être, pas un contrôle parental : le profil se retire dans Réglages en quelques secondes, sans code. Il agit comme une friction volontaire (rendre une visite délibérée plutôt qu'automatique), pas comme un verrou. Pour un vrai verrou, utilisez les restrictions de contenu de Temps d'écran avec un code Temps d'écran.";
+"Domains here are never blocked (the PAC returns them directly) — use it to un-break a site caught by a filter, e.g. a bank or a payment page. Local mode only: a GitHub pre-built list can't carry your own domains. Reinstall the profile after editing." = "Les domaines ici ne sont jamais bloqués (le PAC les renvoie en direct) — pour débloquer un site pris dans un filtre, ex. une banque ou une page de paiement. Mode local uniquement : une liste GitHub pré-construite ne peut pas porter vos domaines. Réinstallez le profil après modification.";
+"Domains here are always blocked, on top of the chosen level. Local mode only. Reinstall the profile after editing." = "Les domaines ici sont toujours bloqués, en plus du niveau choisi. Mode local uniquement. Réinstallez le profil après modification.";
+"Blocks ads, trackers, crypto-miners and anti-revoke endpoints system-wide with a Global HTTP Proxy profile (MYbloXX mechanism) using the MYbloXX + StevenBlack lists. The filtering decision is made on the iPhone: no MITM, no HTTPS decryption, no third-party server sees which sites you visit. Facebook/Instagram login always works. Apps that ignore the system proxy are not filtered." = "Bloque pubs, pisteurs, cryptomineurs et points d'ancrage anti-révocation à l'échelle du système via un profil Proxy HTTP global (mécanisme MYbloXX) avec les listes MYbloXX + StevenBlack. La décision de filtrage se fait sur l'iPhone : pas de MITM, pas de déchiffrement HTTPS, aucun serveur tiers ne voit les sites visités. Le login Facebook/Instagram marche toujours. Les apps qui ignorent le proxy système ne sont pas filtrées.";
+"The profile only stores the address of the blocklist (a PAC — a small proxy auto-config script iOS re-reads periodically); the list itself lives at that address.
+
+ON — Local (recommended): TrollBox serves the list from this iPhone (127.0.0.1), nothing leaves the device. You keep it current yourself with Refresh below — it re-downloads StevenBlack and the new list is used right away, with no need to reinstall the profile. That's why local stays up to date whatever the app's age. Catch: the local server stops at every reboot, so open TrollBox once after restarting (until then the network runs unfiltered). If a refresh can't reach StevenBlack, the last list stays in use.
+
+OFF — GitHub: iOS reads the PAC straight from TrollBox's GitHub release, so the profile depends on that repo staying online and the list is only as fresh as the last release. Always reachable, no on-device server; GitHub only sees your IP when iOS fetches the list.
+
+Changing the source (or the level) re-reads a different address, so it requires reinstalling the profile." = "Le profil ne stocke que l'adresse de la liste (un PAC — un petit script de config proxy qu'iOS relit périodiquement) ; la liste elle-même réside à cette adresse.
+
+ACTIVÉ — Local (recommandé) : TrollBox sert la liste depuis cet iPhone (127.0.0.1), rien ne quitte l'appareil. Vous la tenez à jour avec Actualiser ci-dessous — il retélécharge StevenBlack et la nouvelle liste est utilisée aussitôt, sans réinstaller le profil. C'est pourquoi le local reste à jour quel que soit l'âge de l'app. Inconvénient : le serveur local s'arrête à chaque redémarrage, ouvrez donc TrollBox une fois après le redémarrage (d'ici là le réseau n'est pas filtré). Si une actualisation n'atteint pas StevenBlack, la dernière liste reste en service.
+
+DÉSACTIVÉ — GitHub : iOS lit le PAC directement depuis la release GitHub de TrollBox, le profil dépend donc de la disponibilité du dépôt et la liste n'est aussi fraîche que la dernière release. Toujours joignable, sans serveur local ; GitHub ne voit que votre IP quand iOS récupère la liste.
+
+Changer la source (ou le niveau) relit une adresse différente, ce qui nécessite de réinstaller le profil.";
+
+/* Capture detection hiding (DetectHide) */
+"Capture detection" = "Détection de capture";
+"Hide capture detection" = "Masquer la détection de capture";
+"Stops apps from knowing you captured the screen: forces UIScreen.isCaptured to NO and drops the screenshot / screen-recording notifications, so apps that blur or warn on capture no longer react. Hides the signal only — it does not reveal FLAG_SECURE or DRM content (that's a separate feature). A respring applies it. Installs its own tweak into every app." = "Empêche les apps de savoir que tu as capturé l'écran : force UIScreen.isCaptured à NON et supprime les notifications de capture d'écran / enregistrement, si bien que les apps qui floutent ou alertent lors d'une capture ne réagissent plus. Masque seulement le signal — ne révèle pas le contenu FLAG_SECURE ni le DRM (c'est une fonction séparée). Un respring l'applique. Installe son propre tweak dans chaque app.";

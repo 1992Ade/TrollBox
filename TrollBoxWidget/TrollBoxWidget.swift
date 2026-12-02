@@ -67,7 +67,11 @@ struct TrollBoxWidgetView: View {
         .background(Color(red: 0.08, green: 0.08, blue: 0.12))
     }
 
-    private func tile(title: String, symbol: String, color: Color) -> some View {
+    // title is a LocalizedStringKey (not String): SwiftUI only localises
+    // Text() built from a LocalizedStringKey, so the literals at the call
+    // sites ("Close all apps" / "Clean up") resolve against the widget
+    // bundle's Localizable.strings. A plain String would render verbatim.
+    private func tile(title: LocalizedStringKey, symbol: String, color: Color) -> some View {
         VStack(spacing: 6) {
             Image(systemName: symbol).font(.system(size: 22, weight: .semibold))
             Text(title).font(.system(size: 13, weight: .semibold))

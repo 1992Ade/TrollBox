@@ -121,11 +121,31 @@ the network keeps working (unfiltered) instead of being cut.
 Installing **always tries to refresh** the list from StevenBlack first; if
 that fails, TrollBox offers the **built-in list** (with its build date).
 
-The 16 profiles (4 filters × "Block iOS updates" × GitHub/local) are
-generated and **CMS-signed by CI** and embedded in the app, so they open as
-profiles from Files (root of *On My iPhone*) as well as through Safari.
-Filters: **Allow Facebook/Instagram login**, **Block adult content**,
-**Block iOS updates** (MYbloXX's tvOS Beta Software Profile payload).
+**Two strength modes** (segmented at the top of the section):
+
+- **Standard** — ads, trackers, crypto-miners, anti-revoke endpoints
+  (StevenBlack `master/hosts`).
+- **No temptation** — the same, **plus** fake news, gambling, adult content
+  and social networks (StevenBlack `alternates/fakenews-gambling-porn-social`).
+  This is a **wellbeing aid, not a parental lock**: a config profile has no
+  passcode and is removed in Settings in seconds. It works as self-imposed
+  friction — making a visit deliberate rather than automatic — not as
+  enforcement. For a real lock, use Apple's **Screen Time** content
+  restrictions with a Screen Time passcode.
+
+**Facebook/Instagram login always works**: `graph.facebook.com` and
+`graph.instagram.com` are kept off the block list and on the PAC's allowlist
+in both modes (there is no "block FB" variant, and no iOS-update/OTA payload).
+
+**Allowlist / Blocklist (local mode only).** Add your own domains: the
+allowlist is never blocked (un-break a site caught by a filter — a bank, a
+payment page); the blocklist is always blocked on top of the chosen mode. A
+pre-built GitHub PAC can't carry per-user domains, so these apply in local
+mode; reinstall the profile after editing.
+
+The 4 profiles (2 modes × GitHub/local) are generated and **CMS-signed by
+CI** and embedded in the app, so they open as profiles from Files (root of
+*On My iPhone*) as well as through Safari.
 
 > **Restart required.** Installing or removing the profile only takes
 > effect after you **restart the iPhone** — same as MYbloXX. In local mode,
@@ -211,6 +231,23 @@ when both are off. Section order:
    after respring*. The tweak also loads the modules itself, so a separate
    loader such as CCSupport is only needed if they still don't appear.
 5. **Video recording** settings (FPS, resolution, audio, H.264/HEVC).
+6. **Hide capture detection** — the complement to the bypass: it stops apps
+   from *knowing* a capture happened. Its own tweak, `libDetectHideHook.dylib`
+   (filter UIKit), forces `-[UIScreen isCaptured]` to `NO` and drops the
+   `UIApplicationUserDidTakeScreenshot` / `UIScreenCapturedDidChange`
+   notifications, so apps that blur or warn on capture no longer react. It
+   hides the *signal* only — it does not reveal FLAG_SECURE or DRM content.
+   Public-API runtime swizzling, so it is version-robust across iOS 14–16
+   with no hard-coded offsets. Install == on; a respring applies it.
+
+> **Revealing FLAG_SECURE content** (making a *system* screenshot capture a
+> view an app renders black) is a different job: it needs a QuartzCore
+> render-path patch whose offsets are specific to each iOS build, so it only
+> pays off per exact firmware. TrollBox doesn't ship that — if you want it,
+> install the maintained tweak **[lessica/unseen](https://github.com/lessica/unseen)**
+> from your package manager (Sileo/Zebra). It reveals hidden layers and the
+> secure-text-field trick, and (like TrollBox's toggle above) hides capture
+> detection; neither tool defeats DRM/FairPlay.
 
 ### Supervise
 Toggles `IsSupervised` (+ optional `OrganizationName`) in
@@ -262,8 +299,9 @@ hold two buttons on iOS 14-16.)
 2. Open **TrollBox** from the Home Screen. The app self-elevates to root
    in `main()` so every section just works. About Device → Diagnostics
    reports the writable paths and section status if anything misbehaves.
-3. For Ad Blocking: tap the tile → **Spoof supervision** → pick filters
-   and the blocklist source → **Install profile** (Safari or Files).
+3. For Ad Blocking: tap the tile → **Spoof supervision** → pick a mode
+   (Standard / No temptation) and the blocklist source → **Install profile**
+   (Safari or Files).
 4. For ClearShot / Clear All in the app switcher: jailbreak first (see
    above), then use the toggles in those sections and respring.
 5. Other sections work out of the box — no install step.
@@ -287,11 +325,8 @@ demand the way local mode can. (The "local" profiles that point at
 TrollBox's on-device server are only embedded in the app, not published,
 since they need the app running to serve the PAC.)
 ```
-TrollBoxAdBlock-Standard-github.mobileconfig
-TrollBoxAdBlock-noFB-github.mobileconfig
-TrollBoxAdBlock-noXXX-github.mobileconfig
-TrollBoxAdBlock-noFBnoXXX-github.mobileconfig
-TrollBoxAdBlock-<same>-noOTA-github.mobileconfig   (also blocks iOS updates)
+TrollBoxAdBlock-Standard-github.mobileconfig       (ads, trackers, miners)
+TrollBoxAdBlock-NoTemptation-github.mobileconfig   (+ fake news, gambling, adult, social)
 ```
 
 Pick the one you want, open it on your iPhone in Safari, install via
@@ -328,10 +363,10 @@ Free alternatives for supervision: **iMazing Profile Editor** (Mac/Windows),
 ### Via GitHub Actions
 
 Every push rebuilds the `.tipa` (app + widget + LocSimUI.dylib — the build
-fails if any of them is missing), re-fetches StevenBlack, re-merges the
-PACs, generates and signs the 16 `.mobileconfig` files, and overwrites the
-rolling `latest` release (`.tipa`, the 8 `-github` profiles and the 4
-PACs). See
+fails if any of them is missing), re-fetches both StevenBlack lists
+(standard + no-temptation), re-merges the two PACs, generates and signs the
+4 `.mobileconfig` files, and overwrites the rolling `latest` release
+(`.tipa`, the 2 `-github` profiles and the 2 PACs). See
 `.github/workflows/build.yml`. Local builds need Xcode (for the Swift
 parts) plus Theos.
 
@@ -350,7 +385,7 @@ make package FINALPACKAGE=1
 TrollBox/               app sources (Objective-C) — one *MainViewController per section
 LocSimUI/               Andromeda LocSim (SwiftUI, simplified) + TrollBox glue → LocSimUI.dylib
 TrollBoxWidget/         Home Screen widget (SwiftUI, WidgetKit)
-HookDylib/              jailbreak tweaks: libClearShotHook, libClearAllHook, libBadgeColorHook
+HookDylib/              jailbreak tweaks: libClearShotHook, libClearAllHook, libBadgeColorHook, libDetectHideHook
 ClearShotModule/        Control Center "Capture" module (jailbreak)
 ClearShotRecordModule/  Control Center "Record" module (jailbreak)
 MYbloXX/                PACs, profile templates, StevenBlack merge + profile generator

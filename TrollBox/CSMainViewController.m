@@ -26,7 +26,9 @@
 //  4: Control Center modules (Capture + Record) + respring + don't-lock
 //  5: Video recording settings
 
-static NSString * const kHookClearShot = @"libClearShotHook.dylib";
+static NSString * const kHookClearShot  = @"libClearShotHook.dylib";
+// Separate single-feature tweak: present == on (no pref channel).
+static NSString * const kHookDetectHide = @"libDetectHideHook.dylib";
 
 static NSString * const kBypassSecureKey = @"TBCSBypassSecure";   // ON once activated
 static NSString * const kSwipeEnabledKey = @"TBCSSwipeEnabled";
@@ -157,7 +159,7 @@ static NSString * const kSwipeCooldownKey = @"TBCSSwipeCooldown";
 
 #pragma mark - Table
 
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 6; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 7; }
 
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s {
     switch (s) {
@@ -166,7 +168,8 @@ static NSString * const kSwipeCooldownKey = @"TBCSSwipeCooldown";
         case 2: return 1;                      // Swipe toggle
         case 3: return [self swipeRows].count; // Swipe params
         case 4: return 4;                      // CC modules + respring + don't-lock + CC settings
-        default: return 1;                     // Record settings
+        case 5: return 1;                      // Record settings
+        default: return 1;                     // Hide capture detection
     }
 }
 
@@ -186,6 +189,7 @@ static NSString * const kSwipeCooldownKey = @"TBCSSwipeCooldown";
     if (s == 3) return TBL(@"Swipe parameters");
     if (s == 4) return TBL(@"Control Center");
     if (s == 5) return TBL(@"Video recording");
+    if (s == 6) return TBL(@"Capture detection");
     return nil;
 }
 
@@ -214,6 +218,9 @@ static NSString * const kSwipeCooldownKey = @"TBCSSwipeCooldown";
     }
     if (s == 4) {
         return TBL(@"Capture and Record tiles for Control Center. If they don't appear after a respring, add them in Settings → Control Center; if the list is empty there, install a Control Center module loader (e.g. CCSupport) from your package manager.");
+    }
+    if (s == 6) {
+        return TBL(@"Stops apps from knowing you captured the screen: forces UIScreen.isCaptured to NO and drops the screenshot / screen-recording notifications, so apps that blur or warn on capture no longer react. Hides the signal only — it does not reveal FLAG_SECURE or DRM content (that's a separate feature). A respring applies it. Installs its own tweak into every app.");
     }
     return nil;
 }
@@ -284,12 +291,18 @@ static NSString * const kSwipeCooldownKey = @"TBCSSwipeCooldown";
             cell.selectionStyle = jb ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
         }
 
-    } else {
+    } else if (ip.section == 5) {
         cell.textLabel.text = TBL(@"Record settings");
         BOOL en = jb && [CSInstaller isRecordModuleInstalled];
         if (!en) cell.textLabel.textColor = disabled;
         cell.accessoryType = en ? UITableViewCellAccessoryDisclosureIndicator : UITableViewCellAccessoryNone;
         cell.selectionStyle = en ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
+
+    } else {   // section 6 — Hide capture detection
+        cell.textLabel.text = TBL(@"Hide capture detection");
+        cell.accessoryView = [self switchOn:[TBTweakInstaller isInstalled:kHookDetectHide]
+                                    enabled:jb tag:5];
+        if (!jb) cell.textLabel.textColor = disabled;
     }
     return cell;
 }
@@ -351,6 +364,19 @@ static NSString * const kSwipeCooldownKey = @"TBCSSwipeCooldown";
                 [self alert:TBL(@"Write failed") message:err.localizedDescription];
             }
             return;
+        case 5: {  // hide capture detection — its own single-feature tweak
+            BOOL ok = sw.on
+                ? [TBTweakInstaller installDylibLeaf:kHookDetectHide
+                                       filterBundles:@[@"com.apple.UIKit"] error:&err]
+                : [TBTweakInstaller removeDylibLeaf:kHookDetectHide error:&err];
+            if (!ok) {
+                sw.on = !sw.on;
+                [self alert:TBL(@"Failed") message:err.localizedDescription ?: @"unknown"];
+                return;
+            }
+            [self promptRespring];
+            break;
+        }
     }
     [self.table reloadData];
 }

@@ -21,61 +21,91 @@ struct LocSimView: View {
     @State private var lat: Double = 0.0     // WGS84, what we actually spoof / save
     @State private var long: Double = 0.0
     @State private var showFavorites: Bool = false
+    private let realLocManager = CLLocationManager()   // for "recenter on real location"
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
             CustomMapView(tappedCoordinate: $tappedCoordinate, moveToRegion: $mapRegion)
                 .ignoresSafeArea(.all, edges: [.top, .leading, .trailing])
-                .onChange(of: tappedCoordinate) { newCoord in
-                    // A tap / long-press on the map starts the spoof at that spot.
-                    guard let coord = newCoord else { return }
-                    beginSpoof(gcj: coord.coordinate)
-                }
+            // A tap / long-press only CHOOSES the point (drops a pin). The
+            // play button starts the spoof — no auto-start.
 
             // Floating controls — SwiftUI buttons ABOVE the map, so they consume
-            // their own taps and never register as a map tap.
+            // their own taps and never register as a map tap. Order bottom→top:
+            // recenter-real (lowest), play/stop, recenter-chosen, then + and star.
             VStack(spacing: 14) {
                 pastille(system: "star.fill") { showFavorites = true }
                 pastille(system: "plus") { addCurrentToFavorites() }
-                // Main spoof toggle: blue arrow → red square.
+                // Recenter on the chosen / spoofed point.
+                pastille(system: "scope") { recenterChosen() }
+                // Play / stop the spoof: ▶ blue → ⏹ red.
                 Button(action: toggleSpoof) {
-                    Image(systemName: isSpoofing ? "stop.fill" : "location.fill")
+                    Image(systemName: isSpoofing ? "stop.fill" : "play.fill")
                         .font(.system(size: 24, weight: .bold))
                         .foregroundColor(.white)
                         .frame(width: 60, height: 60)
-                        .background(isSpoofing ? Color.red : Color.blue)
+                        .background(isSpoofing ? Color.red : Color.green)
                         .clipShape(Circle())
-                        .shadow(color: (isSpoofing ? Color.red : Color.blue).opacity(0.35),
+                        .shadow(color: (isSpoofing ? Color.red : Color.green).opacity(0.35),
                                 radius: 8, x: 0, y: 4)
                         .overlay(Circle().stroke(Color.white.opacity(0.25), lineWidth: 1))
                 }
+                // Recenter on the REAL location (always the lowest button).
+                pastille(system: "location.fill", color: .blue) { recenterReal() }
             }
             .padding(.trailing, 16)
             .padding(.bottom, 32)
         }
         .sheet(isPresented: $showFavorites) {
             FavoritesView(isPresented: $showFavorites, currentLat: lat, currentLong: long) { favLat, favLong, _ in
-                let wgs = CLLocationCoordinate2D(latitude: favLat, longitude: favLong)
-                beginSpoofWGS(wgs)
-                let gcj = CoordTransform.wgs84ToGcj02(wgs)
+                // Choose the favourite (pin + center); the user presses play to spoof.
+                let gcj = CoordTransform.wgs84ToGcj02(CLLocationCoordinate2D(latitude: favLat, longitude: favLong))
+                tappedCoordinate = EquatableCoordinate(coordinate: gcj)
                 mapRegion = MKCoordinateRegion(center: gcj,
                     span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01))
             }
         }
     }
 
-    // Uniform round control (same style for star / + ; big circle for the toggle).
-    private func pastille(system: String, action: @escaping () -> Void) -> some View {
+    // Uniform round control; default indigo, overridable (blue for recenter-real).
+    private func pastille(system: String, color: Color = .indigo, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: system)
                 .font(.system(size: 18, weight: .bold))
                 .foregroundColor(.white)
                 .frame(width: 44, height: 44)
-                .background(Color.indigo.opacity(0.9))
+                .background(color.opacity(0.9))
                 .clipShape(Circle())
-                .shadow(color: Color.indigo.opacity(0.3), radius: 6, x: 0, y: 3)
+                .shadow(color: color.opacity(0.3), radius: 6, x: 0, y: 3)
                 .overlay(Circle().stroke(Color.white.opacity(0.2), lineWidth: 1))
         }
+    }
+
+    // MARK: - Recenter
+
+    private func recenterReal() {
+        guard let wgs = realLocManager.location?.coordinate else {
+            UIApplication.shared.alert(title: "No location yet",
+                body: "Your real position isn't available yet — make sure Location access is allowed.")
+            return
+        }
+        let gcj = CoordTransform.wgs84ToGcj02(wgs)
+        mapRegion = MKCoordinateRegion(center: gcj,
+            span: MKCoordinateSpan(latitudeDelta: 0.005, longitudeDelta: 0.005))
+    }
+
+    private func recenterChosen() {
+        var gcj: CLLocationCoordinate2D? = tappedCoordinate?.coordinate
+        if gcj == nil && isSpoofing {
+            gcj = CoordTransform.wgs84ToGcj02(CLLocationCoordinate2D(latitude: lat, longitude: long))
+        }
+        guard let center = gcj else {
+            UIApplication.shared.alert(title: "No point chosen",
+                body: "Tap the map or pick a favourite first.")
+            return
+        }
+        mapRegion = MKCoordinateRegion(center: center,
+            span: MKCoordinateSpan(latitudeDelta: 0.005, longitudeDelta: 0.005))
     }
 
     // MARK: - Spoof control

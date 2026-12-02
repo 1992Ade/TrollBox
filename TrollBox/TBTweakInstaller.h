@@ -10,7 +10,15 @@ NS_ASSUME_NONNULL_BEGIN
 // (TBBootstrapDetect isActive) — stock iOS can't modify SpringBoard.
 @interface TBTweakInstaller : NSObject
 
-+ (NSString *)dynamicLibrariesDir;
++ (NSString *)dynamicLibrariesDir;        // first install target (diagnostics)
++ (NSArray<NSString *> *)allInjectDirs;   // every injector folder we use
++ (NSString *)tweakInjectDir;             // relative "usr/lib/TweakInject"
++ (NSString *)legacyDynDir;               // relative DynamicLibraries path
+
+// The tweak injector actually present (@"ElleKit" / @"Substrate"), or nil.
+// Jailbreak-active alone doesn't inject tweaks — an injector must be loaded.
++ (nullable NSString *)detectedInjector;
++ (BOOL)injectorAvailable;
 
 // `leaf` is the dylib file name inside TrollBox.app (e.g. libClearShotHook.dylib).
 // `bundles` is the tweak filter (e.g. @[@"com.apple.springboard"] or @[@"com.apple.UIKit"]).

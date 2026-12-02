@@ -1,0 +1,5 @@
+/* TrollBoxWidget — WidgetKit UI strings. SwiftUI localises Text /
+   configurationDisplayName / description against this widget bundle. */
+"Close all apps" = "Закрыть все приложения";
+"Clean up" = "Очистить";
+"Kill all apps or clean up, straight from the home screen." = "Закройте все приложения или очистите память прямо с главного экрана.";

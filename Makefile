@@ -7,7 +7,7 @@ include $(THEOS)/makefiles/common.mk
 
 APPLICATION_NAME = TrollBox
 BUNDLE_NAME      = ClearShotModule ClearShotRecordModule
-LIBRARY_NAME     = libClearShotHook libClearAllHook libBadgeColorHook
+LIBRARY_NAME     = libClearShotHook libClearAllHook libBadgeColorHook libDetectHideHook
 
 # ============================================================================
 # 1) The wrapper app — TrollBox.app. Root-UID via TrollStore's platform-
@@ -75,6 +75,12 @@ libBadgeColorHook_FILES = HookDylib/BadgeColorHook.m
 libBadgeColorHook_FRAMEWORKS = UIKit Foundation
 libBadgeColorHook_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -Wno-unguarded-availability-new
 libBadgeColorHook_INSTALL_PATH = /Applications
+
+libDetectHideHook_ARCHS = arm64 arm64e
+libDetectHideHook_FILES = HookDylib/DetectHideHook.m
+libDetectHideHook_FRAMEWORKS = UIKit Foundation
+libDetectHideHook_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -Wno-unguarded-availability-new
+libDetectHideHook_INSTALL_PATH = /Applications
 
 include $(THEOS_MAKE_PATH)/library.mk
 
@@ -213,11 +219,17 @@ after-stage::
 	       Resources/TweakTools/libintl.8.dylib Resources/TweakTools/libiosexec.1.dylib \
 	       Resources/TweakTools/libxar.1.dylib "$(APP_BUNDLE)/"
 	@unzip -oq Resources/TweakTools/CydiaSubstrate.framework.zip -d "$(APP_BUNDLE)/"
+	@# Sign each tool WITH platform-application (+ no-container), like the
+	@# killall helper that spawns fine. A bare `ldid -S` strips entitlements, so
+	@# ldid (which ships with empty entitlements) ends up without
+	@# platform-application and AMFI refuses to launch it — that's the
+	@# "posix_spawn failed (errno 202)" / ldid rc=-1. Signing with the plist
+	@# gives every tool the entitlement it needs to be spawned, TrollStore-only.
 	@for b in cp cp-15 mkdir chown rm mv mv-15 ldid ct_bypass insert_dylib install_name_tool optool; do \
 	  chmod +x "$(APP_BUNDLE)/$$b" 2>/dev/null || true; \
-	  ldid -S "$(APP_BUNDLE)/$$b" 2>/dev/null || true; \
+	  ldid -SResources/TweakTools/tool-entitlements.plist "$(APP_BUNDLE)/$$b" 2>/dev/null || true; \
 	done
-	@echo "Embedded TweakTools (TrollFools binaries + CydiaSubstrate) at TrollBox.app root."
+	@echo "Embedded TweakTools (TrollFools binaries + CydiaSubstrate) at TrollBox.app root, signed with platform-application."
 	@# --- 4) Embed the Ad Blocking assets (4 PACs + 2 mobileconfig templates).
 	@# These are read at runtime by ABMainViewController to build the user's
 	@# chosen mobileconfig on-device.
@@ -291,6 +303,11 @@ after-stage::
 	  if [ $$RC -eq 0 ] && [ -f $(APP_BUNDLE)/PlugIns/TrollBoxWidget.appex/TrollBoxWidget ]; then \
 	    cp TrollBoxWidget/Info.plist \
 	      $(APP_BUNDLE)/PlugIns/TrollBoxWidget.appex/Info.plist; \
+	    for lp in TrollBoxWidget/*.lproj; do \
+	      [ -d "$$lp" ] || continue; \
+	      cp -R "$$lp" $(APP_BUNDLE)/PlugIns/TrollBoxWidget.appex/; \
+	    done; \
+	    echo "  🌐 Embedded $$(ls -d TrollBoxWidget/*.lproj 2>/dev/null | wc -l | tr -d ' ') widget localisations."; \
 	    if [ -f TrollBoxWidget/entitlements.plist ]; then \
 	      ldid -STrollBoxWidget/entitlements.plist \
 	        $(APP_BUNDLE)/PlugIns/TrollBoxWidget.appex/TrollBoxWidget; \

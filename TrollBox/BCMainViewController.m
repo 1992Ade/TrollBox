@@ -18,6 +18,7 @@ static NSString * const kBadgeBitmapPath =
 // the user's last confirmed choice.
 static NSString * const kBCPersistHexKey    = @"TBBadgeColorLastHex";
 static NSString * const kBCPersistRadiusKey = @"TBBadgeColorLastRadius";
+static NSString * const kBCPersistAlphaKey  = @"TBBadgeColorLastAlpha";
 // Number (digit) colour. Written to the SHARED prefs key the SpringBoard
 // hook reads (TBBadgeNumberColor), plus a persist mirror for the UI. The
 // background colour needs no jailbreak (.cpbitmap); the digit colour is
@@ -72,6 +73,7 @@ static UIColor *BCHexToColor(NSString *hex) {
 @property (strong, nonatomic) UIColor *chosenNumberColor;   // digit colour (default white)
 @property (assign, nonatomic) BOOL pickingNumber;
 @property (assign, nonatomic) CGFloat  chosenRadius;  // 1…24, same range as upstream
+@property (assign, nonatomic) CGFloat  chosenAlpha;   // 0…1 badge opacity (Cowabunga)
 
 // Haptic generator for the perfect-circle detent. Kept as a property so
 // we can prepare() it once (reduces first-fire latency) and then reuse.
@@ -104,6 +106,11 @@ static UIColor *BCHexToColor(NSString *hex) {
     CGFloat savedRadius = [d doubleForKey:kBCPersistRadiusKey];
     // Default = the centre of the slider, the perfect-circle detent.
     self.chosenRadius = (savedRadius > 0 ? savedRadius : kBCCircleRadius);
+    // Opacity: 0 is a legitimate value (fully transparent), so a missing key
+    // can't be told from a saved 0 by the value alone — gate on the key's
+    // presence and default to fully opaque.
+    self.chosenAlpha = ([d objectForKey:kBCPersistAlphaKey] != nil)
+                        ? [d doubleForKey:kBCPersistAlphaKey] : 1.0;
 
     if (@available(iOS 10.0, *)) {
         self.circleHaptic = [[UIImpactFeedbackGenerator alloc]
@@ -327,6 +334,34 @@ static UIColor *BCHexToColor(NSString *hex) {
     }
     y += 76;
 
+    // Opacity slider row (Cowabunga BadgeChanger alpha). 0 = invisible badge,
+    // 1 = solid. The drawn circle carries an alpha channel (non-opaque
+    // context) so a value < 1 lets the icon/wallpaper show through the badge.
+    UILabel *opLabel = [[UILabel alloc] initWithFrame:CGRectMake(20, y, 240, 20)];
+    opLabel.text = TBL(@"Opacity");
+    opLabel.textColor = [TBTheme primaryText];
+    opLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
+    [self.contentView addSubview:opLabel];
+
+    UILabel *opVal = [[UILabel alloc] initWithFrame:CGRectMake(w - 20 - 60, y, 60, 20)];
+    opVal.text = [NSString stringWithFormat:@"%d%%", (int)lround(self.chosenAlpha * 100)];
+    opVal.textColor = [TBTheme secondaryText];
+    opVal.font = [UIFont systemFontOfSize:13];
+    opVal.textAlignment = NSTextAlignmentRight;
+    opVal.tag = 1004;   // updated live in -didChangeAlpha:
+    [self.contentView addSubview:opVal];
+
+    UISlider *opSlider = [[UISlider alloc] initWithFrame:CGRectMake(20, y + 22, w - 40, 32)];
+    opSlider.minimumValue = 0.0;
+    opSlider.maximumValue = 1.0;
+    opSlider.value = self.chosenAlpha;
+    opSlider.tintColor = [UIColor systemPinkColor];
+    opSlider.tag = 1005;   // read by -didTapReset to snap back to 100%
+    [opSlider addTarget:self action:@selector(didChangeAlpha:)
+       forControlEvents:UIControlEventValueChanged];
+    [self.contentView addSubview:opSlider];
+    y += 68;
+
     // Apply + Reset buttons.
     UIButton *apply = [self makeButton:TBL(@"Apply")
                                      y:y
@@ -404,7 +439,9 @@ static UIColor *BCHexToColor(NSString *hex) {
 #pragma mark - Preview
 
 - (void)refreshPreview {
-    self.badgeDot.backgroundColor = self.chosenColor;
+    // Preview badge carries the opacity so the user sees the icon show
+    // through at < 100%. The swatch button below keeps the solid hue.
+    self.badgeDot.backgroundColor = [self effectiveColor];
     // Match the upstream heuristic: badge size × (radius / 24) controls how
     // round the pill looks. Our badge is 38 px in the preview.
     self.badgeDot.layer.cornerRadius = 38.0 * self.chosenRadius / 24.0;
@@ -463,6 +500,15 @@ static UIColor *BCHexToColor(NSString *hex) {
         // flag so the next pass through 12 re-fires the haptic.
         self.circleLockFiredThisDrag = NO;
         self.chosenRadius = raw;
+    }
+    [self refreshPreview];
+}
+
+- (void)didChangeAlpha:(UISlider *)s {
+    self.chosenAlpha = s.value;
+    UILabel *opVal = (UILabel *)[self.contentView viewWithTag:1004];
+    if ([opVal isKindOfClass:[UILabel class]]) {
+        opVal.text = [NSString stringWithFormat:@"%d%%", (int)lround(self.chosenAlpha * 100)];
     }
     [self refreshPreview];
 }
@@ -529,10 +575,11 @@ static UIColor *BCHexToColor(NSString *hex) {
     // the badge rounder/flatter once SpringBoard stretches it — do not swap it
     // for a fixed-size rounded rect (that produced an invalid :26:26 cpbitmap
     // and the badge vanished).
-    CGFloat radius = MAX(1, self.chosenRadius);
-    BOOL isPad = (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad);
-    CGFloat drawSize = isPad ? radius * 2 : radius;
-    UIImage *circle = [self circleImageOfSize:drawSize color:self.chosenColor];
+    // Corner fraction 0…1: reaches a perfect circle at the detent (radius 12)
+    // and stays circular above it, exactly like the live preview below. Values
+    // under 12 square the badge off progressively.
+    CGFloat frac = MIN(MAX(1, self.chosenRadius), kBCCircleRadius) / kBCCircleRadius;
+    UIImage *circle = [self badgeImageWithColor:[self effectiveColor] cornerFraction:frac];
     if (!circle) {
         [self alert:TBL(@"Draw failed") message:TBL(@"Couldn't render the badge image.")];
         return;
@@ -562,6 +609,7 @@ static UIColor *BCHexToColor(NSString *hex) {
         NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
         [d setObject:BCColorToHex(self.chosenColor) forKey:kBCPersistHexKey];
         [d setDouble:self.chosenRadius              forKey:kBCPersistRadiusKey];
+        [d setDouble:self.chosenAlpha               forKey:kBCPersistAlphaKey];
         [d synchronize];
     }
     NSString *numNote = wrote ? [self applyNumberColor] : nil;
@@ -603,6 +651,7 @@ static UIColor *BCHexToColor(NSString *hex) {
     NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
     [d removeObjectForKey:kBCPersistHexKey];
     [d removeObjectForKey:kBCPersistRadiusKey];
+    [d removeObjectForKey:kBCPersistAlphaKey];
     [d removeObjectForKey:kBCPersistNumHexKey];
     [d removeObjectForKey:kBCSharedNumKey];
     [d synchronize];
@@ -618,6 +667,7 @@ static UIColor *BCHexToColor(NSString *hex) {
     // NSUserDefaults. Refresh in place instead.
     self.chosenColor  = [UIColor systemRedColor];
     self.chosenRadius = kBCCircleRadius;   // slider back to the centre (the circle)
+    self.chosenAlpha  = 1.0;               // back to fully opaque
     self.chosenNumberColor = [UIColor whiteColor];
     UIButton *colBtn = (UIButton *)[self.contentView viewWithTag:1001];
     if ([colBtn isKindOfClass:[UIButton class]]) {
@@ -626,6 +676,14 @@ static UIColor *BCHexToColor(NSString *hex) {
     UISlider *radSlider = (UISlider *)[self.contentView viewWithTag:1002];
     if ([radSlider isKindOfClass:[UISlider class]]) {
         radSlider.value = (float)self.chosenRadius;
+    }
+    UISlider *opSlider = (UISlider *)[self.contentView viewWithTag:1005];
+    if ([opSlider isKindOfClass:[UISlider class]]) {
+        opSlider.value = (float)self.chosenAlpha;
+    }
+    UILabel *opVal = (UILabel *)[self.contentView viewWithTag:1004];
+    if ([opVal isKindOfClass:[UILabel class]]) {
+        opVal.text = @"100%";
     }
     [self refreshPreview];
     [self refreshStatus];
@@ -639,6 +697,12 @@ static UIColor *BCHexToColor(NSString *hex) {
 // the size of the slider value. SpringBoard resizes this into the badge
 // background, so the slider value (= image size) controls how round the badge
 // looks. Device scale (0) matches Cowabunga.
+// The chosen colour with the opacity slider folded in. Used everywhere the
+// badge is actually drawn or previewed so the two stay in sync.
+- (UIColor *)effectiveColor {
+    return [self.chosenColor colorWithAlphaComponent:self.chosenAlpha];
+}
+
 - (UIImage *)circleImageOfSize:(CGFloat)size color:(UIColor *)color {
     if (size < 1) size = 1;
     UIGraphicsBeginImageContextWithOptions(CGSizeMake(size, size), NO, 0);
@@ -648,6 +712,34 @@ static UIColor *BCHexToColor(NSString *hex) {
     CGContextSetFillColorWithColor(ctx, color.CGColor);
     CGContextFillEllipseInRect(ctx, CGRectMake(0, 0, size, size));
     CGContextRestoreGState(ctx);
+    UIImage *img = UIGraphicsGetImageFromCurrentImageContext();
+    UIGraphicsEndImageContext();
+    return img;
+}
+
+// Real shape control: square (frac 0) ⇄ perfect circle (frac 1), drawn as a
+// rounded rect. The OLD circleImageOfSize: only ever drew an ellipse, so the
+// slider changed the image *size* but never the shape on the real badge —
+// only the preview moved. Here the corner radius itself tracks the slider so
+// the written .cpbitmap changes shape too.
+//
+// Canvas is fixed at kBCCircleRadius*2 (= 24 pt), the top of the size range
+// Cowabunga's method already wrote successfully. A larger 60-pt canvas once
+// produced an invalid :26:26 bitmap and the badge vanished, so the size is
+// deliberately kept inside that proven envelope. SpringBoard stretches this
+// into the badge capsule. Uses the device scale (scale 0) like upstream.
+- (UIImage *)badgeImageWithColor:(UIColor *)color cornerFraction:(CGFloat)frac {
+    if (frac < 0) frac = 0;
+    if (frac > 1) frac = 1;
+    const CGFloat S = kBCCircleRadius * 2.0;      // 24 pt square
+    CGFloat corner = frac * (S / 2.0);            // S/2 == perfect circle
+    UIGraphicsBeginImageContextWithOptions(CGSizeMake(S, S), NO, 0);
+    CGContextRef ctx = UIGraphicsGetCurrentContext();
+    if (!ctx) { UIGraphicsEndImageContext(); return nil; }
+    UIBezierPath *path = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, S, S)
+                                                   cornerRadius:corner];
+    [color setFill];
+    [path fill];
     UIImage *img = UIGraphicsGetImageFromCurrentImageContext();
     UIGraphicsEndImageContext();
     return img;

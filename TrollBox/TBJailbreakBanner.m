@@ -84,6 +84,12 @@ static const CGFloat kBottomGap = 20.0;
 
 - (CGSize)sizeThatFits:(CGSize)size {
     CGFloat iw = [self innerWidthForWidth:size.width];
+    // Pin the wrap width before measuring, or a multi-line label under-reports
+    // its height (it assumes fewer line breaks). The active banner's body is
+    // one short line and measured fine either way; the inactive states have a
+    // longer, wrapping body that otherwise under-reserved and overlapped the
+    // first row below. Measure with the same width layoutSubviews will use.
+    self.bodyLabel.preferredMaxLayoutWidth = iw;
     CGFloat bodyH = ceil([self.bodyLabel sizeThatFits:CGSizeMake(iw, CGFLOAT_MAX)].height);
     CGFloat cardH = 12 + kTitleH + 6 + bodyH + 12;
     return CGSizeMake(size.width, 12 + cardH + kBottomGap);
@@ -97,6 +103,7 @@ static const CGFloat kBottomGap = 20.0;
     CGFloat cardW = MAX(60.0, w - left - right);
     CGFloat iw = cardW - 2 * kCardPad;
 
+    self.bodyLabel.preferredMaxLayoutWidth = iw;
     CGFloat bodyH = ceil([self.bodyLabel sizeThatFits:CGSizeMake(iw, CGFLOAT_MAX)].height);
     CGFloat cardH = 12 + kTitleH + 6 + bodyH + 12;
 

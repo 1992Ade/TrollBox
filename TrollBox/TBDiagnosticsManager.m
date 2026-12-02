@@ -153,24 +153,35 @@ extern int kTBSetgidErrno;
     NSMutableString *s = [NSMutableString string];
     NSFileManager *fm = [NSFileManager defaultManager];
     NSString *jb = [TBBootstrapDetect jbrootPath];
-    // Which injector folder we target. roothide Dopamine uses ElleKit, which
-    // scans usr/lib/TweakInject; the legacy DynamicLibraries only works if the
-    // bootstrap symlinked it. Show both so a non-loading tweak is easy to spot.
+
+    // The injector is what actually loads tweaks into processes. Without one,
+    // a jailbreak injects nothing — this is the first thing to check.
+    NSString *injector = [TBTweakInstaller detectedInjector];
+    [s appendFormat:@"  Injector: %@\n", injector ?: @"❌ none — install ElleKit (or any tweak)"];
+
     if (jb) {
-        NSString *ti = [jb stringByAppendingPathComponent:@"usr/lib/TweakInject"];
-        NSString *dl = [jb stringByAppendingPathComponent:@"Library/MobileSubstrate/DynamicLibraries"];
         [s appendFormat:@"  jbroot: %@\n", jb];
-        [s appendFormat:@"  %@ usr/lib/TweakInject (ElleKit)\n", [fm fileExistsAtPath:ti] ? @"✅" : @"❌"];
-        [s appendFormat:@"  %@ Library/MobileSubstrate/DynamicLibraries (legacy)\n", [fm fileExistsAtPath:dl] ? @"✅" : @"❌"];
+        // Scan every candidate folder: does it exist, and does it hold .dylibs?
+        NSArray *rel = @[@"usr/lib/TweakInject", @"Library/MobileSubstrate/DynamicLibraries"];
+        for (NSString *r in rel) {
+            NSString *p = [jb stringByAppendingPathComponent:r];
+            BOOL exists = [fm fileExistsAtPath:p];
+            NSInteger dylibs = 0;
+            if (exists) {
+                for (NSString *f in [fm contentsOfDirectoryAtPath:p error:NULL])
+                    if ([f.pathExtension isEqualToString:@"dylib"]) dylibs++;
+            }
+            [s appendFormat:@"  %@ %@%@\n", exists ? @"✅" : @"❌", r,
+                 exists ? [NSString stringWithFormat:@" (%ld dylib)", (long)dylibs] : @""];
+        }
     }
-    [s appendFormat:@"  Installing into: %@\n", [TBTweakInstaller dynamicLibrariesDir]];
     NSArray<NSString *> *leafs = [TBTweakInstaller installedLeafs];
     if (leafs.count == 0) {
         [s appendString:@"  No TrollBox tweak installed (ClearShot, Clear All in "
                         @"the app switcher, Badge number colour are off).\n"];
         return s;
     }
-    [s appendString:@"  Installed:\n"];
+    [s appendString:@"  TrollBox tweaks installed:\n"];
     for (NSString *leaf in leafs) [s appendFormat:@"    • %@\n", leaf];
     return s;
 }

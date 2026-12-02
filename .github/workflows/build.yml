@@ -39,33 +39,38 @@ jobs:
           ls -d iPhoneOS16.5.sdk
 
       # ----- Fresh blocklists at build time ------------------------------
-      # Fetch StevenBlack hosts of the day and merge it into each of the 4
-      # MYbloXX PACs shipped in MYbloXX/PAC/. Output goes into
-      # Resources/AdBlock/PAC/ which the Makefile's after-stage embeds
-      # inside the .app. The baseline PACs in MYbloXX/PAC/ remain usable
-      # if this step fails (StevenBlack outage etc.) — this job then falls
-      # back to copying the baselines verbatim.
-      - name: Fetch StevenBlack hosts
+      # Fetch two StevenBlack lists and build the two TrollBox PACs:
+      #   master/hosts                                  → MYbloXX.pac    (Standard)
+      #   alternates/fakenews-gambling-porn-social/hosts → MYbloXXMax.pac (No temptation)
+      # Output goes into Resources/AdBlock/PAC/ which the Makefile's
+      # after-stage embeds inside the .app. The committed baseline
+      # MYbloXX/PAC/MYbloXX.pac remains usable if the fetch fails.
+      - name: Fetch StevenBlack hosts (standard + no-temptation)
         run: |
           mkdir -p dist
           curl -sfL https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts \
-            -o /tmp/sb.hosts || echo "StevenBlack fetch failed — baseline PACs will be used as-is"
+            -o /tmp/sb.hosts || echo "StevenBlack standard fetch failed — baseline PAC will be used as-is"
+          curl -sfL https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/fakenews-gambling-porn-social/hosts \
+            -o /tmp/sb-max.hosts || echo "StevenBlack no-temptation fetch failed — Max falls back to Standard"
 
-      - name: Merge StevenBlack into PACs (or copy baselines on failure)
+      - name: Merge StevenBlack into the two PACs (or copy baseline on failure)
         run: |
           mkdir -p Resources/AdBlock/PAC
           if [ -s /tmp/sb.hosts ]; then
             python3 MYbloXX/scripts/merge-stevenblack.py \
-              --pac-dir     MYbloXX/PAC \
-              --hosts       /tmp/sb.hosts \
-              --output-dir  Resources/AdBlock/PAC
+              --pac-template   MYbloXX/PAC/MYbloXX.pac \
+              --hosts-standard /tmp/sb.hosts \
+              --hosts-max      /tmp/sb-max.hosts \
+              --output-dir     Resources/AdBlock/PAC
           else
-            cp MYbloXX/PAC/*.pac Resources/AdBlock/PAC/
+            # Fetch failed: ship the committed base as both profiles.
+            cp MYbloXX/PAC/MYbloXX.pac Resources/AdBlock/PAC/MYbloXX.pac
+            cp MYbloXX/PAC/MYbloXX.pac Resources/AdBlock/PAC/MYbloXXMax.pac
           fi
           mkdir -p Resources/AdBlock/Templates
           cp MYbloXX/Templates/*.plist Resources/AdBlock/Templates/
 
-      - name: Pre-build the 16 .mobileconfigs (4 filters x OTA x GitHub/local)
+      - name: Pre-build the 4 .mobileconfigs (2 profiles x GitHub/local)
         run: |
           mkdir -p dist/mobileconfigs
           python3 MYbloXX/scripts/generate-mobileconfigs.py \
@@ -199,7 +204,7 @@ jobs:
           are the blocklists the profiles point at — iOS downloads them by itself."
 
           gh release delete latest --yes --cleanup-tag --repo "$REPO" 2>/dev/null || true
-          # The 4 PACs are release assets too: the "GitHub" blocklist
+          # The 2 PACs are release assets too: the "GitHub" blocklist
           # source of the profiles points at them. Only the -github
           # profiles are published — the -local ones point at TrollBox's
           # on-device server and are only embedded in the app.

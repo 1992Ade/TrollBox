@@ -17,11 +17,22 @@
 - (NSArray *)installedProfilesWithScope:(int)scope;
 @end
 
-// NSUserDefaults keys for toggle persistence.
-static NSString * const kABToggleNoFB       = @"TBABToggleNoFB";
-static NSString * const kABToggleNoXXX      = @"TBABToggleNoXXX";
-static NSString * const kABToggleNoOTA      = @"TBABToggleNoOTA";
+// NSUserDefaults keys.
+// Strength mode: 0 = Standard (ads/trackers/malware), 1 = No temptation
+// (adds StevenBlack fake-news / gambling / porn / social). A wellbeing
+// profile, not a lock — see the section footers.
+static NSString * const kABModeKey          = @"TBABStrengthMode";
+// User-maintained allow / block lists (arrays of host strings). Local mode
+// only — a GitHub pre-built PAC can't carry per-user domains.
+static NSString * const kABAllowListKey     = @"TBABUserAllowList";
+static NSString * const kABBlockListKey     = @"TBABUserBlockList";
 static NSString * const kABLastRefreshDate  = @"TBABLastStevenBlackRefresh";
+
+// Strength modes.
+typedef NS_ENUM(NSInteger, ABStrengthMode) {
+    ABModeStandard     = 0,
+    ABModeNoTemptation = 1,
+};
 // 2.1.0 — blocklist source: YES = local server on the iPhone, NO = GitHub.
 NSString * const kABSourceLocalKey = @"TBABSourceLocal";
 
@@ -38,11 +49,11 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
 }
 
 @interface ABMainViewController ()
-@property (strong, nonatomic) UISwitch *noFBSwitch;
-@property (strong, nonatomic) UISwitch *noXXXSwitch;
-@property (strong, nonatomic) UISwitch *noOTASwitch;
 @property (strong, nonatomic) UISwitch *superviseSwitch;
 @property (strong, nonatomic) UISwitch *localSourceSwitch;
+// In-memory mirrors of the user allow / block lists (mutable host strings).
+@property (strong, nonatomic) NSMutableArray<NSString *> *allowList;
+@property (strong, nonatomic) NSMutableArray<NSString *> *blockList;
 @end
 
 @implementation ABMainViewController
@@ -70,22 +81,25 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
     self.tableView.backgroundColor = [TBTheme background];
 
     NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
-    self.noFBSwitch  = [self switchOn:[d boolForKey:kABToggleNoFB]];
-    self.noXXXSwitch = [self switchOn:[d boolForKey:kABToggleNoXXX]];
-    self.noOTASwitch = [self switchOn:[d boolForKey:kABToggleNoOTA]];
+
+    self.allowList = [[self persistedListForKey:kABAllowListKey] mutableCopy];
+    self.blockList = [[self persistedListForKey:kABBlockListKey] mutableCopy];
+
     self.superviseSwitch = [self switchOn:[TBSupervisionManager isSupervised]];
     self.localSourceSwitch = [self switchOn:[d boolForKey:kABSourceLocalKey]];
     [self.localSourceSwitch addTarget:self action:@selector(didToggleSource:)
                      forControlEvents:UIControlEventValueChanged];
-
-    [self.noFBSwitch  addTarget:self action:@selector(didToggleFilter:)
-                forControlEvents:UIControlEventValueChanged];
-    [self.noXXXSwitch addTarget:self action:@selector(didToggleFilter:)
-                forControlEvents:UIControlEventValueChanged];
-    [self.noOTASwitch addTarget:self action:@selector(didToggleFilter:)
-                forControlEvents:UIControlEventValueChanged];
     [self.superviseSwitch addTarget:self action:@selector(didToggleSupervise:)
                    forControlEvents:UIControlEventValueChanged];
+}
+
+- (ABStrengthMode)currentMode {
+    return (ABStrengthMode)[[NSUserDefaults standardUserDefaults] integerForKey:kABModeKey];
+}
+
+- (NSArray<NSString *> *)persistedListForKey:(NSString *)key {
+    NSArray *a = [[NSUserDefaults standardUserDefaults] arrayForKey:key];
+    return [a isKindOfClass:[NSArray class]] ? a : @[];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -137,54 +151,69 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
 #pragma mark - Table sections
 
 // 0: Status
-// 1: Filters (3 toggles)
-// 2: Blocklist source (GitHub / local)
-// 3: Supervision (status + toggle)
-// 4: Install / Remove
-// 5: Blocklist maintenance (dates + refresh button)
+// 1: Strength mode (Standard / No temptation)
+// 2: Allowlist (local)
+// 3: Blocklist (local)
+// 4: Blocklist source (GitHub / local)
+// 5: Supervision (status + toggle)
+// 6: Install / Remove
+// 7: Blocklist maintenance (dates + refresh button)
 
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 6; }
+enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
+       ABSecSupervise, ABSecProfile, ABSecMaint, ABSecCount };
+
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return ABSecCount; }
 
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s {
     switch (s) {
-        case 0: return 1;
-        case 1: return 3;
-        case 2: return 1;
-        case 3: return 2;
-        case 4: return 2;
-        case 5: return 3;
+        case ABSecStatus:    return 1;
+        case ABSecMode:      return 2;                          // Standard / No temptation
+        case ABSecAllow:     return self.allowList.count + 1;   // +1 "Add"
+        case ABSecBlock:     return self.blockList.count + 1;   // +1 "Add"
+        case ABSecSource:    return 1;
+        case ABSecSupervise: return 2;
+        case ABSecProfile:   return 2;
+        case ABSecMaint:     return 3;
     }
     return 0;
 }
 
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {
     switch (s) {
-        case 1: return TBL(@"Filters");
-        case 2: return TBL(@"Blocklist source");
-        case 3: return TBL(@"Supervision");
-        case 4: return TBL(@"Profile");
-        case 5: return TBL(@"Blocklist maintenance");
+        case ABSecMode:      return TBL(@"Filtering level");
+        case ABSecAllow:     return TBL(@"Allowlist (local)");
+        case ABSecBlock:     return TBL(@"Blocklist (local)");
+        case ABSecSource:    return TBL(@"Blocklist source");
+        case ABSecSupervise: return TBL(@"Supervision");
+        case ABSecProfile:   return TBL(@"Profile");
+        case ABSecMaint:     return TBL(@"Blocklist maintenance");
     }
     return nil;
 }
 
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
-    if (s == 0) {
-        return TBL(@"Blocks ads, trackers, crypto-miners and anti-revoke endpoints system-wide with a Global HTTP Proxy profile (MYbloXX mechanism) using the MYbloXX + StevenBlack lists. The filtering decision is made on the iPhone: no MITM, no HTTPS decryption, no third-party server sees which sites you visit. Apps that ignore the system proxy are not filtered.");
+    if (s == ABSecStatus) {
+        return TBL(@"Blocks ads, trackers, crypto-miners and anti-revoke endpoints system-wide with a Global HTTP Proxy profile (MYbloXX mechanism) using the MYbloXX + StevenBlack lists. The filtering decision is made on the iPhone: no MITM, no HTTPS decryption, no third-party server sees which sites you visit. Facebook/Instagram login always works. Apps that ignore the system proxy are not filtered.");
     }
-    if (s == 1) {
-        return TBL(@"• Allow Facebook/Instagram login: unblocks only graph.facebook.com + graph.instagram.com.\n• Block adult content: adds ~45 wildcard filters.\n• Block iOS updates: adds MYbloXX's tvOS Beta Software Profile payload, which silences Software Update. Reversible.");
+    if (s == ABSecMode) {
+        return TBL(@"• Standard: ads, trackers, crypto-miners, anti-revoke.\n• No temptation: the same, plus fake news, gambling, adult content and social networks (StevenBlack lists).\n\nNo temptation is a wellbeing aid, not a parental lock: the profile can be removed in Settings in seconds, with no passcode. It works as self-imposed friction (making a visit deliberate rather than automatic), not as enforcement. For a real lock, use Apple's Screen Time content restrictions with a Screen Time passcode.");
     }
-    if (s == 2) {
-        return TBL(@"The profile only stores the address of the blocklist (a PAC — a small proxy auto-config script iOS re-reads periodically); the list itself lives at that address.\n\nON — Local (recommended): TrollBox serves the list from this iPhone (127.0.0.1), nothing leaves the device. You keep it current yourself with Refresh below — it re-downloads StevenBlack and the new list is used right away, with no need to reinstall the profile. That's why local stays up to date whatever the app's age. Catch: the local server stops at every reboot, so open TrollBox once after restarting (until then the network runs unfiltered). If a refresh can't reach StevenBlack, the last list stays in use.\n\nOFF — GitHub: iOS reads the PAC straight from TrollBox's GitHub release, so the profile depends on that repo staying online and the list is only as fresh as the last release. Always reachable, no on-device server; GitHub only sees your IP when iOS fetches the list.\n\nChanging the source (or a filter) re-reads a different address, so it requires reinstalling the profile.");
+    if (s == ABSecAllow) {
+        return TBL(@"Domains here are never blocked (the PAC returns them directly) — use it to un-break a site caught by a filter, e.g. a bank or a payment page. Local mode only: a GitHub pre-built list can't carry your own domains. Reinstall the profile after editing.");
     }
-    if (s == 3) {
+    if (s == ABSecBlock) {
+        return TBL(@"Domains here are always blocked, on top of the chosen level. Local mode only. Reinstall the profile after editing.");
+    }
+    if (s == ABSecSource) {
+        return TBL(@"The profile only stores the address of the blocklist (a PAC — a small proxy auto-config script iOS re-reads periodically); the list itself lives at that address.\n\nON — Local (recommended): TrollBox serves the list from this iPhone (127.0.0.1), nothing leaves the device. You keep it current yourself with Refresh below — it re-downloads StevenBlack and the new list is used right away, with no need to reinstall the profile. That's why local stays up to date whatever the app's age. Catch: the local server stops at every reboot, so open TrollBox once after restarting (until then the network runs unfiltered). If a refresh can't reach StevenBlack, the last list stays in use.\n\nOFF — GitHub: iOS reads the PAC straight from TrollBox's GitHub release, so the profile depends on that repo staying online and the list is only as fresh as the last release. Always reachable, no on-device server; GitHub only sees your IP when iOS fetches the list.\n\nChanging the source (or the level) re-reads a different address, so it requires reinstalling the profile.");
+    }
+    if (s == ABSecSupervise) {
         return TBL(@"iOS only accepts the Global HTTP Proxy payload on a supervised device. TrollBox spoofs supervision (same mechanism as the Supervise section).");
     }
-    if (s == 4) {
+    if (s == ABSecProfile) {
         return TBL(@"Installing or removing the profile only takes effect after you restart your iPhone (same as MYbloXX). In local mode, open TrollBox once after the restart to relaunch the list server.");
     }
-    if (s == 5) {
+    if (s == ABSecMaint) {
         return TBL(@"Refresh is manual: it downloads the latest StevenBlack list and rebuilds the local list, used right away in local mode. Installing the profile also tries a refresh first. A refresh every week or two keeps the list fresh; even months-old lists still block the vast majority. If the download fails, the last list stays in use.");
     }
     return nil;
@@ -208,30 +237,53 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
         } else if (installed) {
             cell.detailTextLabel.text = [NSString stringWithFormat:@"%@\n%@", [self currentConfigurationSummary], listLine];
         } else {
-            cell.detailTextLabel.text = TBL(@"Pick filters below, then tap Install.");
+            cell.detailTextLabel.text = TBL(@"Pick a level below, then tap Install.");
         }
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
 
-    } else if (ip.section == 1) {
-        if (ip.row == 0) {
-            cell.textLabel.text = TBL(@"Allow Facebook/Instagram login");
-            cell.accessoryView = self.noFBSwitch;
-        } else if (ip.row == 1) {
-            cell.textLabel.text = TBL(@"Block adult content");
-            cell.accessoryView = self.noXXXSwitch;
+    } else if (ip.section == ABSecMode) {
+        ABStrengthMode mode = [self currentMode];
+        if (ip.row == ABModeStandard) {
+            cell.textLabel.text = TBL(@"Standard");
+            cell.detailTextLabel.text = TBL(@"Ads, trackers, miners, anti-revoke");
+            cell.accessoryType = (mode == ABModeStandard)
+                ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
         } else {
-            cell.textLabel.text = TBL(@"Block iOS updates");
-            cell.accessoryView = self.noOTASwitch;
+            cell.textLabel.text = TBL(@"No temptation");
+            cell.detailTextLabel.text = TBL(@"+ fake news, gambling, adult, social");
+            cell.accessoryType = (mode == ABModeNoTemptation)
+                ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
         }
-        cell.selectionStyle = UITableViewCellSelectionStyleNone;
 
-    } else if (ip.section == 2) {
+    } else if (ip.section == ABSecAllow) {
+        if (ip.row < (NSInteger)self.allowList.count) {
+            cell.textLabel.text = self.allowList[ip.row];
+            cell.detailTextLabel.text = TBL(@"✓ always allowed");
+            cell.detailTextLabel.textColor = [UIColor systemGreenColor];
+            cell.selectionStyle = UITableViewCellSelectionStyleNone;
+        } else {
+            cell.textLabel.text = TBL(@"＋ Add allowed domain");
+            cell.textLabel.textColor = [UIColor systemBlueColor];
+        }
+
+    } else if (ip.section == ABSecBlock) {
+        if (ip.row < (NSInteger)self.blockList.count) {
+            cell.textLabel.text = self.blockList[ip.row];
+            cell.detailTextLabel.text = TBL(@"⊘ always blocked");
+            cell.detailTextLabel.textColor = [UIColor systemRedColor];
+            cell.selectionStyle = UITableViewCellSelectionStyleNone;
+        } else {
+            cell.textLabel.text = TBL(@"＋ Add blocked domain");
+            cell.textLabel.textColor = [UIColor systemBlueColor];
+        }
+
+    } else if (ip.section == ABSecSource) {
         cell.textLabel.text = TBL(@"Local list (on this iPhone)");
         cell.detailTextLabel.text = [self isLocalSource] ? @"http://127.0.0.1:47321" : TBL(@"GitHub release");
         cell.accessoryView = self.localSourceSwitch;
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
 
-    } else if (ip.section == 3) {
+    } else if (ip.section == ABSecSupervise) {
         if (ip.row == 0) {
             if ([TBSupervisionManager isSupervisedByExternalMDM]) {
                 cell.textLabel.text = TBL(@"⚠️ External MDM detected");
@@ -251,7 +303,7 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
             cell.selectionStyle = UITableViewCellSelectionStyleNone;
         }
 
-    } else if (ip.section == 4) {
+    } else if (ip.section == ABSecProfile) {
         if (ip.row == 0) {
             cell.textLabel.text = TBL(@"Install profile");
             cell.textLabel.textColor = [UIColor systemBlueColor];
@@ -289,19 +341,112 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
 
 - (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
     [tv deselectRowAtIndexPath:ip animated:YES];
-    if (ip.section == 4 && ip.row == 0) [self doInstallProfile];
-    else if (ip.section == 4 && ip.row == 1) [self doRemoveProfile];
-    else if (ip.section == 5 && ip.row == 2) [self doRefreshStevenBlackThen:nil];
+    if (ip.section == ABSecMode) {
+        [self selectMode:(ABStrengthMode)ip.row];
+    } else if (ip.section == ABSecAllow && ip.row == (NSInteger)self.allowList.count) {
+        [self promptAddDomainToList:kABAllowListKey];
+    } else if (ip.section == ABSecBlock && ip.row == (NSInteger)self.blockList.count) {
+        [self promptAddDomainToList:kABBlockListKey];
+    } else if (ip.section == ABSecProfile && ip.row == 0) {
+        [self doInstallProfile];
+    } else if (ip.section == ABSecProfile && ip.row == 1) {
+        [self doRemoveProfile];
+    } else if (ip.section == ABSecMaint && ip.row == 2) {
+        [self doRefreshStevenBlackThen:nil];
+    }
 }
 
-#pragma mark - Toggle handlers
+#pragma mark - Mode + custom-list handlers
 
-- (void)didToggleFilter:(UISwitch *)sw {
-    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
-    [d setBool:self.noFBSwitch.on  forKey:kABToggleNoFB];
-    [d setBool:self.noXXXSwitch.on forKey:kABToggleNoXXX];
-    [d setBool:self.noOTASwitch.on forKey:kABToggleNoOTA];
-    [d synchronize];
+- (void)selectMode:(ABStrengthMode)mode {
+    if (mode == [self currentMode]) return;
+    [[NSUserDefaults standardUserDefaults] setInteger:mode forKey:kABModeKey];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+    [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:ABSecMode]
+                  withRowAnimation:UITableViewRowAnimationAutomatic];
+    [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:ABSecStatus]
+                  withRowAnimation:UITableViewRowAnimationNone];
+    if ([self isProfileInstalled]) {
+        [self alert:TBL(@"Re-install the profile")
+            message:TBL(@"The level changed, so the profile now points at a different list. Tap Install profile to apply it.")];
+    }
+}
+
+- (NSMutableArray<NSString *> *)listForKey:(NSString *)key {
+    return [key isEqualToString:kABAllowListKey] ? self.allowList : self.blockList;
+}
+
+- (NSInteger)sectionForListKey:(NSString *)key {
+    return [key isEqualToString:kABAllowListKey] ? ABSecAllow : ABSecBlock;
+}
+
+- (void)persistList:(NSArray *)list forKey:(NSString *)key {
+    [[NSUserDefaults standardUserDefaults] setObject:list forKey:key];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+}
+
+// Pull a bare lowercase host out of whatever the user typed (scheme / path
+// stripped), or nil if it isn't a plausible host.
+- (NSString *)normalizeHost:(NSString *)raw {
+    NSString *h = [[raw stringByTrimmingCharactersInSet:
+                    NSCharacterSet.whitespaceAndNewlineCharacterSet] lowercaseString];
+    NSRange scheme = [h rangeOfString:@"://"];
+    if (scheme.location != NSNotFound) h = [h substringFromIndex:scheme.location + 3];
+    NSRange slash = [h rangeOfString:@"/"];
+    if (slash.location != NSNotFound) h = [h substringToIndex:slash.location];
+    while ([h hasPrefix:@"."]) h = [h substringFromIndex:1];
+    if (![h containsString:@"."] || h.length < 3) return nil;
+    return h;
+}
+
+- (void)promptAddDomainToList:(NSString *)key {
+    BOOL allow = [key isEqualToString:kABAllowListKey];
+    UIAlertController *ac = [UIAlertController
+        alertControllerWithTitle:(allow ? TBL(@"Allow a domain") : TBL(@"Block a domain"))
+                         message:TBL(@"Enter a host, e.g. example.com. Applies in local mode; reinstall the profile after editing.")
+                  preferredStyle:UIAlertControllerStyleAlert];
+    [ac addTextFieldWithConfigurationHandler:^(UITextField *tf) {
+        tf.placeholder = @"example.com";
+        tf.keyboardType = UIKeyboardTypeURL;
+        tf.autocapitalizationType = UITextAutocapitalizationTypeNone;
+        tf.autocorrectionType = UITextAutocorrectionTypeNo;
+    }];
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Add") style:UIAlertActionStyleDefault
+                                         handler:^(UIAlertAction *a) {
+        NSString *host = [self normalizeHost:ac.textFields.firstObject.text];
+        if (!host.length) {
+            [self alert:TBL(@"Invalid host") message:TBL(@"That doesn't look like a domain.")];
+            return;
+        }
+        NSMutableArray *list = [self listForKey:key];
+        if (![list containsObject:host]) {
+            [list addObject:host];
+            [self persistList:list forKey:key];
+            [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:[self sectionForListKey:key]]
+                          withRowAnimation:UITableViewRowAnimationAutomatic];
+        }
+    }]];
+    [self presentViewController:ac animated:YES completion:nil];
+}
+
+- (BOOL)tableView:(UITableView *)tv canEditRowAtIndexPath:(NSIndexPath *)ip {
+    if (ip.section == ABSecAllow) return ip.row < (NSInteger)self.allowList.count;
+    if (ip.section == ABSecBlock) return ip.row < (NSInteger)self.blockList.count;
+    return NO;
+}
+
+- (void)tableView:(UITableView *)tv commitEditingStyle:(UITableViewCellEditingStyle)style
+ forRowAtIndexPath:(NSIndexPath *)ip {
+    if (style != UITableViewCellEditingStyleDelete) return;
+    NSString *key = (ip.section == ABSecAllow) ? kABAllowListKey : kABBlockListKey;
+    NSMutableArray *list = [self listForKey:key];
+    if (ip.row < (NSInteger)list.count) {
+        [list removeObjectAtIndex:ip.row];
+        [self persistList:list forKey:key];
+        [tv reloadSections:[NSIndexSet indexSetWithIndex:ip.section]
+          withRowAnimation:UITableViewRowAnimationAutomatic];
+    }
 }
 
 - (void)didToggleSource:(UISwitch *)sw {
@@ -343,29 +488,19 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
 #pragma mark - PAC selection
 
 - (NSString *)pickedPACBaseName {
-    BOOL noFB  = self.noFBSwitch.on;
-    BOOL noXXX = self.noXXXSwitch.on;
-    if  (noFB && noXXX) return @"MYbloXXnoFBnoXXX.pac";
-    if  (noFB)          return @"MYbloXXnoFB.pac";
-    if  (noXXX)         return @"MYbloXXnoXXX.pac";
-    return @"MYbloXX.pac";
+    return ([self currentMode] == ABModeNoTemptation)
+        ? @"MYbloXXMax.pac" : @"MYbloXX.pac";
 }
 
-// Maps toggles → the matching pre-signed .mobileconfig name on GitHub
-// Releases. Parallel to pickedPACBaseName — 4 PACs × 2 OTA variants = 8
-// mobileconfigs, same set the Python generator builds.
+// Maps the strength mode → the matching pre-signed .mobileconfig name on
+// GitHub Releases. 2 profiles × 2 sources = 4 mobileconfigs, same set the
+// Python generator builds. No OTA, no noFB (FB login is always allowed).
 - (NSString *)pickedReleaseMobileconfigName {
-    BOOL noFB  = self.noFBSwitch.on;
-    BOOL noXXX = self.noXXXSwitch.on;
-    BOOL noOTA = self.noOTASwitch.on;
-    NSString *flavor;
-    if      (noFB && noXXX) flavor = @"noFBnoXXX";
-    else if (noFB)          flavor = @"noFB";
-    else if (noXXX)         flavor = @"noXXX";
-    else                    flavor = @"Standard";
-    NSString *suffix = noOTA ? @"-noOTA" : @"";
-    return [NSString stringWithFormat:@"TrollBoxAdBlock-%@%@.mobileconfig",
-            flavor, suffix];
+    NSString *flavor = ([self currentMode] == ABModeNoTemptation)
+        ? @"NoTemptation" : @"Standard";
+    NSString *source = [self isLocalSource] ? @"local" : @"github";
+    return [NSString stringWithFormat:@"TrollBoxAdBlock-%@-%@.mobileconfig",
+            flavor, source];
 }
 
 - (NSURL *)pickedReleaseMobileconfigURL {
@@ -397,11 +532,11 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
 
 - (NSString *)currentConfigurationSummary {
     NSMutableArray *bits = [NSMutableArray array];
-    if (self.noFBSwitch.on)  [bits addObject:@"FB login OK"];
-    if (self.noXXXSwitch.on) [bits addObject:@"adults blocked"];
-    if (self.noOTASwitch.on) [bits addObject:@"iOS updates blocked"];
-    if (bits.count == 0)     [bits addObject:@"standard"];
-    return [bits componentsJoinedByString:@", "];
+    [bits addObject:([self currentMode] == ABModeNoTemptation)
+        ? TBL(@"No temptation") : TBL(@"Standard")];
+    if (self.allowList.count) [bits addObject:TBLF(@"%lu allowed", (unsigned long)self.allowList.count)];
+    if (self.blockList.count) [bits addObject:TBLF(@"%lu blocked", (unsigned long)self.blockList.count)];
+    return [bits componentsJoinedByString:@" · "];
 }
 
 - (NSArray *)installedProfilesForScope:(int)scope on:(id)mc {
@@ -641,17 +776,16 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
 //
 // Layout mirrors the format verified to install on 15.8.8:
 //   - PayloadScope = System (missing before, crucial)
-//   - Single Global HTTP Proxy payload (or two if noOTA)
+//   - Single Global HTTP Proxy payload
 //   - ProxyPACURL points to an https:// asset on our GitHub release so
 //     iOS fetches the fresh merged PAC at proxy resolution time. We
 //     don't inline the PAC as a data: URL because iOS 14+ rejects
 //     those for ProxyPACURL.
 - (NSString *)pickedProfileFileName {
-    BOOL noFB  = self.noFBSwitch.on;
-    BOOL noXXX = self.noXXXSwitch.on;
-    NSString *flavor = (noFB && noXXX) ? @"noFBnoXXX" : noFB ? @"noFB" : noXXX ? @"noXXX" : @"Standard";
-    return [NSString stringWithFormat:@"TrollBoxAdBlock-%@%@-%@.mobileconfig", flavor,
-            self.noOTASwitch.on ? @"-noOTA" : @"", [self isLocalSource] ? @"local" : @"github"];
+    NSString *flavor = ([self currentMode] == ABModeNoTemptation)
+        ? @"NoTemptation" : @"Standard";
+    return [NSString stringWithFormat:@"TrollBoxAdBlock-%@-%@.mobileconfig", flavor,
+            [self isLocalSource] ? @"local" : @"github"];
 }
 
 // 2.1.0 — the 16 profile variants are generated and CMS-signed by CI
@@ -687,15 +821,6 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
     proxyPayload[@"PayloadUUID"] = [[NSUUID UUID] UUIDString];
 
     NSMutableArray *payloads = [NSMutableArray arrayWithObject:proxyPayload];
-    if (self.noOTASwitch.on) {
-        NSString *otaTplPath = [self templatePath:@"tvos-beta-payload.plist"];
-        NSMutableDictionary *otaPayload = [[NSMutableDictionary alloc]
-            initWithContentsOfFile:otaTplPath];
-        if (otaPayload) {
-            otaPayload[@"PayloadUUID"] = [[NSUUID UUID] UUIDString];
-            [payloads addObject:otaPayload];
-        }
-    }
 
     NSDictionary *mobileconfig = @{
         @"PayloadContent":           payloads,
@@ -918,8 +1043,14 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
                   preferredStyle:UIAlertControllerStyleAlert];
     [self presentViewController:progress animated:YES completion:nil];
 
-    NSURL *url = [NSURL URLWithString:
-        @"https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"];
+    // The URL depends on the strength mode: Standard pulls the unified
+    // master/hosts; No temptation pulls the StevenBlack alternates combo
+    // (base + fake-news + gambling + porn + social). Folder names are the
+    // extensions in alphabetical order, hyphen-joined.
+    NSString *urlStr = ([self currentMode] == ABModeNoTemptation)
+        ? @"https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/fakenews-gambling-porn-social/hosts"
+        : @"https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts";
+    NSURL *url = [NSURL URLWithString:urlStr];
     NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:url];
     req.timeoutInterval = 30;
     NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithRequest:req
@@ -963,33 +1094,41 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
         }
     }];
 
-    // For each of our 4 base PACs, re-write the bad_da_host_JSON with the
-    // union of the existing block list + the fresh domains.
-    NSArray *bases = @[ @"MYbloXX.pac", @"MYbloXXnoFB.pac",
-                        @"MYbloXXnoXXX.pac", @"MYbloXXnoFBnoXXX.pac" ];
-    NSInteger updated = 0;
-    for (NSString *name in bases) {
-        NSString *src = [[NSBundle mainBundle] pathForResource:
-                         [name stringByDeletingPathExtension]
+    // Build the single PAC for the active mode from the base template.
+    // Block list  = base ∪ fresh StevenBlack ∪ user blocklist − FB/IG login.
+    // Allow list  = base ∪ FB/IG login ∪ user allowlist.
+    NSString *name = [self pickedPACBaseName];          // MYbloXX.pac / MYbloXXMax.pac
+    NSString *src = [[NSBundle mainBundle] pathForResource:
+                     [name stringByDeletingPathExtension]
+                                                    ofType:@"pac"
+                                               inDirectory:@"AdBlock/PAC"];
+    if (!src) {
+        src = [[[NSBundle mainBundle] bundlePath]
+               stringByAppendingPathComponent:
+               [NSString stringWithFormat:@"AdBlock/PAC/%@", name]];
+    }
+    // The base template is always the Standard PAC — the No-temptation list
+    // comes entirely from the fetched StevenBlack combo, so re-reading the
+    // clean base each time means toggling the mode never accumulates stale
+    // adult/social domains.
+    NSString *basePac = [[NSBundle mainBundle] pathForResource:@"MYbloXX"
                                                         ofType:@"pac"
                                                    inDirectory:@"AdBlock/PAC"];
-        if (!src) {
-            NSString *appPath = [[NSBundle mainBundle] bundlePath];
-            src = [appPath stringByAppendingPathComponent:
-                   [NSString stringWithFormat:@"AdBlock/PAC/%@", name]];
-        }
-        NSString *pac = [NSString stringWithContentsOfFile:src
-                                                 encoding:NSUTF8StringEncoding
-                                                    error:nil];
-        if (!pac) continue;
-
-        NSString *merged = [self mergePAC:pac withDomains:domains isNoFB:[name containsString:@"noFB"]];
-        NSString *dst = ABSandboxPACPath(name);
-        if ([merged writeToFile:dst atomically:YES
-                       encoding:NSUTF8StringEncoding error:nil]) {
-            updated++;
-        }
+    if (!basePac) {
+        basePac = [[[NSBundle mainBundle] bundlePath]
+                   stringByAppendingPathComponent:@"AdBlock/PAC/MYbloXX.pac"];
     }
+    NSString *pac = [NSString stringWithContentsOfFile:basePac
+                                             encoding:NSUTF8StringEncoding error:nil];
+    if (!pac) {
+        if (!quiet) [self alert:TBL(@"Build failed") message:TBL(@"Base PAC template is missing from the app bundle.")];
+        return NO;
+    }
+
+    NSString *merged = [self buildPAC:pac blockedDomains:domains];
+    NSString *dst = ABSandboxPACPath(name);
+    BOOL ok = [merged writeToFile:dst atomically:YES
+                         encoding:NSUTF8StringEncoding error:nil];
 
     [[NSUserDefaults standardUserDefaults] setObject:[NSDate date] forKey:kABLastRefreshDate];
     [[NSUserDefaults standardUserDefaults] synchronize];
@@ -997,45 +1136,29 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
 
     if (!quiet) {
         [self alert:TBL(@"Refreshed")
-            message:TBLF(@"Updated %ld of 4 lists with %lu domains from StevenBlack. The local list uses them right away.",
-                         (long)updated, (unsigned long)domains.count)];
+            message:TBLF(@"Rebuilt the %@ list with %lu domains from StevenBlack. The local list uses it right away.",
+                         ([self currentMode] == ABModeNoTemptation) ? TBL(@"No temptation") : TBL(@"Standard"),
+                         (unsigned long)domains.count)];
     }
-    return updated > 0;
+    return ok;
 }
 
-- (NSString *)mergePAC:(NSString *)pac withDomains:(NSSet *)fresh isNoFB:(BOOL)isNoFB {
-    // Locate the bad_da_host_JSON={...} block, parse, union with fresh,
-    // re-serialise.
-    NSRange r = [pac rangeOfString:@"bad_da_host_JSON={"];
-    if (r.location == NSNotFound) return pac;  // leave the PAC as-is
-
-    NSUInteger start = NSMaxRange(r) - 1;  // points at '{'
+// Replace var_name={...} in the PAC with the sorted key set, deterministically.
+- (NSString *)replaceJSONVar:(NSString *)varName inPAC:(NSString *)pac withKeys:(NSArray<NSString *> *)keys {
+    NSString *needle = [varName stringByAppendingString:@"={"];
+    NSRange r = [pac rangeOfString:needle];
+    if (r.location == NSNotFound) return pac;
+    NSUInteger start = NSMaxRange(r) - 1;   // points at '{'
     NSInteger depth = 0;
     NSUInteger end = start;
     for (NSUInteger i = start; i < pac.length; i++) {
         unichar c = [pac characterAtIndex:i];
         if (c == '{') depth++;
-        else if (c == '}') {
-            depth--;
-            if (depth == 0) { end = i + 1; break; }
-        }
+        else if (c == '}') { depth--; if (depth == 0) { end = i + 1; break; } }
     }
     if (end <= start) return pac;
 
-    NSString *jsonText = [pac substringWithRange:NSMakeRange(start, end - start)];
-    NSData *jsonData = [jsonText dataUsingEncoding:NSUTF8StringEncoding];
-    NSDictionary *existing = [NSJSONSerialization JSONObjectWithData:jsonData
-                                                              options:0
-                                                                error:nil];
-    NSMutableSet *all = [NSMutableSet setWithArray:existing.allKeys];
-    [all unionSet:fresh];
-    if (isNoFB) {
-        [all removeObject:@"graph.facebook.com"];
-        [all removeObject:@"graph.instagram.com"];
-    }
-
-    // Serialise deterministically.
-    NSArray *sorted = [all.allObjects sortedArrayUsingSelector:@selector(compare:)];
+    NSArray *sorted = [keys sortedArrayUsingSelector:@selector(compare:)];
     NSMutableString *out = [NSMutableString stringWithCapacity:sorted.count * 40];
     [out appendString:@"{"];
     for (NSUInteger i = 0; i < sorted.count; i++) {
@@ -1043,10 +1166,52 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
         [out appendFormat:@"\"%@\":null", sorted[i]];
     }
     [out appendString:@"}"];
-
     NSMutableString *merged = [pac mutableCopy];
     [merged replaceCharactersInRange:NSMakeRange(start, end - start) withString:out];
     return merged;
+}
+
+// Parse the existing keys of var_name={...} in the PAC.
+- (NSArray<NSString *> *)keysOfJSONVar:(NSString *)varName inPAC:(NSString *)pac {
+    NSString *needle = [varName stringByAppendingString:@"={"];
+    NSRange r = [pac rangeOfString:needle];
+    if (r.location == NSNotFound) return @[];
+    NSUInteger start = NSMaxRange(r) - 1;
+    NSInteger depth = 0;
+    NSUInteger end = start;
+    for (NSUInteger i = start; i < pac.length; i++) {
+        unichar c = [pac characterAtIndex:i];
+        if (c == '{') depth++;
+        else if (c == '}') { depth--; if (depth == 0) { end = i + 1; break; } }
+    }
+    if (end <= start) return @[];
+    NSString *jsonText = [pac substringWithRange:NSMakeRange(start, end - start)];
+    NSDictionary *d = [NSJSONSerialization JSONObjectWithData:
+                       [jsonText dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+    return [d isKindOfClass:[NSDictionary class]] ? d.allKeys : @[];
+}
+
+// Merge the fresh StevenBlack domains + the user lists into the PAC, keeping
+// Facebook/Instagram login always allowed (same policy as the CI builder).
+- (NSString *)buildPAC:(NSString *)pac blockedDomains:(NSSet *)fresh {
+    NSArray *fbAllow = @[ @"graph.facebook.com", @"graph.instagram.com" ];
+
+    // Block list.
+    NSMutableSet *blocked = [NSMutableSet setWithArray:
+                             [self keysOfJSONVar:@"bad_da_host_JSON" inPAC:pac]];
+    [blocked unionSet:fresh];
+    for (NSString *h in self.blockList) [blocked addObject:h];
+    for (NSString *h in fbAllow) [blocked removeObject:h];
+    pac = [self replaceJSONVar:@"bad_da_host_JSON" inPAC:pac withKeys:blocked.allObjects];
+
+    // Allow list (good_da_host_JSON returns DIRECT).
+    NSMutableSet *allowed = [NSMutableSet setWithArray:
+                             [self keysOfJSONVar:@"good_da_host_JSON" inPAC:pac]];
+    for (NSString *h in fbAllow) [allowed addObject:h];
+    for (NSString *h in self.allowList) [allowed addObject:h];
+    pac = [self replaceJSONVar:@"good_da_host_JSON" inPAC:pac withKeys:allowed.allObjects];
+
+    return pac;
 }
 
 #pragma mark - Helpers

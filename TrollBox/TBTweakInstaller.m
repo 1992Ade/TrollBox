@@ -4,32 +4,43 @@
 
 @implementation TBTweakInstaller
 
-// Where the active jailbreak's injector looks for tweaks. roothide Dopamine
-// (and standard Dopamine) use ElleKit, which scans <jbroot>/usr/lib/TweakInject.
-// The legacy <jbroot>/Library/MobileSubstrate/DynamicLibraries only works when
-// the bootstrap made a compat symlink to TweakInject — not guaranteed — which
-// is why tweaks copied there installed but never loaded. Prefer TweakInject.
+// Tweak-injection folders, per injector:
+//  • ElleKit (Dopamine, roothide Dopamine, palera1n/ElleKit) scans
+//    <jbroot>/usr/lib/TweakInject — created by ElleKit at its first install.
+//  • Substrate/Substitute scan <jbroot>/Library/MobileSubstrate/DynamicLibraries.
+// We install into BOTH (creating them) so a tweak loads whichever injector the
+// device uses; the irrelevant copy is simply ignored by the other injector.
 + (NSString *)tweakInjectDir { return @"usr/lib/TweakInject"; }
 + (NSString *)legacyDynDir  { return @"Library/MobileSubstrate/DynamicLibraries"; }
 
-+ (NSString *)dynamicLibrariesDir {
-    NSString *jb = [TBBootstrapDetect jbrootPath] ?: @"/var/jb";
-    NSFileManager *fm = [NSFileManager defaultManager];
-    NSString *ti = [jb stringByAppendingPathComponent:[self tweakInjectDir]];
-    NSString *dl = [jb stringByAppendingPathComponent:[self legacyDynDir]];
-    // Prefer whichever the bootstrap actually provides; default to TweakInject
-    // (the modern ElleKit location) when neither exists yet so we create it.
-    if ([fm fileExistsAtPath:ti]) return ti;
-    if ([fm fileExistsAtPath:dl]) return dl;
-    return ti;
-}
++ (NSString *)jbroot { return [TBBootstrapDetect jbrootPath] ?: @"/var/jb"; }
 
-// Every directory a tweak of ours might live in, for isInstalled / remove.
+// Both absolute install targets. Kept for install / isInstalled / remove.
 + (NSArray<NSString *> *)allInjectDirs {
-    NSString *jb = [TBBootstrapDetect jbrootPath] ?: @"/var/jb";
+    NSString *jb = [self jbroot];
     return @[ [jb stringByAppendingPathComponent:[self tweakInjectDir]],
               [jb stringByAppendingPathComponent:[self legacyDynDir]] ];
 }
+
+// Back-compat for callers (diagnostics) that asked for a single dir.
++ (NSString *)dynamicLibrariesDir { return [self allInjectDirs].firstObject; }
+
+// Which tweak injector is actually present. "Jailbreak active" is not enough —
+// without an injector loaded into processes, no tweak runs. nil = none found.
++ (NSString *)detectedInjector {
+    if (![TBBootstrapDetect isActive]) return nil;
+    NSString *jb = [self jbroot];
+    NSFileManager *fm = [NSFileManager defaultManager];
+    BOOL ellekit = [fm fileExistsAtPath:[jb stringByAppendingPathComponent:[self tweakInjectDir]]]
+                || [fm fileExistsAtPath:[jb stringByAppendingPathComponent:@"usr/lib/libellekit.dylib"]];
+    if (ellekit) return @"ElleKit";
+    BOOL substrate = [fm fileExistsAtPath:[jb stringByAppendingPathComponent:@"usr/lib/libsubstrate.dylib"]]
+                  || [fm fileExistsAtPath:[jb stringByAppendingPathComponent:@"Library/MobileSubstrate/MobileSubstrate.dylib"]];
+    if (substrate) return @"Substrate";
+    return nil;
+}
+
++ (BOOL)injectorAvailable { return [self detectedInjector] != nil; }
 
 + (NSError *)err:(NSString *)msg code:(NSInteger)code {
     return [NSError errorWithDomain:@"TBTweakInstaller" code:code
@@ -50,6 +61,12 @@
         if (error) *error = [self err:[TBBootstrapDetect requirementMessage] code:1];
         return NO;
     }
+    if (![self injectorAvailable]) {
+        if (error) *error = [self err:@"No tweak injector found. A jailbreak alone "
+            @"doesn't load tweaks — install ElleKit (or any tweak from Sileo/your "
+            @"package manager, which pulls it in), then try again." code:8];
+        return NO;
+    }
     NSString *bundlePath = [[NSBundle mainBundle] bundlePath];
     NSString *stem = [leaf stringByDeletingPathExtension];
     NSString *src = [bundlePath stringByAppendingPathComponent:leaf];
@@ -63,35 +80,36 @@
     // that's why the dylib copy already worked.
     NSString *plistSrc = [bundlePath stringByAppendingPathComponent:
                           [stem stringByAppendingPathExtension:@"plist"]];
-    NSString *dir = [self dynamicLibrariesDir];
-    NSString *dst = [dir stringByAppendingPathComponent:leaf];
-    NSString *plistDst = [dir stringByAppendingPathComponent:
-                          [stem stringByAppendingPathExtension:@"plist"]];
+    NSString *plistLeaf = [stem stringByAppendingPathExtension:@"plist"];
+    BOOL haveShippedPlist = [[NSFileManager defaultManager] fileExistsAtPath:plistSrc];
 
+    // Install into every injector folder (ElleKit's TweakInject + Substrate's
+    // DynamicLibraries), creating each, so the tweak loads whichever injector
+    // the device runs. At least one copy must succeed.
     NSString *e = nil;
-    [self spawn:@"mkdir" args:@[@"-p", dir] errOut:NULL];
-
-    int rc = [self spawn:@"cp" args:@[@"-f", src, dst] errOut:&e];
-    if (rc != 0) {
-        if (error) *error = [self err:[NSString stringWithFormat:@"cp %@ → %@ failed (exit %d)\n%@", src, dst, rc, e ?: @""] code:3];
-        return NO;
-    }
-
-    // Prefer the shipped filter plist; if it's somehow missing from the
-    // bundle, build one from `bundles` directly at the destination via a
-    // root write helper (plutil-free) so install still succeeds.
-    if ([[NSFileManager defaultManager] fileExistsAtPath:plistSrc]) {
-        rc = [self spawn:@"cp" args:@[@"-f", plistSrc, plistDst] errOut:&e];
+    BOOL anyOK = NO;
+    NSError *lastErr = nil;
+    for (NSString *dir in [self allInjectDirs]) {
+        NSString *dst = [dir stringByAppendingPathComponent:leaf];
+        NSString *plistDst = [dir stringByAppendingPathComponent:plistLeaf];
+        [self spawn:@"mkdir" args:@[@"-p", dir] errOut:NULL];
+        int rc = [self spawn:@"cp" args:@[@"-f", src, dst] errOut:&e];
         if (rc != 0) {
-            if (error) *error = [self err:[NSString stringWithFormat:@"cp %@ failed (exit %d)\n%@", plistDst, rc, e ?: @""] code:4];
-            return NO;
+            lastErr = [self err:[NSString stringWithFormat:@"cp %@ → %@ failed (exit %d)\n%@", src, dst, rc, e ?: @""] code:3];
+            continue;
         }
-    } else {
-        if (![self writeFilterPlistBundles:bundles toJBRootPath:plistDst error:error]) return NO;
+        if (haveShippedPlist) {
+            rc = [self spawn:@"cp" args:@[@"-f", plistSrc, plistDst] errOut:&e];
+            if (rc != 0) { lastErr = [self err:[NSString stringWithFormat:@"cp %@ failed (exit %d)\n%@", plistDst, rc, e ?: @""] code:4]; continue; }
+        } else {
+            NSError *pe = nil;
+            if (![self writeFilterPlistBundles:bundles toJBRootPath:plistDst error:&pe]) { lastErr = pe; continue; }
+        }
+        [self spawn:@"chmod" args:@[@"644", dst, plistDst] errOut:NULL];
+        anyOK = YES;
     }
-
-    [self spawn:@"chmod" args:@[@"644", dst, plistDst] errOut:NULL];
-    return YES;
+    if (!anyOK && error) *error = lastErr ?: [self err:@"no injector folder was writable" code:7];
+    return anyOK;
 }
 
 // Fallback: write a MobileSubstrate filter plist at a jbroot path, as root,

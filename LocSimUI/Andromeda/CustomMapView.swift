@@ -130,10 +130,9 @@ struct CustomMapView: UIViewRepresentable {
             }
         }
 
-        // When the chosen point is cleared (spoof stopped), remove its pin.
-        if tappedCoordinate == nil {
-            context.coordinator.clearPin()
-        }
+        // Keep the chosen-point pin in sync with the binding (set / moved /
+        // cleared), so map taps, favourites and stop all behave the same.
+        context.coordinator.syncPin(on: uiView, to: tappedCoordinate?.coordinate)
     }
 
     func makeCoordinator() -> Coordinator {
@@ -154,34 +153,36 @@ struct CustomMapView: UIViewRepresentable {
             self.parent = parent
         }
 
-        // Drop (or move) the chosen-point pin and publish the coordinate.
-        func dropPin(on mapView: MKMapView, at coordinate: CLLocationCoordinate2D) {
-            if let old = droppedPin { mapView.removeAnnotation(old) }
-            let pin = MKPointAnnotation()
-            pin.coordinate = coordinate
-            pin.title = String(format: "%.5f, %.5f", coordinate.latitude, coordinate.longitude)
-            mapView.addAnnotation(pin)
-            droppedPin = pin
-            parent.tappedCoordinate = EquatableCoordinate(coordinate: coordinate)
-        }
-
-        // Clear the chosen-point pin (called when the spoof stops).
-        func clearPin() {
-            if let old = droppedPin, let mv = mapView { mv.removeAnnotation(old) }
-            droppedPin = nil
+        // Keep the chosen-point pin in sync with tappedCoordinate (drop/move
+        // when set, remove when nil). Driven from updateUIView so a point
+        // chosen on the map, from a favourite, or cleared on stop all show the
+        // same single pin.
+        func syncPin(on mapView: MKMapView, to coordinate: CLLocationCoordinate2D?) {
+            guard let c = coordinate else {
+                if let old = droppedPin { mapView.removeAnnotation(old); droppedPin = nil }
+                return
+            }
+            if let pin = droppedPin {
+                pin.coordinate = c
+            } else {
+                let pin = MKPointAnnotation()
+                pin.coordinate = c
+                mapView.addAnnotation(pin)
+                droppedPin = pin
+            }
         }
 
         @objc func handleTap(_ gesture: UITapGestureRecognizer) {
             let mapView = gesture.view as! MKMapView
             let coordinate = mapView.convert(gesture.location(in: mapView), toCoordinateFrom: mapView)
-            dropPin(on: mapView, at: coordinate)
+            parent.tappedCoordinate = EquatableCoordinate(coordinate: coordinate)
         }
 
-        // Long-press → pin at the pressed spot (haptic), same as a tap.
+        // Long-press → choose the point at the pressed spot (haptic).
         @objc func handleLongPress(_ gesture: UILongPressGestureRecognizer) {
             guard gesture.state == .began, let mapView = gesture.view as? MKMapView else { return }
             let coordinate = mapView.convert(gesture.location(in: mapView), toCoordinateFrom: mapView)
-            dropPin(on: mapView, at: coordinate)
+            parent.tappedCoordinate = EquatableCoordinate(coordinate: coordinate)
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         }
 
