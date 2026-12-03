@@ -57,6 +57,14 @@ Sileo / Zebra instead:
   approach and could not make it work reliably on iOS 15. The jailbreak tweak
   that does it properly is **[Unseen](https://github.com/lessica/unseen)**
   (Lessica / 82Flex, MIT) — install it from its repo if you need this.
+- **A three-finger-swipe / gesture to take a screenshot.** Note: once Unseen is
+  active the normal Power + Home screenshot already captures protected apps, so
+  a gesture is pure convenience. If you want it, **Swipeshot** (Nepeta — free,
+  three-finger swipe on the status bar → screenshot) does exactly that, or bind
+  a screenshot to any gesture with **Activator** / **SquidGesture** (iOS 14-16,
+  rootless). The *three-finger-swipe* this repo once credited is an **Android**
+  LSPosed module ([hxreborn/three-finger-swipe](https://github.com/hxreborn/three-finger-swipe)),
+  not an iOS tweak — it only inspired the old ClearShot gesture settings.
 
 ## Sections
 
@@ -392,6 +400,7 @@ Short list; the in-app **About** screen has the per-project detail.
 |---|---|
 | [lessica/unseen](https://github.com/lessica/unseen) by Lessica / 82Flex (MIT) | Unprotecting screenshots / screen recording — the jailbreak tweak that does what *ClearShot* couldn't under TrollStore |
 | **CloseAll** by ETHN (open-source) / **KillBackground13** | A "close all apps" button inside the native App Switcher |
+| **Swipeshot** by Nepeta / **Activator** / **SquidGesture** | Take a screenshot with a three-finger swipe or any custom gesture (iOS). The *three-finger-swipe* once credited is an Android LSPosed module ([hxreborn/three-finger-swipe](https://github.com/hxreborn/three-finger-swipe)), not iOS |
 | [c22dev/TrollBox](https://github.com/c22dev/TrollBox) | **App icon** (GPL v3, re-used with attribution) |
 | [Claude](https://claude.com) by Anthropic | Development assistance — large refactors, port design, documentation. The author drives the architecture and the testing; Claude writes a lot of the ObjC glue. |
 
