@@ -8,51 +8,55 @@ on iOS 15.8.8). Other similar tools exist, but these are the ones I actually
 use; rather than switching between ten apps I put mine under one icon.
 Install once, pick what you need from the home grid.
 
-**TrollStore is all you need** for almost everything. A few options need a
-**jailbreak** (they modify SpringBoard, which TrollStore alone can't do):
-they are grouped under a **"Requires a jailbreak"** banner that shows
-whether a jailbreak is active, and stay greyed out otherwise. You choose
-your jailbreak; the jailbreak features are **tuned for
-[roothide Dopamine](https://github.com/roothide/Dopamine-roothide)** (docs:
-[roothide/Bootstrap](https://github.com/roothide/Bootstrap)), which injects
-tweaks with **ElleKit** — TrollBox installs its hooks into ElleKit's
-`usr/lib/TweakInject`. On that manager the jailbreak functions cover
-**iOS 15.0 – 18.7.1**. Other managers may work but aren't the reference.
+**No jailbreak required — TrollStore is all you need.** Everything in TrollBox
+runs under TrollStore alone. The couple of things that genuinely need a
+jailbreak (modifying SpringBoard or the render server) are **not** shipped in
+the app — where a jailbreak tweak is the right tool, this README points you to
+an existing, maintained one you install through your package manager (Sileo /
+Zebra). See **Jailbreak alternatives** below.
 
 **Compatibility**: iOS 14.0 - 16.6.1, any device TrollStore runs on. LocSim's
 Andromeda screen needs iOS 15+ (iOS 14 gets the older built-in LocSim).
 
 **Latest release**: [github.com/1992Ade/TrollBox/releases/latest](https://github.com/1992Ade/TrollBox/releases/latest)
 
-## What needs what
+## What's inside (all TrollStore, no jailbreak)
 
-| Section | TrollStore only | Jailbreak |
-|---|---|---|
-| LocSim | ✅ | — |
-| Ad Blocking | ✅ | — |
-| Reclaim Memory (cleanup + Clear All) | ✅ | — |
-| AppRepack | ✅ | — |
-| SpringBoard Tweaks — Badge Color, Don't Lock, Respring | ✅ | — |
-| SpringBoard Tweaks — **Clear All button in the app switcher** | — | ✅ |
-| Badge Color — **number colour** (the badge background needs no jailbreak) | — | ✅ |
-| ResSetter | ✅ | — |
-| **ClearShot** (whole section) | — | ✅ |
-| Supervise, Tweaks, Saved WiFi, About Device, About | ✅ | — |
-| Home Screen widget (Kill All / Clean up) | ✅ | — |
+| Section | What it does |
+|---|---|
+| LocSim | Spoof a fixed GPS location (Andromeda's LocSim, simplified) |
+| Ad Blocking | Local PAC ad-block profile from StevenBlack hosts (MYbloXX) |
+| Reclaim Memory | Free RAM + delete logs/caches/orphan containers; widget's **Kill All** / **Clean up** |
+| AppRepack | Add an incompatible/removed app to your App Store purchases (MuffinStore) |
+| Badge Color | Recolor SpringBoard notification badges (Cowabunga's `.cpbitmap` method) |
+| ResSetter | Change display resolution — reverts at every reboot (haoict's method) |
+| Supervise | Documented non-TrollStore supervision path (Apple Configurator 2) |
+| Tweaks | Per-app dylib / bundle injection — a TrollFools port |
+| Saved WiFi | List saved Wi-Fi networks, passwords, QR codes (WiFiList) |
+| About Device / About | Diagnostics (writable paths, rootSpawn liveness, per-section info) + credits |
+| Home Screen widget | **Kill All** (close apps) / **Clean up** |
 
-How TrollBox detects a jailbreak (About Device → Diagnostics → Jailbreak):
+## Jailbreak alternatives (not in the app)
 
-- **Installed** — a jbroot exists: roothide's random
-  `/var/containers/Bundle/Application/.jbroot-XXXXXXXXXXXXXXXX` (roothide
-  never creates `/var/jb`), or `/var/jb` for rootless jailbreaks.
-- **Active** — a jailbreak daemon (`jailbreakd`, `hookd`, `bootstrapd`) is
-  running, or the jailbreak's systemhook is loaded in TrollBox. After a
-  reboot a jailbreak is *installed but not active* until you re-jailbreak.
+Two things genuinely need a jailbreak, so TrollBox doesn't ship them — if you
+have a jailbreak and want them, install an existing, maintained tweak through
+Sileo / Zebra instead:
 
-> Back Tap is not used: it doesn't exist on the iPhone SE 1st-gen and the
-> other TrollStore-era devices we target, and on iOS 15 it can't open a URL
-> anyway. That's why ClearShot now requires a jailbreak — there is no other
-> way to trigger a capture while the protected app is on screen.
+- **A "close all" button inside the native App Switcher.** TrollBox already
+  frees RAM with the widget's **Kill All** (no jailbreak). If you specifically
+  want a button *in* the App Switcher, these jailbreak tweaks do exactly that:
+  **CloseAll** (by ETHN — free, open-source, iOS 15/16) or **KillBackground13**
+  (more options: per-app blacklist, swipe-down gesture). Search either in your
+  package manager.
+- **Unprotecting screenshots / screen recording.** iOS exposes no public API to
+  disable capture blocking, and it **cannot** be done under TrollStore: it is a
+  live, in-memory patch of the render server (`backboardd`), which requires a
+  jailbreak (you can't load code into a system daemon or patch the signed,
+  read-only dyld shared cache without one — not even with a root helper). This
+  was TrollBox's original *ClearShot* idea; we tried a TrollStore CARenderServer
+  approach and could not make it work reliably on iOS 15. The jailbreak tweak
+  that does it properly is **[Unseen](https://github.com/lessica/unseen)**
+  (Lessica / 82Flex, MIT) — install it from its repo if you need this.
 
 ## Sections
 
@@ -180,19 +184,14 @@ installed app or paste an App Store URL, then:
   `.ipa` you already have (bottom of the section, with the realistic success
   rates). Not yet confirmed on device; treat it as experimental.
 
-### SpringBoard Tweaks
-- **Respring** with **Don't lock after respring** right under it —
-  TrollStore only.
-- **Badge Color** (Cowabunga's BadgeChanger; *Reset* puts the radius slider
-  back on the centre, the perfect circle, and the number back to white). The
-  badge **background** needs only TrollStore. The **number colour** is drawn
-  live by SpringBoard, so it needs a jailbreak: Apply installs a tiny tweak
-  (`libBadgeColorHook.dylib`, filter SpringBoard) when you pick a colour
-  other than white.
-- **Clear All in app switcher** — *requires a jailbreak*. Installed as a
-  regular tweak (`<jbroot>/Library/MobileSubstrate/DynamicLibraries/libClearAllHook.dylib`,
-  filter SpringBoard). Same sequence as Reclaim's Clear All.
-- **Remove all TrollBox tweaks** — do this before updating iOS.
+### Badge Color — TrollStore only
+Recolor SpringBoard notification badges with Cowabunga's method: a
+`.cpbitmap` holding a filled circle of the chosen colour, written where
+SpringBoard reads the badge background. Pick a colour, a shape/size on the
+radius slider, Apply, then respring. *Reset* restores the native red circle.
+**Don't lock after respring** sits here too (writes the
+`SBDontLockAfterCrash` preference), so the device stays unlocked across the
+respring. No jailbreak — the digit itself stays the system white.
 
 ### ResSetter — display resolution
 The method of haoict's
@@ -210,36 +209,16 @@ and an **Apply resolution** toggle. While it's ON, opening TrollBox after a
 reboot re-applies your resolution — after a **10-second countdown you can
 cancel**. OFF restores the native resolution.
 
-### ClearShot — *requires a jailbreak*
-Screenshots / recordings of apps that use the "forbidden screenshot"
-protection (banking, auth, messaging). One tweak, `libClearShotHook.dylib`
-(filter UIKit), installed when you turn on either feature below and removed
-when both are off. Section order:
-
-1. **Test capture** — asks SpringBoard to capture (with a flash) and shows
-   whether the tweak is loaded in SpringBoard and when the last swipe
-   capture happened. Greyed out until the tweak is installed.
-2. **Bypass screenshot protection** (experimental, ON once activated) —
-   inside apps, clears the content-protection flag so the normal
-   Power + Home screenshot and screen recording capture the content again.
-   Apps that protect content another way aren't affected.
-3. **N-finger swipe capture** + its settings, modelled on
-   [three-finger-swipe](https://github.com/hxreborn/three-finger-swipe)
-   (fingers, direction, distance, edge exclusion, finger landing window,
-   cooldown).
-4. **Control Center modules** (Capture + Record), *Respring*, *Don't lock
-   after respring*. The tweak also loads the modules itself, so a separate
-   loader such as CCSupport is only needed if they still don't appear.
-5. **Video recording** settings (FPS, resolution, audio, H.264/HEVC).
-
-> **Hiding capture detection and revealing FLAG_SECURE content** (making a *system* screenshot capture a
-> view an app renders black) is a different job: it needs a QuartzCore
-> render-path patch whose offsets are specific to each iOS build, so it only
-> pays off per exact firmware. TrollBox doesn't ship that — if you want it,
-> install the maintained tweak **[lessica/unseen](https://github.com/lessica/unseen)**
-> from your package manager (Sileo/Zebra). It reveals hidden layers and the
-> secure-text-field trick, and (like TrollBox's toggle above) hides capture
-> detection; neither tool defeats DRM/FairPlay.
+### Screenshots of protected apps — not in TrollBox (see Jailbreak alternatives)
+This was TrollBox's original *ClearShot* idea: let a normal screenshot capture
+apps that block it (banking, auth, messaging). It turns out there is **no way
+to do this under TrollStore** — unprotecting capture is a live, in-memory patch
+of the render server (`backboardd`), which needs a jailbreak. We tried a
+TrollStore CARenderServer approach and couldn't make it work reliably on iOS 15,
+so the feature was removed. The jailbreak tweak that does it properly is
+**[lessica/unseen](https://github.com/lessica/unseen)** (MIT) — see
+[Jailbreak alternatives](#jailbreak-alternatives-not-in-the-app). Neither
+approach defeats DRM/FairPlay.
 
 ### Supervise
 Toggles `IsSupervised` (+ optional `OrganizationName`) in
@@ -266,7 +245,7 @@ forgets it — iCloud Keychain may bring it back from your other devices.
 ### About Device
 Battery (private IOPowerSources keys, NiceBattery-style auto-refresh),
 device, CPU, RAM, storage, network, and **Diagnostics**: process identity,
-writable paths, rootSpawn liveness, jailbreak detection, per-section info.
+writable paths, rootSpawn liveness, per-section info.
 
 ### About
 Theme (Auto / Light / Dark) and language (en, fr, pt, es, it, de, zh-Hans,
@@ -274,7 +253,7 @@ ru) — changing either rebuilds the whole interface so every screen follows.
 Credits and license.
 
 ### Home Screen widget
-Medium widget with **Kill All** (= Clear All) and **Clean up**. Add it with
+Medium widget with **Kill All** (close all apps) and **Clean up**. Add it with
 a long-press on the Home Screen → **+** → TrollBox. (Small widgets can't
 hold two buttons on iOS 14-16.)
 
@@ -294,9 +273,9 @@ hold two buttons on iOS 14-16.)
 3. For Ad Blocking: tap the tile → **Spoof supervision** → pick a mode
    (Standard / No temptation) and the blocklist source → **Install profile**
    (Safari or Files).
-4. For ClearShot / Clear All in the app switcher: jailbreak first (see
-   above), then use the toggles in those sections and respring.
-5. Other sections work out of the box — no install step.
+4. Other sections work out of the box — no install step. A "close all" button
+   inside the App Switcher and screenshot-unprotection need a jailbreak tweak
+   installed separately — see [Jailbreak alternatives](#jailbreak-alternatives-not-in-the-app).
 
 ### For non-TrollStore users
 
@@ -377,9 +356,6 @@ make package FINALPACKAGE=1
 TrollBox/               app sources (Objective-C) — one *MainViewController per section
 LocSimUI/               Andromeda LocSim (SwiftUI, simplified) + TrollBox glue → LocSimUI.dylib
 TrollBoxWidget/         Home Screen widget (SwiftUI, WidgetKit)
-HookDylib/              jailbreak tweaks: libClearShotHook, libClearAllHook, libBadgeColorHook
-ClearShotModule/        Control Center "Capture" module (jailbreak)
-ClearShotRecordModule/  Control Center "Record" module (jailbreak)
 MYbloXX/                PACs, profile templates, StevenBlack merge + profile generator
 Resources/              icons, bundled killall, TweakTools (TrollFools binaries), translations
 docs/                   notes
@@ -406,10 +382,15 @@ Short list; the in-app **About** screen has the per-project detail.
 | [Cowabunga](https://github.com/leminlimez/Cowabunga) by leminlimez (BadgeChanger by exerhythm) | Badge Color |
 | Jaility (haxi0) | `SBDontLockAfterCrash` mechanism migrated into ResSetter |
 | WiFiList by EthanArbuckle ([TrollStore build](https://github.com/Mikasa-san/TrollStore-Apps)) | Saved WiFi (WiFiManager API, password, QR code) |
-| [Dopamine-roothide](https://github.com/roothide/Dopamine-roothide) / [roothide Bootstrap](https://github.com/roothide/Bootstrap) | The jailbreak cited for jailbreak-only options |
-| [three-finger-swipe](https://github.com/hxreborn/three-finger-swipe) by hxreborn | Model for ClearShot's swipe settings |
 | [YTLite](https://github.com/dayanch96/YTLite), [BHInstagram](https://github.com/BandarHL/BHInstagram), [BHTwitter](https://github.com/BandarHL/BHTwitter) | Example tweak sources referenced in the Tweaks section preamble |
 | [Apple Configurator 2](https://apps.apple.com/app/apple-configurator-2/id1037126344) | Documented path for non-TrollStore supervision (free, Mac App Store) |
+
+**Jailbreak alternatives mentioned (not bundled):**
+
+| Project | For |
+|---|---|
+| [lessica/unseen](https://github.com/lessica/unseen) by Lessica / 82Flex (MIT) | Unprotecting screenshots / screen recording — the jailbreak tweak that does what *ClearShot* couldn't under TrollStore |
+| **CloseAll** by ETHN (open-source) / **KillBackground13** | A "close all apps" button inside the native App Switcher |
 | [c22dev/TrollBox](https://github.com/c22dev/TrollBox) | **App icon** (GPL v3, re-used with attribution) |
 | [Claude](https://claude.com) by Anthropic | Development assistance — large refactors, port design, documentation. The author drives the architecture and the testing; Claude writes a lot of the ObjC glue. |
 

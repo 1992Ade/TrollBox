@@ -6,7 +6,6 @@ ARCHS = arm64
 include $(THEOS)/makefiles/common.mk
 
 APPLICATION_NAME = TrollBox
-LIBRARY_NAME     = libClearAllHook libUnseen
 
 # ============================================================================
 # 1) The wrapper app — TrollBox.app. Root-UID via TrollStore's platform-
@@ -25,37 +24,7 @@ TrollBox_INSTALL_PATH = /Applications
 include $(THEOS_MAKE_PATH)/application.mk
 
 # ============================================================================
-# 3) Hook dylibs — installed as jailbreak tweaks by TBTweakInstaller
-#    (jailbreak required). They ship INSIDE TrollBox.app so the user can
-#    install them with one toggle in Jailbreak Tweaks (Clear All, Unseen).
-#    Everything that loads into SpringBoard / backboardd must carry an arm64e
-#    slice (A12+ run those as arm64e and refuse arm64-only dylibs).
-# ============================================================================
-libClearAllHook_ARCHS = arm64 arm64e
-libClearAllHook_FILES = HookDylib/ClearAllHook.m
-libClearAllHook_FRAMEWORKS = UIKit Foundation
-libClearAllHook_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -Wno-unguarded-availability-new
-libClearAllHook_INSTALL_PATH = /Applications
-
-# libUnseen — Lessica/82Flex's Unseen (MIT), vendored verbatim under
-# Vendor/unseen. It neutralises CALayer disableUpdateMask in the render server
-# (backboardd) and filters screenshot actions in SpringBoard, so it loads into
-# BOTH those system processes via ElleKit (filter plist below). Uses Dobby
-# (vendored static libdobby.a, arm64+arm64e) + Substrate (MSHookMessageEx).
-# This is a jailbreak tweak — installed per-toggle by TBTweakInstaller.
-libUnseen_ARCHS = arm64 arm64e
-libUnseen_FILES = Vendor/unseen/Unseen.mm
-libUnseen_FRAMEWORKS = Foundation CoreFoundation QuartzCore
-libUnseen_LIBRARIES = dobby substrate
-libUnseen_CFLAGS = -fobjc-arc -IVendor/unseen/include -Wno-deprecated-declarations -Wno-unguarded-availability-new
-libUnseen_LDFLAGS = -LVendor/unseen/lib
-libUnseen_INSTALL_PATH = /Applications
-
-
-include $(THEOS_MAKE_PATH)/library.mk
-
-# ============================================================================
-# 4) TrollBoxWidget — iOS 14+ WidgetKit extension.
+# TrollBoxWidget — iOS 14+ WidgetKit extension.
 #    Two tiles: Kill All Apps, Clean up. Each is a Link that opens the
 #    matching trollbox:// URL; the main app handles the actual work. The
 #    extension lives at TrollBox.app/PlugIns/TrollBoxWidget.appex (iOS
@@ -81,8 +50,6 @@ HAS_WIDGET_TOOLCHAIN := $(shell command -v xcrun >/dev/null 2>&1 && xcrun --sdk 
 # copies them where they need to go.
 # ============================================================================
 APP_BUNDLE     = $(THEOS_STAGING_DIR)/Applications/TrollBox.app
-HOOK_CLEAR     = $(THEOS_STAGING_DIR)/Applications/libClearAllHook.dylib
-HOOK_UNSEEN    = $(THEOS_STAGING_DIR)/Applications/libUnseen.dylib
 
 after-stage::
 	@echo "========== after-stage =========="
@@ -100,23 +67,6 @@ after-stage::
 	  chmod +x $(APP_BUNDLE)/killall; \
 	  echo "Embedded killall helper for ResSetter."; \
 	fi
-	@# --- 3b) Embed the hook dylibs inside the .app so the UI can hand
-	@# them to TBTweakInstaller at one tap (Jailbreak Tweaks → Clear All,
-	@# Unseen). The dylibs land at $(APP_BUNDLE)/<leafname> which matches the
-	@# path the installer probes. Each ships with a pre-generated ElleKit /
-	@# MobileSubstrate filter .plist (ClearAll filters SpringBoard; Unseen
-	@# filters backboardd + SpringBoard). TBTweakInstaller cp's them FROM THE
-	@# BUNDLE (a non-virtualised path roothide's cp can read) instead of
-	@# staging to /var/tmp, which roothide remaps.
-	@if [ ! -f "$(HOOK_CLEAR)" ] || [ ! -f "$(HOOK_UNSEEN)" ]; then \
-	  echo "ERROR: a hook dylib is missing from staging — cannot ship Clear All / Unseen"; \
-	  exit 1; \
-	fi
-	@cp -f "$(HOOK_CLEAR)"  "$(APP_BUNDLE)/"
-	@cp -f "$(HOOK_UNSEEN)" "$(APP_BUNDLE)/"
-	@printf '%s' '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>Filter</key><dict><key>Bundles</key><array><string>com.apple.springboard</string></array></dict></dict></plist>' > "$(APP_BUNDLE)/libClearAllHook.plist"
-	@printf '%s' '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>Filter</key><dict><key>Bundles</key><array><string>com.apple.backboardd</string><string>com.apple.springboard</string></array></dict></dict></plist>' > "$(APP_BUNDLE)/libUnseen.plist"
-	@echo "Embedded hook dylibs + filter plists inside TrollBox.app."
 	@# --- 3c) TweakTools: TrollFools' binaries (MIT) + CydiaSubstrate.framework.
 	@# Tweaks runs these as root to write target apps' Frameworks and re-sign.
 	@# They ship at the ROOT of TrollBox.app (next to the main executable and

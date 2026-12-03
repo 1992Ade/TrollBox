@@ -44,6 +44,11 @@
 // Resolve the full on-disk .app directory for a bundleId.
 + (NSString *)appDirForBundleId:(NSString *)bundleId;
 
+// The files a given patch (dylib leaf) dropped into the app — the dylib, its
+// .bundle(s), dependencies and substrate — as display paths, for the Tweaks
+// detail. Empty if unknown (e.g. injected before manifests were tracked).
++ (NSArray<NSString *> *)injectedFilesForAppID:(NSString *)bundleId leaf:(NSString *)leaf;
+
 // Re-apply any injection that an app update wiped, from the persisted source.
 // Call once per TrollBox launch, off the main thread (it re-signs binaries).
 + (void)reinjectAllIfNeeded;

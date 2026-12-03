@@ -3,8 +3,6 @@
 #import "TBL10n.h"
 #import "TBProcessUtils.h"
 #import "TBSpringBoardPrefs.h"
-#import "TBTweakInstaller.h"
-#import "TBBootstrapDetect.h"
 #import <notify.h>
 
 // Same path Cowabunga's BadgeChanger.swift targets. SpringBoard reads this

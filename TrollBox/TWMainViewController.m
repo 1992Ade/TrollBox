@@ -42,6 +42,9 @@
     [TBTheme applyToViewController:self];
     self.tableView.backgroundColor = self.view.backgroundColor;
     self.title = self.appName ?: TBL(@"Tweaks");
+    // Self-sizing rows so a patch's injected-files list can span several lines.
+    self.tableView.rowHeight = UITableViewAutomaticDimension;
+    self.tableView.estimatedRowHeight = 56;
     [self reload];
 }
 
@@ -93,8 +96,16 @@
             cell.detailTextLabel.text = TBL(@"Use \"Inject new…\" below to pick a .dylib.");
             cell.selectionStyle = UITableViewCellSelectionStyleNone;
         } else {
-            cell.textLabel.text = self.injected[ip.row];
-            cell.detailTextLabel.text = TBL(@"Swipe to eject");
+            NSString *leaf = self.injected[ip.row];
+            cell.textLabel.text = leaf;   // the patch (injected dylib)
+            // Below the patch name: the exact files it dropped into the app.
+            NSArray<NSString *> *files = [TFInjector injectedFilesForAppID:self.bundleId leaf:leaf];
+            if (files.count) {
+                cell.detailTextLabel.text = [files componentsJoinedByString:@"\n"];
+            } else {
+                cell.detailTextLabel.text = TBL(@"Swipe to eject");
+            }
+            cell.detailTextLabel.numberOfLines = 0;
             cell.selectionStyle = UITableViewCellSelectionStyleNone;
         }
     } else {

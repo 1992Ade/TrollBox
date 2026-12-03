@@ -48,7 +48,7 @@
     y += 30;
 
     UILabel *blurb = [[UILabel alloc] initWithFrame:CGRectMake(20, y, w - 40, 120)];
-    blurb.text = TBL(@"TrollBox is a re-bundle of various TrollStore utilities that work on iOS 14 to 16 and that I use daily on an iPhone SE 1st-gen. Other similar tools exist; these are the ones I use and judge useful and functional. Everything runs with TrollStore alone, except the options marked \"Requires a jailbreak\" (Clear All in the app switcher, Unseen). Those are tuned for roothide Dopamine (ElleKit injection) and work on iOS 15.0–18.7.1; they stay greyed out until a jailbreak is active.");
+    blurb.text = TBL(@"TrollBox is a re-bundle of various TrollStore utilities that work on iOS 14 to 16 and that I use daily on an iPhone SE 1st-gen. Other similar tools exist; these are the ones I use and judge useful and functional. Everything runs with TrollStore alone — no jailbreak required.");
     blurb.textColor = [TBTheme secondaryText];
     blurb.font = [UIFont systemFontOfSize:14];
     blurb.numberOfLines = 0;
@@ -66,7 +66,6 @@
                             @"• AppRepack — MuffinStore: add an app to your purchases, pick a version, patch an IPA\n"
                             @"• Badge Color — recolor SpringBoard notification badges\n"
                             @"• ResSetter — haoict's method (reverts at every reboot) + factor slider\n"
-                            @"• Jailbreak Tweaks — Clear All in the app switcher, Unseen (screenshots / hidden layers), Don't lock (jailbreak)\n"
                             @"• Supervise — toggle IsSupervised / OrganizationName\n"
                             @"• Tweaks — dylib / bundle injection (TrollFools engine ported)\n"
                             @"• Saved WiFi — WiFiList: passwords, QR code, share\n"
@@ -100,10 +99,6 @@
                             @"  github.com/leminlimez/Cowabunga\n\n"
                             @"• Jaility (haxi0) — SBDontLockAfterCrash mechanism migrated into ResSetter\n\n"
                             @"• WiFiList (EthanArbuckle) — Saved WiFi (WiFiManager API, password, QR code)\n\n"
-                            @"• Dopamine-roothide / roothide Bootstrap (roothide) — the jailbreak cited for jailbreak-only options\n"
-                            @"  github.com/roothide/Dopamine-roothide\n\n"
-                            @"• Unseen (Lessica / 82Flex, MIT) — bundled verbatim; neutralizes screenshot / recording blocking at the render server (jailbreak)\n"
-                            @"  github.com/lessica/unseen\n\n"
                             @"• YTLite (dayanch96), BHInstagram, BHTwitter (BandarHL) — example tweak sources referenced in Tweaks\n\n"
                             @"• Apple Configurator 2 — documented path for non-TrollStore supervision (free, Mac App Store)\n\n"
                             @"• Amy While — SpringBoard respring-by-snapshot trick\n\n"

@@ -49,6 +49,33 @@ static void tfWriteRegistry(NSDictionary *d) {
     [[NSUserDefaults standardUserDefaults] synchronize];
 }
 
+// Per-injection file manifest: { bundleId: { leaf: [display paths] } }. Lets
+// the Tweaks detail show, under each injected patch, exactly which files it
+// dropped into the app (the dylib, its .bundle(s), dependencies, substrate).
+static NSString * const kInjectedFilesKey = @"TBTweaksInjectedFiles";
+static NSMutableDictionary *tfReadFilesReg(void) {
+    NSDictionary *d = [[NSUserDefaults standardUserDefaults] dictionaryForKey:kInjectedFilesKey];
+    return d ? [d mutableCopy] : [NSMutableDictionary dictionary];
+}
+static void tfWriteFilesReg(NSDictionary *d) {
+    [[NSUserDefaults standardUserDefaults] setObject:d forKey:kInjectedFilesKey];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+}
+static void tfSetFilesFor(NSString *bundleId, NSString *leaf, NSArray *files) {
+    NSMutableDictionary *reg = tfReadFilesReg();
+    NSMutableDictionary *perApp = [(reg[bundleId] ?: @{}) mutableCopy];
+    perApp[leaf] = files;
+    reg[bundleId] = perApp;
+    tfWriteFilesReg(reg);
+}
+static void tfClearFilesFor(NSString *bundleId, NSString *leaf) {
+    NSMutableDictionary *reg = tfReadFilesReg();
+    NSMutableDictionary *perApp = [(reg[bundleId] ?: @{}) mutableCopy];
+    [perApp removeObjectForKey:leaf];
+    if (perApp.count) reg[bundleId] = perApp; else [reg removeObjectForKey:bundleId];
+    tfWriteFilesReg(reg);
+}
+
 // Persist store — a copy of each injection's ORIGINAL source (.deb / .dylib),
 // kept in Application Support. An App Store update replaces the target app's
 // bundle and wipes our injection; at TrollBox launch we re-run the exact same
@@ -185,6 +212,13 @@ static NSString *tfPersistDir(NSString *bundleId, NSString *leaf) {
         if ([fm fileExistsAtPath:p]) [leafs addObject:leaf];
     }
     return leafs;
+}
+
++ (NSArray<NSString *> *)injectedFilesForAppID:(NSString *)bundleId leaf:(NSString *)leaf {
+    if (!bundleId || !leaf) return @[];
+    NSDictionary *perApp = tfReadFilesReg()[bundleId];
+    NSArray *files = [perApp isKindOfClass:[NSDictionary class]] ? perApp[leaf] : nil;
+    return [files isKindOfClass:[NSArray class]] ? files : @[];
 }
 
 + (NSString *)injectDylibAtPath:(NSString *)src
@@ -406,6 +440,15 @@ static NSString *tfPersistDir(NSString *bundleId, NSString *leaf) {
     reg[bundleId] = list;
     tfWriteRegistry(reg);
 
+    // Record exactly which files this patch dropped into the app, for display.
+    NSMutableArray *manifest = [NSMutableArray arrayWithObject:
+        [@"Frameworks/" stringByAppendingString:leafname]];
+    for (NSString *b in extractedBundles) [manifest addObject:b.lastPathComponent]; // app root
+    for (NSString *d in extractedDeps)
+        [manifest addObject:[@"Frameworks/" stringByAppendingString:d.lastPathComponent]];
+    if (stagedSubstrate) [manifest addObject:@"Frameworks/CydiaSubstrate.framework"];
+    tfSetFilesFor(bundleId, leafname, manifest);
+
     // Persist the original source so an app update can be auto-repaired at
     // launch (see reinjectAllIfNeeded). Best-effort — never fails the inject.
     if (origSrc.length && [fm fileExistsAtPath:origSrc]) {
@@ -484,6 +527,7 @@ static NSString *tfPersistDir(NSString *bundleId, NSString *leaf) {
     if (!targetMachO) {
         [TBTweakTools remove:dylibPath error:nil];
         [fm removeItemAtPath:tfPersistDir(bundleId, leafname) error:nil];
+        tfClearFilesFor(bundleId, leafname);
         NSMutableDictionary *reg = tfReadRegistry();
         NSMutableArray *list = [(reg[bundleId] ?: @[]) mutableCopy];
         [list removeObject:leafname];
@@ -514,6 +558,9 @@ static NSString *tfPersistDir(NSString *bundleId, NSString *leaf) {
         NSMutableDictionary *reg0 = tfReadRegistry();
         [reg0 removeObjectForKey:bundleId];
         tfWriteRegistry(reg0);
+        NSMutableDictionary *freg = tfReadFilesReg();
+        [freg removeObjectForKey:bundleId];
+        tfWriteFilesReg(freg);
         return YES;
     };
 
@@ -553,6 +600,7 @@ static NSString *tfPersistDir(NSString *bundleId, NSString *leaf) {
     [TBTweakTools remove:dylibPath error:nil];
     [fm removeItemAtPath:tfPersistDir(bundleId, leafname) error:nil];
     cleanup();
+    tfClearFilesFor(bundleId, leafname);
 
     NSMutableDictionary *reg = tfReadRegistry();
     NSMutableArray *list = [(reg[bundleId] ?: @[]) mutableCopy];

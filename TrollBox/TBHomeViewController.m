@@ -12,7 +12,6 @@
 #import "ABMainViewController.h"
 #import "RMMainViewController.h"
 #import "ARMainViewController.h"
-#import "STMainViewController.h"
 #import "WFMainViewController.h"
 #import "TBAboutViewController.h"
 
@@ -169,11 +168,6 @@ typedef UIViewController *(^TBSectionFactory)(void);
                           tint:[UIColor systemYellowColor]
                        factory:^UIViewController *{ return [[RSMainViewController alloc] init]; }]];
 
-    [s addObject:[self section:TBL(@"Jailbreak Tweaks")
-                      subtitle:TBL(@"Unseen screenshots, Clear All, eject (jailbreak)")
-                        symbol:@"lock.open.fill"
-                          tint:[UIColor systemBlueColor]
-                       factory:^UIViewController *{ return [[STMainViewController alloc] init]; }]];
 
     [s addObject:[self section:TBL(@"Supervise")
                       subtitle:TBL(@"Fake org name, supervised flag")
@@ -210,7 +204,7 @@ typedef UIViewController *(^TBSectionFactory)(void);
     // is added or removed.
     NSArray<NSString *> *idents = @[
         @"LocSim", @"Ad Blocking", @"Reclaim Memory", @"AppRepack",
-        @"Badge Color", @"ResSetter", @"Jailbreak Tweaks", @"Supervise",
+        @"Badge Color", @"ResSetter", @"Supervise",
         @"Tweaks", @"Saved WiFi", @"About Device", @"About" ];
     for (NSUInteger i = 0; i < s.count && i < idents.count; i++) {
         ((TBSection *)s[i]).ident = idents[i];

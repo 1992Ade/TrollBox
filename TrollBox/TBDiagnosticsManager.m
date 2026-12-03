@@ -12,8 +12,6 @@
 // conform to TBDiagnosticProvider is simply skipped — this list can grow
 // faster than every section catches up.
 #import "TBProcessUtils.h"           // for the rootSpawn live-fire test
-#import "TBBootstrapDetect.h"        // roothide Bootstrap presence check
-#import "TBTweakInstaller.h"         // jailbreak tweaks listing
 // Other sections implement the protocol as a category in their own .m.
 
 // SpringBoard bundle ID — same constant TFInjector consumers use.
@@ -142,57 +140,6 @@ extern int kTBSetgidErrno;
     return s;
 }
 
-// ============================================================================
-// TrollBox tweaks installed in the jailbreak (2.1.0 — ClearShot gestures,
-// Clear All in the app switcher). Installed as regular tweaks under
-// the jailbreak injector folder (ElleKit TweakInject, with a legacy fallback).
-// ============================================================================
-+ (NSString *)springBoardInjectionBlock {
-    NSMutableString *s = [NSMutableString string];
-    NSFileManager *fm = [NSFileManager defaultManager];
-    NSString *jb = [TBBootstrapDetect jbrootPath];
-
-    // The injector is what actually loads tweaks into processes. Without one,
-    // a jailbreak injects nothing — this is the first thing to check.
-    NSString *injector = [TBTweakInstaller detectedInjector];
-    [s appendFormat:@"  Injector: %@\n", injector ?: @"❌ none — install ElleKit (or any tweak)"];
-
-    if (jb) {
-        [s appendFormat:@"  jbroot: %@\n", jb];
-        // Scan every candidate folder: does it exist, and does it hold .dylibs?
-        NSArray *rel = @[@"usr/lib/TweakInject", @"Library/MobileSubstrate/DynamicLibraries"];
-        for (NSString *r in rel) {
-            NSString *p = [jb stringByAppendingPathComponent:r];
-            BOOL exists = [fm fileExistsAtPath:p];
-            NSInteger dylibs = 0;
-            if (exists) {
-                for (NSString *f in [fm contentsOfDirectoryAtPath:p error:NULL])
-                    if ([f.pathExtension isEqualToString:@"dylib"]) dylibs++;
-            }
-            [s appendFormat:@"  %@ %@%@\n", exists ? @"✅" : @"❌", r,
-                 exists ? [NSString stringWithFormat:@" (%ld dylib)", (long)dylibs] : @""];
-        }
-    }
-    NSArray<NSString *> *leafs = [TBTweakInstaller installedLeafs];
-    if (leafs.count == 0) {
-        [s appendString:@"  No TrollBox tweak installed (Clear All, Unseen are off).\n"];
-        return s;
-    }
-    [s appendString:@"  TrollBox tweaks installed:\n"];
-    for (NSString *leaf in leafs) [s appendFormat:@"    • %@\n", leaf];
-    return s;
-}
-
-// ============================================================================
-// Jailbreak presence. Several features (SpringBoard hooks for
-// ClearShot's 3-finger-swipe screenshot / video record, Clear All) only
-// work on a Bootstrap-capable device. The UI greys those features out
-// when Bootstrap isn't detected, so the diagnostic surfaces the same
-// answer in text form.
-// ============================================================================
-+ (NSString *)bootstrapBlock {
-    return [TBBootstrapDetect detectionReport];
-}
 
 // ============================================================================
 // Writability checks for every root-owned path TrollBox writes to
@@ -290,12 +237,6 @@ extern int kTBSetgidErrno;
 
     [r appendString:@"\n─── rootSpawn liveness ───\n"];
     [r appendString:[self rootSpawnLivenessBlock]];
-
-    [r appendString:@"\n─── TrollBox tweaks (jailbreak) ───\n"];
-    [r appendString:[self springBoardInjectionBlock]];
-
-    [r appendString:@"\n─── Jailbreak ───\n"];
-    [r appendString:[self bootstrapBlock]];
 
     [r appendString:@"\n─── Section diagnostics ───\n"];
     [r appendString:[self sectionBlock]];
