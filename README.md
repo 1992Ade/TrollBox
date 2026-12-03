@@ -248,9 +248,10 @@ device, CPU, RAM, storage, network, and **Diagnostics**: process identity,
 writable paths, rootSpawn liveness, per-section info.
 
 ### About
-Theme (Auto / Light / Dark) and language (en, fr, pt, es, it, de, zh-Hans,
-ru) — changing either rebuilds the whole interface so every screen follows.
-Credits and license.
+App settings — Theme (Auto / Light / Dark), language (en, fr, pt, es, it, de,
+zh-Hans, ru), and **Order of sections** (reorder the home-screen tiles) — all
+at the same level. Changing the theme or language rebuilds the whole interface
+so every screen follows. Plus credits and license.
 
 ### Home Screen widget
 Medium widget with **Kill All** (close all apps) and **Clean up**. Add it with

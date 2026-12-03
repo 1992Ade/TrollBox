@@ -1,6 +1,5 @@
 #import "TBAboutViewController.h"
 #import "TBAppSettingsViewController.h"
-#import "TBSectionOrderViewController.h"
 #import "TBTheme.h"
 #import "TBL10n.h"
 
@@ -25,8 +24,6 @@
     // About content off the first screen).
     y = [self addRowTitled:TBL(@"About.AppSettings") atY:y width:w in:scroll
                     action:@selector(openAppSettings)];
-    y = [self addRowTitled:TBL(@"Order of sections") atY:y width:w in:scroll
-                    action:@selector(openSectionOrder)];
     y += 8;
 
     UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(20, y, w - 40, 40)];
@@ -189,11 +186,6 @@
 
 - (void)openAppSettings {
     [self.navigationController pushViewController:[[TBAppSettingsViewController alloc] init]
-                                        animated:YES];
-}
-
-- (void)openSectionOrder {
-    [self.navigationController pushViewController:[[TBSectionOrderViewController alloc] init]
                                         animated:YES];
 }
 
