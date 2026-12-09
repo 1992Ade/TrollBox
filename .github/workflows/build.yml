@@ -184,7 +184,12 @@ jobs:
           BRANCH:  ${{ github.ref_name }}
         run: |
           set -e
-          NOTES="Automatic build from commit \`$SHA\` on branch \`$BRANCH\`.
+          CHANGELOG=""
+          if [ -f CHANGELOG.md ]; then CHANGELOG="$(cat CHANGELOG.md)
+
+---
+"; fi
+          NOTES="${CHANGELOG}Automatic build from commit \`$SHA\` on branch \`$BRANCH\`.
 
           **Install via TrollStore** — paste this URL in *Install from URL*:
           \`\`\`
