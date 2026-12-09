@@ -21,8 +21,12 @@
 
 @interface ARIPAPatcher : NSObject
 
+// On success, returns the patched .ipa path. If the app's binary is still
+// FairPlay-encrypted, *warning is set to a non-fatal explanation (the patch
+// still succeeds — see the note in the .m) and the caller should surface it.
 + (NSString *)patchedIPAFromIPAAtPath:(NSString *)sourceIPA
                  newMinimumOSVersion:(NSString *)newVersion
+                             warning:(NSString **)outWarning
                                error:(NSError **)err;
 
 // Reads the embedded MinimumOSVersion from an IPA without patching. Useful

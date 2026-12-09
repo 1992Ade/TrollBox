@@ -4,6 +4,7 @@
 #import <sys/sysctl.h>
 #import <sys/types.h>
 #import <sys/wait.h>
+#import <poll.h>
 #import <signal.h>
 #import <spawn.h>
 #import <unistd.h>
@@ -235,6 +236,36 @@ extern int posix_spawnattr_set_persona_gid_np(const posix_spawnattr_t *__restric
     if (outPipe[1] != -1) close(outPipe[1]);
     if (errPipe[1] != -1) close(errPipe[1]);
 
+    // Drain both pipes BEFORE reaping the child. If we waitpid() first and the
+    // child writes more than the pipe buffer (~16 KB), it blocks on write, never
+    // exits, and we deadlock. Poll both read ends until each hits EOF.
+    NSMutableData *outBuf = [NSMutableData data];
+    NSMutableData *errBuf = [NSMutableData data];
+    int ofd = stdOut ? outPipe[0] : -1;
+    int efd = stdErr ? errPipe[0] : -1;
+    char chunk[4096];
+    while (ofd != -1 || efd != -1) {
+        struct pollfd pfds[2];
+        int np = 0;
+        int oIdx = -1, eIdx = -1;
+        if (ofd != -1) { pfds[np].fd = ofd; pfds[np].events = POLLIN; oIdx = np; np++; }
+        if (efd != -1) { pfds[np].fd = efd; pfds[np].events = POLLIN; eIdx = np; np++; }
+        int pr = poll(pfds, np, -1);
+        if (pr < 0) { if (errno == EINTR) continue; break; }
+        if (oIdx >= 0 && (pfds[oIdx].revents & (POLLIN | POLLHUP | POLLERR))) {
+            ssize_t n = read(ofd, chunk, sizeof(chunk));
+            if (n > 0) [outBuf appendBytes:chunk length:(NSUInteger)n];
+            else if (n < 0 && (errno == EINTR || errno == EAGAIN)) { /* retry next poll */ }
+            else { close(ofd); ofd = -1; }   // 0 = EOF, or a real error
+        }
+        if (eIdx >= 0 && (pfds[eIdx].revents & (POLLIN | POLLHUP | POLLERR))) {
+            ssize_t n = read(efd, chunk, sizeof(chunk));
+            if (n > 0) [errBuf appendBytes:chunk length:(NSUInteger)n];
+            else if (n < 0 && (errno == EINTR || errno == EAGAIN)) { /* retry next poll */ }
+            else { close(efd); efd = -1; }
+        }
+    }
+
     int status = 0;
     while (waitpid(childPid, &status, 0) == -1) {
         if (errno != EINTR) {
@@ -243,26 +274,8 @@ extern int posix_spawnattr_set_persona_gid_np(const posix_spawnattr_t *__restric
         }
     }
 
-    if (stdOut) {
-        NSMutableData *buf = [NSMutableData data];
-        char chunk[512];
-        ssize_t n;
-        while ((n = read(outPipe[0], chunk, sizeof(chunk))) > 0) {
-            [buf appendBytes:chunk length:(NSUInteger)n];
-        }
-        close(outPipe[0]);
-        *stdOut = [[NSString alloc] initWithData:buf encoding:NSUTF8StringEncoding];
-    }
-    if (stdErr) {
-        NSMutableData *buf = [NSMutableData data];
-        char chunk[512];
-        ssize_t n;
-        while ((n = read(errPipe[0], chunk, sizeof(chunk))) > 0) {
-            [buf appendBytes:chunk length:(NSUInteger)n];
-        }
-        close(errPipe[0]);
-        *stdErr = [[NSString alloc] initWithData:buf encoding:NSUTF8StringEncoding];
-    }
+    if (stdOut) *stdOut = [[NSString alloc] initWithData:outBuf encoding:NSUTF8StringEncoding];
+    if (stdErr) *stdErr = [[NSString alloc] initWithData:errBuf encoding:NSUTF8StringEncoding];
 
     return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 }

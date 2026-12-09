@@ -453,11 +453,18 @@ static NSString *tfPersistDir(NSString *bundleId, NSString *leaf) {
     // launch (see reinjectAllIfNeeded). Best-effort — never fails the inject.
     if (origSrc.length && [fm fileExistsAtPath:origSrc]) {
         NSString *pdir = tfPersistDir(bundleId, leafname);
-        [fm removeItemAtPath:pdir error:nil];
-        if ([fm createDirectoryAtPath:pdir withIntermediateDirectories:YES attributes:nil error:nil]) {
-            [fm copyItemAtPath:origSrc
-                        toPath:[pdir stringByAppendingPathComponent:origSrc.lastPathComponent]
-                         error:nil];
+        // When re-injecting from the persisted copy (reinjectAllIfNeeded),
+        // origSrc already lives INSIDE pdir — wiping pdir here would delete the
+        // very file we then try to copy, so the persisted source would be lost
+        // after the first app-update repair. Only (re)persist when the source
+        // comes from outside pdir.
+        if (![origSrc hasPrefix:[pdir stringByAppendingString:@"/"]]) {
+            [fm removeItemAtPath:pdir error:nil];
+            if ([fm createDirectoryAtPath:pdir withIntermediateDirectories:YES attributes:nil error:nil]) {
+                [fm copyItemAtPath:origSrc
+                            toPath:[pdir stringByAppendingPathComponent:origSrc.lastPathComponent]
+                             error:nil];
+            }
         }
     }
 
@@ -498,6 +505,7 @@ static NSString *tfPersistDir(NSString *bundleId, NSString *leaf) {
     NSString *appDir = [self appDirForBundleId:bundleId];
     if (!appDir) { if (err) *err = TIErr(@"Target app's bundle URL couldn't be resolved."); return NO; }
     NSString *execName = [self executableNameInApp:appDir];
+    if (!execName) { if (err) *err = TIErr(@"Target app has no CFBundleExecutable in Info.plist."); return NO; }
     NSString *execPath = [appDir stringByAppendingPathComponent:execName];
     NSString *frameworksDir = [appDir stringByAppendingPathComponent:@"Frameworks"];
     NSString *dylibPath = [frameworksDir stringByAppendingPathComponent:leafname];
@@ -644,9 +652,18 @@ static NSString *tfPersistDir(NSString *bundleId, NSString *leaf) {
     } @catch (NSException *e) {
         NSLog(@"[TFInjector] LS reregister threw: %@", e);
     }
-    // Best-effort uicache (Procursus / TrollStore tooling); not fatal.
-    [TBProcessUtils rootSpawn:@"/usr/bin/uicache" args:@[@"-p", [self appDirForBundleId:bundleId] ?: @""]
-                       stdOut:NULL stdErr:NULL];
+    // Best-effort uicache — only if it actually exists (jailbreak/Procursus
+    // tooling). It is NOT present on stock iOS, where the LSApplicationWorkspace
+    // reregister above is the real refresh; spawning a missing path is a no-op
+    // we skip rather than fire blindly.
+    NSString *appDir = [self appDirForBundleId:bundleId] ?: @"";
+    NSFileManager *fm = [NSFileManager defaultManager];
+    for (NSString *uic in @[ @"/var/jb/usr/bin/uicache", @"/usr/bin/uicache" ]) {
+        if ([fm isExecutableFileAtPath:uic]) {
+            [TBProcessUtils rootSpawn:uic args:@[@"-p", appDir] stdOut:NULL stdErr:NULL];
+            break;
+        }
+    }
 }
 
 @end

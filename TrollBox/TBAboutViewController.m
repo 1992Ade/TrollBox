@@ -17,7 +17,10 @@
     [self.view addSubview:scroll];
 
     CGFloat w = self.view.bounds.size.width;
-    CGFloat y = 80;
+    // The scroll view adjusts its content inset for the navigation bar, so
+    // content starts at a small top margin — not a hard-coded 80pt, which left
+    // a visible gap above the first row once "Order of sections" was removed.
+    CGFloat y = 16;
 
     // iOS-Settings-style rows that each push a dedicated screen, instead of
     // embedding the long theme/language table inline (which pushed the actual

@@ -42,12 +42,20 @@ Two things genuinely need a jailbreak, so TrollBox doesn't ship them — if you
 have a jailbreak and want them, install an existing, maintained tweak through
 Sileo / Zebra instead:
 
+> On a roothide jailbreak (Dopamine), most tweaks are distributed as rootful
+> packages and a **conversion/patcher step is mandatory** before they load —
+> this is normal and handled by the jailbreak's package manager.
+
 - **A "close all" button inside the native App Switcher.** TrollBox already
   frees RAM with the widget's **Kill All** (no jailbreak). If you specifically
-  want a button *in* the App Switcher, these jailbreak tweaks do exactly that:
-  **CloseAll** (by ETHN — free, open-source, iOS 15/16) or **KillBackground13**
-  (more options: per-app blacklist, swipe-down gesture). Search either in your
-  package manager.
+  want a button *in* the App Switcher, **killapps** (by SOPPPra) does exactly
+  that — and it clears the switcher **without a respring**, because it runs
+  inside SpringBoard and removes each card through SpringBoard's own
+  `_deleteAppLayoutsMatchingBundleIdentifier:` (the same call the OS uses when
+  you flick a card away), then lets SpringBoard persist the empty list itself.
+  Our widget's Kill All has to SIGKILL SpringBoard to clear the cards because it
+  runs *outside* it. killapps keeps a per-app exclude list and skips whatever is
+  playing audio. Search for it in your package manager.
 - **Unprotecting screenshots / screen recording.** iOS exposes no public API to
   disable capture blocking, and it **cannot** be done under TrollStore: it is a
   live, in-memory patch of the render server (`backboardd`), which requires a
@@ -57,14 +65,24 @@ Sileo / Zebra instead:
   approach and could not make it work reliably on iOS 15. The jailbreak tweak
   that does it properly is **[Unseen](https://github.com/lessica/unseen)**
   (Lessica / 82Flex, MIT) — install it from its repo if you need this.
-- **A three-finger-swipe / gesture to take a screenshot.** Note: once Unseen is
-  active the normal Power + Home screenshot already captures protected apps, so
-  a gesture is pure convenience. If you want it, **Swipeshot** (Nepeta — free,
-  three-finger swipe on the status bar → screenshot) does exactly that, or bind
-  a screenshot to any gesture with **Activator** / **SquidGesture** (iOS 14-16,
-  rootless). The *three-finger-swipe* this repo once credited is an **Android**
+- **Skip the screenshot preview thumbnail.** **HideScreenshotPreview** (by
+  Netskao) makes a screenshot save straight to Photos with no bottom-left
+  thumbnail and no delay — it forces SpringBoard back to the pre-iOS-11 capture
+  path (`+shouldUseScreenCapturerForScreenshots` returns NO). Published for iOS
+  11–13; it loads on iOS 15 through the roothide package patcher.
+- **A gesture to take a screenshot.** Once Unseen is active, a normal screenshot
+  already captures protected apps, so a gesture is pure convenience.
+  **SwipeDownScreenshot** (by M) adds one: put **two fingers on the status bar**
+  (the clock/battery area) and swipe down. It must start *on the status bar* —
+  starting lower does nothing. Tested: it fires inside apps and with Unseen
+  active. The *three-finger-swipe* this repo once credited is an **Android**
   LSPosed module ([hxreborn/three-finger-swipe](https://github.com/hxreborn/three-finger-swipe)),
   not an iOS tweak — it only inspired the old ClearShot gesture settings.
+- **Dock tweaks (iPad-style floating dock, App Library in dock, recents).**
+  **Dock Controller** (by Tomasz Poliszuk, open-source) hooks SpringBoard's dock
+  classes to switch the iPhone dock to the iPad floating dock, toggle the
+  divider, show the dock in apps and the App Switcher, and add the App Library /
+  recent apps. All of it runs inside SpringBoard, so it's jailbreak-only.
 
 ## Sections
 
@@ -188,9 +206,16 @@ installed app or paste an App Store URL, then:
 - **Choose a version** — full list from `apis.bilin.eu.org` (one colour;
   Apple decides compatibility at download time).
 - **Enter version ID manually** — when the list is empty.
-- **Patch an existing IPA** *(to test)* — MinimumOSVersion patcher for an
-  `.ipa` you already have (bottom of the section, with the realistic success
-  rates). Not yet confirmed on device; treat it as experimental.
+- **Patch an existing IPA** — MinimumOSVersion patcher for a **decrypted**
+  `.ipa` you already have. It rewrites the `Info.plist` key and the Mach-O
+  `LC_BUILD_VERSION` / `LC_VERSION_MIN_IPHONEOS` minos, then re-zips. Unzipping
+  and re-zipping go through the system **libarchive** (no `/usr/bin/zip`, which
+  doesn't exist on stock iOS — that's why this never worked before). If the
+  app's binary is still FairPlay-encrypted, you get a one-time note: the patch
+  is enough to install an **older** build (a downgrade — iOS decrypts it at
+  launch with your Apple ID license), but it will **not** make a build meant for
+  a newer iOS run here. For that you need a decrypted build from a compatible
+  device, and the app may still crash on missing APIs.
 
 ### Badge Color — TrollStore only
 Recolor SpringBoard notification badges with Cowabunga's method: a
@@ -399,8 +424,10 @@ Short list; the in-app **About** screen has the per-project detail.
 | Project | For |
 |---|---|
 | [lessica/unseen](https://github.com/lessica/unseen) by Lessica / 82Flex (MIT) | Unprotecting screenshots / screen recording — the jailbreak tweak that does what *ClearShot* couldn't under TrollStore |
-| **CloseAll** by ETHN (open-source) / **KillBackground13** | A "close all apps" button inside the native App Switcher |
-| **Swipeshot** by Nepeta / **Activator** / **SquidGesture** | Take a screenshot with a three-finger swipe or any custom gesture (iOS). The *three-finger-swipe* once credited is an Android LSPosed module ([hxreborn/three-finger-swipe](https://github.com/hxreborn/three-finger-swipe)), not iOS |
+| **killapps** by SOPPPra | A "close all apps" button inside the native App Switcher — clears the switcher without a respring |
+| **SwipeDownScreenshot** by M | Take a screenshot by swiping down with two fingers from the status bar. The *three-finger-swipe* once credited is an Android LSPosed module ([hxreborn/three-finger-swipe](https://github.com/hxreborn/three-finger-swipe)), not iOS |
+| **HideScreenshotPreview** by Netskao | Save screenshots straight to Photos with no preview thumbnail and no delay (iOS 11–13; loads on iOS 15 via the roothide patcher) |
+| **Dock Controller** by Tomasz Poliszuk (open-source) | iPad-style floating dock, App Library / recents in the dock, dock in apps and the App Switcher |
 | [c22dev/TrollBox](https://github.com/c22dev/TrollBox) | **App icon** (GPL v3, re-used with attribution) |
 | [Claude](https://claude.com) by Anthropic | Development assistance — large refactors, port design, documentation. The author drives the architecture and the testing; Claude writes a lot of the ObjC glue. |
 

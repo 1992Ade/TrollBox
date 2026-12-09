@@ -537,8 +537,10 @@
     [self showProgress:@"Patching IPA…"];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSError *err = nil;
+        NSString *warning = nil;
         NSString *outIPA = [ARIPAPatcher patchedIPAFromIPAAtPath:path
                                            newMinimumOSVersion:ver
+                                                       warning:&warning
                                                          error:&err];
         dispatch_async(dispatch_get_main_queue(), ^{
             [self dismissProgressAnimated:YES completion:^{
@@ -547,15 +549,31 @@
                         message:err.localizedDescription ?: @"unknown"];
                     return;
                 }
-                // Share sheet for TrollStore handoff.
-                NSURL *url = [NSURL fileURLWithPath:outIPA];
-                UIActivityViewController *av =
-                    [[UIActivityViewController alloc] initWithActivityItems:@[url]
-                                                     applicationActivities:nil];
-                av.popoverPresentationController.sourceView = self.view;
-                av.popoverPresentationController.sourceRect =
-                    CGRectMake(self.view.bounds.size.width/2, 0, 1, 1);
-                [self presentViewController:av animated:YES completion:nil];
+                void (^share)(void) = ^{
+                    // Share sheet for TrollStore handoff.
+                    NSURL *url = [NSURL fileURLWithPath:outIPA];
+                    UIActivityViewController *av =
+                        [[UIActivityViewController alloc] initWithActivityItems:@[url]
+                                                         applicationActivities:nil];
+                    av.popoverPresentationController.sourceView = self.view;
+                    av.popoverPresentationController.sourceRect =
+                        CGRectMake(self.view.bounds.size.width/2, 0, 1, 1);
+                    [self presentViewController:av animated:YES completion:nil];
+                };
+                if (warning.length) {
+                    // Non-fatal: the IPA was patched, but the user should know
+                    // an encrypted binary only installs as a downgrade.
+                    UIAlertController *ac = [UIAlertController
+                        alertControllerWithTitle:TBL(@"Patched — one note")
+                                         message:warning
+                                  preferredStyle:UIAlertControllerStyleAlert];
+                    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Continue")
+                                                           style:UIAlertActionStyleDefault
+                                                         handler:^(UIAlertAction *a) { share(); }]];
+                    [self presentViewController:ac animated:YES completion:nil];
+                } else {
+                    share();
+                }
             }];
         });
     });

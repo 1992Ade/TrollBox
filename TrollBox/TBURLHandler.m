@@ -1,5 +1,6 @@
 #import "TBURLHandler.h"
 #import "TBProcessUtils.h"
+#import "TBTweakTools.h"
 #import <Photos/Photos.h>
 #import <QuartzCore/QuartzCore.h>
 #import <CoreGraphics/CoreGraphics.h>
@@ -147,10 +148,14 @@ static NSString * const kTBSiriEnabledKey = @"TBSiriVoiceCommandsEnabled";
                 NSString *full = [dir stringByAppendingPathComponent:name];
                 NSError *err = nil;
                 if (![fm removeItemAtPath:full error:&err]) {
-                    // Root-owned targets fall back to rootSpawn /bin/rm -f.
-                    [TBProcessUtils rootSpawn:@"/bin/rm"
-                                          args:@[@"-rf", full]
-                                        stdOut:NULL stdErr:NULL];
+                    // Root-owned targets fall back to the bundled `rm` (stock
+                    // iOS has no /bin/rm; the TweakTools rm is signed with
+                    // platform-application so it spawns under TrollStore).
+                    if ([TBTweakTools runTool:@"rm" args:@[@"-rf", full]
+                                       stdOut:NULL stdErr:NULL] != 0) {
+                        [TBProcessUtils rootSpawn:@"/bin/rm" args:@[@"-rf", full]
+                                           stdOut:NULL stdErr:NULL];
+                    }
                 }
             }
         }

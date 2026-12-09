@@ -93,8 +93,13 @@ static dispatch_source_t sTimeout = nil;
     if (n <= 0) return;
     buf[n] = 0;
 
-    NSString *req = [NSString stringWithUTF8String:buf];
-    BOOL targetOK = [req rangeOfString:sPath].location != NSNotFound;
+    NSString *req = [[NSString alloc] initWithBytes:buf length:(NSUInteger)n
+                                           encoding:NSUTF8StringEncoding];
+    // This server exists only to hand our one payload to Safari for the install,
+    // then self-stops. So serve it for our path — and if the request can't be
+    // decoded, still serve it (a delivered config beats a failed install). We
+    // only 404 when the request decodes AND clearly targets a different path.
+    BOOL targetOK = (req == nil) || [req rangeOfString:sPath].location != NSNotFound;
 
     NSString *status = targetOK ? @"200 OK" : @"404 Not Found";
     NSData   *body   = targetOK ? sPayload : [NSData data];

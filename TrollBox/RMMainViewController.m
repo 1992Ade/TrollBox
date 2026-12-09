@@ -2,6 +2,7 @@
 #import "TBTheme.h"
 #import "TBProcessUtils.h"
 #import "TBURLHandler.h"
+#import "TBTweakTools.h"
 #import "TBL10n.h"
 #import <objc/message.h>
 
@@ -605,8 +606,12 @@
     // If the file is root-owned and setuid(0) didn't elevate, fall back to
     // rootSpawn /bin/rm to force it.
     if (needsRoot || [err.domain isEqualToString:NSCocoaErrorDomain]) {
-        int rc = [TBProcessUtils rootSpawn:@"/bin/rm" args:@[@"-rf", path]
-                                    stdOut:NULL stdErr:NULL];
+        // Bundled `rm` first (stock iOS has no /bin/rm); /bin/rm only as a
+        // last resort for jailbroken devices where it does exist.
+        int rc = [TBTweakTools runTool:@"rm" args:@[@"-rf", path]
+                                stdOut:NULL stdErr:NULL];
+        if (rc != 0) rc = [TBProcessUtils rootSpawn:@"/bin/rm" args:@[@"-rf", path]
+                                             stdOut:NULL stdErr:NULL];
         if (rc == 0) return YES;
         NSLog(@"[TrollBox/Reclaim] rm %@ err=%@ (rootSpawn rc=%d)", path, err, rc);
     } else {

@@ -217,9 +217,8 @@ after-stage::
 	  exit 1; \
 	fi
 	@# --- 5) Convert to Payload/ layout for the .tipa. Theos stages the
-	@# dylibs standalone at Applications/libClearShotHook.dylib + the Clear
-	@# All twin — we only want them INSIDE the .app (step 3b above), not as
-	@# siblings. rm -rf Applications after we moved the .app safely.
+	@# app under Applications/; we only want it INSIDE Payload/ for the .tipa,
+	@# so move the .app and drop the leftover staging dirs.
 	@mkdir -p $(THEOS_STAGING_DIR)/Payload
 	@mv $(APP_BUNDLE) $(THEOS_STAGING_DIR)/Payload/
 	@rm -rf $(THEOS_STAGING_DIR)/Applications

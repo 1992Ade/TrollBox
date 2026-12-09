@@ -122,15 +122,14 @@ typedef UIViewController *(^TBSectionFactory)(void);
     //   2  Ad Blocking
     //   3  Reclaim Space
     //   4  AppRepack
-    //   5  SpringBoard Tweaks  (contains Badge Color + Clear All + Don't Lock)
+    //   5  Badge Color         (SpringBoard badge background recolour)
     //   6  ResSetter           (2.0.2: write path ported from haoict's IPA)
-    //   7  ClearShot
-    //   8  Supervise
-    //   9  Tweaks
-    //   10 Saved WiFi
-    //   11 About Device
-    //   12 About
-    // Jaility dropped; standalone Badge Color merged into SpringBoard Tweaks.
+    //   7  Supervise
+    //   8  Tweaks
+    //   9  Saved WiFi
+    //   10 About Device
+    //   11 About
+    // Jaility dropped; ClearShot removed (jailbreak-only, see README).
 
     [s addObject:[self section:TBL(@"LocSim")
                       subtitle:TBL(@"Simulated GPS location")

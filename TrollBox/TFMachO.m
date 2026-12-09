@@ -95,9 +95,15 @@ static BOOL tfReadMachHeader(const uint8_t *slice,
     return NO;
 }
 
-// Return the file offset where the FIRST segment's file content begins.
-// New load commands must stay BELOW this value, otherwise they'd overwrite
-// code or data.
+// Return the lowest file offset at which real content (a section's bytes)
+// begins. New load commands are written just after the existing ones and must
+// stay BELOW this value, otherwise they overwrite the first section's data.
+//
+// We track the minimum SECTION file offset, not the minimum segment fileoff:
+// __TEXT has fileoff 0 (it covers the header), so a segment-based bound skips
+// it and over-estimates the padding — on a binary whose first __TEXT section
+// sits right after the load commands that would silently corrupt __text. A
+// section with offset 0 (e.g. __bss, which has no file content) is ignored.
 static uint64_t tfFirstSegmentFileOffset(const uint8_t *slice,
                                           uint32_t cmdsOffset,
                                           uint32_t ncmds,
@@ -110,18 +116,29 @@ static uint64_t tfFirstSegmentFileOffset(const uint8_t *slice,
         const struct load_command *lc = (const struct load_command *)cmd;
         uint32_t cmdType = tfU32(lc->cmd, swap);
         uint32_t cmdSize = tfU32(lc->cmdsize, swap);
+        if (cmdSize == 0) break;
         if (cmdType == LC_SEGMENT_64) {
             const struct segment_command_64 *sc =
                 (const struct segment_command_64 *)cmd;
-            uint64_t off = swap ? OSSwapInt64(sc->fileoff) : sc->fileoff;
-            uint64_t fs  = swap ? OSSwapInt64(sc->filesize) : sc->filesize;
-            if (fs > 0 && off > 0 && off < low) low = off;
+            uint32_t nsects = tfU32(sc->nsects, swap);
+            const struct section_64 *sect =
+                (const struct section_64 *)(cmd + sizeof(*sc));
+            for (uint32_t j = 0; j < nsects; j++) {
+                uint32_t off = tfU32(sect[j].offset, swap);
+                uint64_t sz  = swap ? OSSwapInt64(sect[j].size) : sect[j].size;
+                if (off > 0 && sz > 0 && off < low) low = off;
+            }
         } else if (cmdType == LC_SEGMENT) {
             const struct segment_command *sc =
                 (const struct segment_command *)cmd;
-            uint32_t off = tfU32(sc->fileoff, swap);
-            uint32_t fs  = tfU32(sc->filesize, swap);
-            if (fs > 0 && off > 0 && off < low) low = off;
+            uint32_t nsects = tfU32(sc->nsects, swap);
+            const struct section *sect =
+                (const struct section *)(cmd + sizeof(*sc));
+            for (uint32_t j = 0; j < nsects; j++) {
+                uint32_t off = tfU32(sect[j].offset, swap);
+                uint32_t sz  = tfU32(sect[j].size, swap);
+                if (off > 0 && sz > 0 && off < low) low = off;
+            }
         }
         cmd += cmdSize;
     }
