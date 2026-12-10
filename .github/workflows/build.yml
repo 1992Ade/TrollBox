@@ -204,7 +204,10 @@ jobs:
           fi
           cat .github/release-notes-install.md >> /tmp/notes.md
           printf '\nBuild: commit %s on branch %s.\n' "$SHA" "$BRANCH" >> /tmp/notes.md
-          sed -i "s|__REPO__|$REPO|g" /tmp/notes.md
+          # perl, not `sed -i`: the runner is macOS (BSD sed), where `sed -i`
+          # needs a backup-suffix arg and GNU-style `sed -i "s|...|"` fails with
+          # "extra characters at the end of n command".
+          REPO="$REPO" perl -pi -e 's/__REPO__/$ENV{REPO}/g' /tmp/notes.md
 
           ASSETS="dist/TrollBox.tipa"
           if [ -n "$APP_VERSION" ] && [ -f "dist/TrollBox-$APP_VERSION.tipa" ]; then
