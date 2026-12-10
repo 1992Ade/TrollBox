@@ -157,6 +157,14 @@ jobs:
           cp -R "$APP" /tmp/tipa/Payload/
           cd /tmp/tipa
           zip -r "$GITHUB_WORKSPACE/dist/TrollBox.tipa" Payload
+          # Versioned copy so the release shows the version in the filename,
+          # alongside the stable TrollBox.tipa the install URL points at.
+          VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$GITHUB_WORKSPACE/Info.plist" 2>/dev/null || true)
+          if [ -n "$VER" ]; then
+            cp "$GITHUB_WORKSPACE/dist/TrollBox.tipa" "$GITHUB_WORKSPACE/dist/TrollBox-$VER.tipa"
+            echo "APP_VERSION=$VER" >> "$GITHUB_ENV"
+            echo "Versioned tipa: TrollBox-$VER.tipa"
+          fi
           ls -la "$GITHUB_WORKSPACE/dist/"
 
       - name: Upload .tipa artifact
@@ -164,7 +172,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: TrollBox-tipa
-          path: dist/TrollBox.tipa
+          path: dist/TrollBox*.tipa
           if-no-files-found: warn
 
       - name: Upload Ad Blocking mobileconfigs artifact
@@ -184,22 +192,26 @@ jobs:
           BRANCH:  ${{ github.ref_name }}
         run: |
           set -e
-          CHANGELOG=""
-          if [ -f CHANGELOG.md ]; then CHANGELOG="$(cat CHANGELOG.md)
+          # Build the release notes in a FILE (not an inline shell string):
+          # CHANGELOG.md and the install block contain backticks / code fences
+          # that break shell quoting if interpolated — that EOF error is exactly
+          # what sank the first v2.2 push. No heredocs here either (YAML indent
+          # pitfalls); we just concatenate committed files.
+          : > /tmp/notes.md
+          if [ -f CHANGELOG.md ]; then
+            cat CHANGELOG.md >> /tmp/notes.md
+            printf '\n---\n\n' >> /tmp/notes.md
+          fi
+          cat .github/release-notes-install.md >> /tmp/notes.md
+          printf '\nBuild: commit %s on branch %s.\n' "$SHA" "$BRANCH" >> /tmp/notes.md
+          sed -i "s|__REPO__|$REPO|g" /tmp/notes.md
 
----
-"; fi
-          NOTES="${CHANGELOG}Automatic build from commit \`$SHA\` on branch \`$BRANCH\`.
-
-          **Install via TrollStore** — paste this URL in *Install from URL*:
-          \`\`\`
-          https://github.com/$REPO/releases/latest/download/TrollBox.tipa
-          \`\`\`
-
-          **For non-TrollStore users** (iPhone already supervised via Apple Configurator 2):
-          install one of the \`.mobileconfig\` files below (Files / Safari / AirDrop →
-          Settings → Profile Downloaded). That's the only step: the \`.pac\` files
-          are the blocklists the profiles point at — iOS downloads them by itself."
+          ASSETS="dist/TrollBox.tipa"
+          if [ -n "$APP_VERSION" ] && [ -f "dist/TrollBox-$APP_VERSION.tipa" ]; then
+            ASSETS="$ASSETS dist/TrollBox-$APP_VERSION.tipa"
+          fi
+          TITLE="Latest build"
+          [ -n "$APP_VERSION" ] && TITLE="Latest build (v$APP_VERSION)"
 
           gh release delete latest --yes --cleanup-tag --repo "$REPO" 2>/dev/null || true
           # The 2 PACs are release assets too: the "GitHub" blocklist
@@ -207,12 +219,12 @@ jobs:
           # profiles are published — the -local ones point at TrollBox's
           # on-device server and are only embedded in the app.
           gh release create latest \
-            dist/TrollBox.tipa \
+            $ASSETS \
             dist/mobileconfigs/*-github.mobileconfig \
             Resources/AdBlock/PAC/*.pac \
             --repo "$REPO" \
-            --title "Latest build" \
-            --notes "$NOTES" \
+            --title "$TITLE" \
+            --notes-file /tmp/notes.md \
             --latest
 
       - name: Create tagged release
@@ -223,8 +235,12 @@ jobs:
           TAG:     ${{ github.ref_name }}
         run: |
           set -e
+          ASSETS="dist/TrollBox.tipa"
+          if [ -n "$APP_VERSION" ] && [ -f "dist/TrollBox-$APP_VERSION.tipa" ]; then
+            ASSETS="$ASSETS dist/TrollBox-$APP_VERSION.tipa"
+          fi
           gh release create "$TAG" \
-            dist/TrollBox.tipa \
+            $ASSETS \
             dist/mobileconfigs/*-github.mobileconfig \
             Resources/AdBlock/PAC/*.pac \
             --repo "$REPO" \
