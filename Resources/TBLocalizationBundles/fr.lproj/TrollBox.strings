@@ -776,3 +776,5 @@ Changer la source (ou le niveau) relit une adresse différente, ce qui nécessit
 "Current Position" = "Position actuelle";
 "Done !" = "Terminé !";
 "Your saved bookmarks/records from Mika's LocSim were imported." = "Vos signets/enregistrements de LocSim de Mika ont été importés.";
+"Files – Recently Deleted" = "Fichiers – Suppressions récentes";
+"Items deleted in the Files app under On My iPhone (and in apps' own folders) — iOS keeps them for 30 days. The iCloud Drive trash is not touched." = "Éléments supprimés dans l'app Fichiers sous Sur mon iPhone (et dans les dossiers propres aux apps) — iOS les garde 30 jours. La corbeille iCloud Drive n'est pas touchée.";

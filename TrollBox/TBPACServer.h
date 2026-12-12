@@ -13,6 +13,11 @@ NS_ASSUME_NONNULL_BEGIN
 // process) — so it keeps running when TrollBox is closed, killed by
 // Clear All, or removed from the app switcher. It does NOT survive a
 // reboot: TrollBox restarts it on its next launch.
+//
+// v2.2: the server raises itself to the critical jetsam band (it used to be
+// the first thing iOS killed under memory pressure, e.g. entering LocSim),
+// serves each connection concurrently, and TrollBox also restarts it every
+// time the app comes back to the foreground.
 extern const uint16_t kABLocalPACPort;   // 47321 — keep in sync with generate-mobileconfigs.py
 
 @interface TBPACServer : NSObject

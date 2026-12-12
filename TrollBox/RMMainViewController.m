@@ -42,6 +42,7 @@
 @property (copy)   NSString *perAppRelative;     // e.g. "Library/Caches"
 @property (assign) BOOL     whitelistSubdirs;    // only clean specific subdirs
 @property (copy)   NSArray<NSString *> *allowedSubdirs;
+@property (assign) BOOL     filesTrash;          // Files app "Recently Deleted" (local)
 @property (assign) unsigned long long scannedBytes;
 @property (assign) BOOL     selected;            // UI toggle state
 @end
@@ -173,6 +174,19 @@
         @"CloudKit",
     ];
     [arr addObject:daemonCaches];
+
+    // --- Files app "Recently Deleted" (local only) ---
+    // Files moves deleted items into hidden .Trash folders instead of
+    // erasing them. Only the on-device ones are cleaned; the iCloud Drive
+    // trash (Mobile Documents/.Trash) mirrors a server-side state and is
+    // left to the Files app.
+    RMTarget *filesTrash = [RMTarget new];
+    filesTrash.title = TBL(@"Files – Recently Deleted");
+    filesTrash.footer = TBL(@"Items deleted in the Files app under On My iPhone "
+                         @"(and in apps' own folders) — iOS keeps them for 30 days. "
+                         @"The iCloud Drive trash is not touched.");
+    filesTrash.filesTrash = YES;
+    [arr addObject:filesTrash];
 
     return arr;
 }
@@ -369,6 +383,12 @@
 }
 
 - (unsigned long long)scanTarget:(RMTarget *)t {
+    if (t.filesTrash) {
+        unsigned long long total = 0;
+        for (NSString *dir in [self filesTrashDirectories])
+            total += [self scanDirectory:dir pattern:nil];
+        return total;
+    }
     if (t.orphanContainers)   return [self scanOrphanedContainers:t.directory];
     if (t.appSubpath)         return [self scanAppSubpath:t.directory
                                               perAppRelative:t.perAppRelative];
@@ -450,6 +470,43 @@
     return total;
 }
 
+#pragma mark - Files app trash
+
+// Every existing local "Recently Deleted" folder, found at run time so it
+// works on any device / iOS version (container UUIDs differ per device):
+//   • On My iPhone: the shared container of the app group
+//     group.com.apple.FileProvider.LocalStorage → File Provider Storage/.Trash
+//   • each installed app's own Documents/.Trash (On My iPhone › <App>)
+- (NSArray<NSString *> *)filesTrashDirectories {
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSMutableArray *dirs = [NSMutableArray array];
+    NSString *meta = @".com.apple.mobile_container_manager.metadata.plist";
+    BOOL isDir = NO;
+
+    NSString *groups = @"/private/var/mobile/Containers/Shared/AppGroup";
+    for (NSString *guid in [fm contentsOfDirectoryAtPath:groups error:nil]) {
+        NSString *c = [groups stringByAppendingPathComponent:guid];
+        NSDictionary *m = [NSDictionary dictionaryWithContentsOfFile:
+                           [c stringByAppendingPathComponent:meta]];
+        if (![m[@"MCMMetadataIdentifier"] isEqual:@"group.com.apple.FileProvider.LocalStorage"]) continue;
+        NSString *trash = [c stringByAppendingPathComponent:@"File Provider Storage/.Trash"];
+        if ([fm fileExistsAtPath:trash isDirectory:&isDir] && isDir) [dirs addObject:trash];
+    }
+
+    NSString *apps = @"/private/var/mobile/Containers/Data/Application";
+    NSSet *installed = [self installedBundleIDs];
+    for (NSString *guid in [fm contentsOfDirectoryAtPath:apps error:nil]) {
+        NSString *c = [apps stringByAppendingPathComponent:guid];
+        NSDictionary *m = [NSDictionary dictionaryWithContentsOfFile:
+                           [c stringByAppendingPathComponent:meta]];
+        NSString *bid = m[@"MCMMetadataIdentifier"];
+        if (!bid || ![installed containsObject:bid]) continue;   // orphans: own target
+        NSString *trash = [c stringByAppendingPathComponent:@"Documents/.Trash"];
+        if ([fm fileExistsAtPath:trash isDirectory:&isDir] && isDir) [dirs addObject:trash];
+    }
+    return dirs;
+}
+
 #pragma mark - Whitelisted subdirs under a parent
 
 - (unsigned long long)scanWhitelistedSubdirs:(NSString *)parent
@@ -511,6 +568,12 @@
 // Returns the number of files that failed to delete so we can report back to
 // the user instead of pretending everything went fine.
 - (NSUInteger)cleanTarget:(RMTarget *)t {
+    if (t.filesTrash) {
+        NSUInteger fails = 0;
+        for (NSString *dir in [self filesTrashDirectories])
+            fails += [self deleteContentsOfDirectory:dir needsRoot:NO];
+        return fails;
+    }
     if (t.orphanContainers)  return [self cleanOrphanedContainers:t];
     if (t.appSubpath)        return [self cleanAppSubpath:t];
     if (t.whitelistSubdirs)  return [self cleanWhitelistedSubdirs:t];

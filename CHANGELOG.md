@@ -26,6 +26,28 @@
   `waitpid()` to avoid a deadlock when a child outwrites the pipe buffer;
   tolerates `EINTR`/`EAGAIN` on read.
 
+### Ad Blocking — local list server no longer dies
+- The on-device PAC server was spawned outside launchd, so iOS put it in the
+  lowest memory band and killed it first under pressure (opening LocSim's map
+  on a 2 GB device was enough). It now raises itself to the critical jetsam
+  band and drops its memory limit (it runs as root, like TrollSpeed's HUD).
+- Each connection is served concurrently with a 2 s timeout: an idle
+  connection (Safari preconnect) can no longer stall `/ping`, which made the
+  screen report "server stopped" while it was running.
+- TrollBox also restarts the server every time it returns to the foreground,
+  not only on a cold launch.
+
+### LocSim — state kept when leaving the screen
+- The spoof kept running but the screen forgot it. The running point is now
+  saved: reopening LocSim restores the pin, recenters the map on it and shows
+  the red stop button. A state saved before the last reboot is discarded.
+
+### Reclaim Memory — Files app trash
+- New target **Files – Recently Deleted**: the local `.Trash` of *On My
+  iPhone* (app group `group.com.apple.FileProvider.LocalStorage`, located at
+  run time) and each installed app's `Documents/.Trash`. The iCloud Drive
+  trash is not touched (server-managed).
+
 ### Other fixes
 - Reclaim Memory and the Ad Blocking cache clear now use the bundled `rm` first
   (stock iOS has no `/bin/rm`), with `/bin/rm` only as a jailbreak fallback.

@@ -156,3 +156,5 @@
 "Diag.Title"           = "Diagnostics";
 "Diag.Copy"            = "Copy report";
 "Diag.ShareReport"     = "Share report";
+"Files – Recently Deleted" = "Files – Recently Deleted";
+"Items deleted in the Files app under On My iPhone (and in apps' own folders) — iOS keeps them for 30 days. The iCloud Drive trash is not touched." = "Items deleted in the Files app under On My iPhone (and in apps' own folders) — iOS keeps them for 30 days. The iCloud Drive trash is not touched.";

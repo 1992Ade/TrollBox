@@ -80,6 +80,16 @@
     });
 }
 
+// 2.2 — Ad Blocking local list: also restart the server whenever TrollBox
+// comes back to the foreground, not only on a cold launch.
+- (void)applicationWillEnterForeground:(UIApplication *)application {
+    if ([[NSUserDefaults standardUserDefaults] boolForKey:@"TBABSourceLocal"]) {
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+            [TBPACServer ensureRunning];
+        });
+    }
+}
+
 // Scheme handler for when the app is already running (widget / Siri).
 - (BOOL)application:(UIApplication *)application
             openURL:(NSURL *)url

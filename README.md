@@ -95,7 +95,10 @@ Built on the LocSim screen of
 Tap or long-press the map to choose a point (a pin drops); the big button's
 blue arrow turns into a **red square** while the spoof runs, tap again to stop
 (the pin clears). A **star** opens saved favourites and the **+** saves the
-current point (favourites persist in TrollBox's own storage). Faking a
+current point (favourites persist in TrollBox's own storage). A running
+spoof is remembered: leave LocSim (or TrollBox) and come back, the pin, the
+map position and the red square are restored (reset after a reboot, which
+ends the simulation). Faking a
 *moving route* (joystick, routes, GPX, altitude, auto-stop timer) is a very
 specific need that **Andromeda already does well — use
 [Andromeda](https://github.com/Son3ra1n/Andromeda) for that**; those screens,
@@ -131,7 +134,10 @@ mode**:
   app build is*; the bundled list is only a fallback. If a refresh can't
   reach StevenBlack, the last list stays in use (TrollBox says so). The one
   catch: the server **stops at every reboot**, so open TrollBox once after
-  restarting (until then the network runs unfiltered). iOS only accepts
+  restarting (until then the network runs unfiltered). The server raises
+  itself to iOS's highest memory-priority band so it isn't killed under
+  memory pressure, and TrollBox restarts it whenever the app comes back to
+  the foreground. iOS only accepts
   `http(s)` PAC URLs — `data:`/`file://` are refused, hence the server.
 - **GitHub** — the profile points at the PAC attached to this repo's
   `latest` release. iOS reads the PAC **straight from GitHub**, so the
@@ -193,7 +199,9 @@ CI** and embedded in the app, so they open as profiles from Files (root of
   System daemons are never touched.
 - **Cleanup**: analytics panics, crash reports, AppleSupport logs, rotated
   system logs, orphaned containers, per-app caches / tmp, safe system and
-  daemon caches. Real sizes before and after.
+  daemon caches, and the Files app's **local Recently Deleted** (On My iPhone
+  and apps' own folders — found per device, the iCloud Drive trash is left
+  alone). Real sizes before and after.
 
 ### AppRepack — MuffinStore
 Port of [MuffinStore](https://github.com/mineek/muffinstore) (same App Store

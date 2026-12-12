@@ -739,3 +739,5 @@
 "Current Position" = "Posición actual";
 "Done !" = "¡Hecho!";
 "Your saved bookmarks/records from Mika's LocSim were imported." = "Se importaron tus marcadores/registros del LocSim de Mika.";
+"Files – Recently Deleted" = "Archivos – Eliminado recientemente";
+"Items deleted in the Files app under On My iPhone (and in apps' own folders) — iOS keeps them for 30 days. The iCloud Drive trash is not touched." = "Elementos borrados en la app Archivos en En mi iPhone (y en las carpetas propias de las apps): iOS los conserva 30 días. La papelera de iCloud Drive no se toca.";

@@ -8,6 +8,16 @@
 #import <fcntl.h>
 #import <errno.h>
 
+// Private XNU memorystatus API (sys/kern_memorystatus.h is not in the public
+// iOS SDK). Values are stable since iOS 9.
+extern int memorystatus_control(uint32_t command, int32_t pid, uint32_t flags,
+                                void *buffer, size_t buffersize);
+#define TB_MEMORYSTATUS_CMD_SET_PRIORITY_PROPERTIES   2
+#define TB_MEMORYSTATUS_CMD_SET_JETSAM_HIGH_WATER_MARK 5
+#define TB_MEMORYSTATUS_CMD_SET_PROCESS_IS_MANAGED    14
+#define TB_JETSAM_PRIORITY_CRITICAL                   19
+typedef struct { int32_t priority; uint64_t user_data; } tb_memorystatus_priority_properties_t;
+
 const uint16_t kABLocalPACPort = 47321;
 
 extern char **environ;
@@ -117,8 +127,71 @@ static void tb_respond(int fd, NSString *status, NSString *type, NSData *body) {
     if (body.length) tb_send_all(fd, body.bytes, body.length);
 }
 
+// The server is spawned by TrollBox itself, outside launchd/RunningBoard, so
+// the kernel files it in the lowest jetsam band: the first process killed when
+// memory gets tight (opening MapKit in LocSim on a 2 GB device was enough).
+// It runs as root, which is all memorystatus_control needs to raise its own
+// band and drop its memory limit — same trick as TrollSpeed's HUD process.
+static void tb_protect_from_jetsam(void) {
+    pid_t me = getpid();
+    tb_memorystatus_priority_properties_t props = { TB_JETSAM_PRIORITY_CRITICAL, 0 };
+    if (memorystatus_control(TB_MEMORYSTATUS_CMD_SET_PRIORITY_PROPERTIES, me, 0,
+                             &props, sizeof(props)) != 0) {
+        NSLog(@"[TrollBox/PAC] jetsam priority: %s", strerror(errno));
+    }
+    if (memorystatus_control(TB_MEMORYSTATUS_CMD_SET_JETSAM_HIGH_WATER_MARK, me, -1, NULL, 0) != 0) {
+        NSLog(@"[TrollBox/PAC] jetsam limit: %s", strerror(errno));
+    }
+    // Unmanaged = RunningBoard never re-bands us down to idle.
+    memorystatus_control(TB_MEMORYSTATUS_CMD_SET_PROCESS_IS_MANAGED, me, 0, NULL, 0);
+}
+
+// One request on its own connection. Runs on a concurrent queue so a client
+// that opens a socket and sends nothing (Safari preconnects) can no longer
+// stall /ping and the PAC fetches behind it.
+static void tb_handle_client(int c, NSString *updatedDir, NSString *bundledDir) {
+    @autoreleasepool {
+        struct timeval tv = { .tv_sec = 2, .tv_usec = 0 };
+        setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+        setsockopt(c, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+        int one = 1;
+        setsockopt(c, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
+        char buf[2048];
+        ssize_t n = recv(c, buf, sizeof(buf) - 1, 0);
+        if (n <= 0) { close(c); return; }
+        buf[n] = 0;
+        NSString *req = [NSString stringWithUTF8String:buf] ?: @"";
+        NSString *line = [req componentsSeparatedByString:@"\r\n"].firstObject ?: @"";
+        NSArray *parts = [line componentsSeparatedByString:@" "];
+        NSString *path = parts.count > 1 ? parts[1] : @"/";
+        NSRange q = [path rangeOfString:@"?"];
+        if (q.location != NSNotFound) path = [path substringToIndex:q.location];
+
+        if ([path isEqualToString:@"/ping"]) {
+            tb_respond(c, @"200 OK", @"text/plain", [@"trollbox-pac" dataUsingEncoding:NSUTF8StringEncoding]);
+        } else if ([path isEqualToString:@"/quit"]) {
+            tb_respond(c, @"200 OK", @"text/plain", [@"bye" dataUsingEncoding:NSUTF8StringEncoding]);
+            close(c);
+            exit(0);
+        } else {
+            NSString *name = path.lastPathComponent;
+            NSData *body = nil;
+            if ([name hasPrefix:@"MYbloXX"] && [name hasSuffix:@".pac"] && ![name containsString:@".."]) {
+                NSString *upd = [updatedDir stringByAppendingPathComponent:
+                                 [@"Updated_" stringByAppendingString:name]];
+                body = [NSData dataWithContentsOfFile:upd]
+                    ?: [NSData dataWithContentsOfFile:[bundledDir stringByAppendingPathComponent:name]];
+            }
+            if (body) tb_respond(c, @"200 OK", @"application/x-ns-proxy-autoconfig", body);
+            else      tb_respond(c, @"404 Not Found", @"text/plain", [NSData data]);
+        }
+        close(c);
+    }
+}
+
 + (void)runServerWithUpdatedDir:(NSString *)updatedDir bundledDir:(NSString *)bundledDir {
     signal(SIGPIPE, SIG_IGN);
+    tb_protect_from_jetsam();
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) exit(1);
     int yes = 1;
@@ -132,43 +205,11 @@ static void tb_respond(int fd, NSString *status, NSString *type, NSData *body) {
         exit(0);
     }
     NSLog(@"[TrollBox/PAC] serving on 127.0.0.1:%u", kABLocalPACPort);
+    dispatch_queue_t q = dispatch_queue_create("trollbox.pac.clients", DISPATCH_QUEUE_CONCURRENT);
     for (;;) {
-        @autoreleasepool {
-            int c = accept(fd, NULL, NULL);
-            if (c < 0) { if (errno == EINTR) continue; usleep(100000); continue; }
-            struct timeval tv = { .tv_sec = 5, .tv_usec = 0 };
-            setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-            char buf[2048];
-            ssize_t n = recv(c, buf, sizeof(buf) - 1, 0);
-            if (n <= 0) { close(c); continue; }
-            buf[n] = 0;
-            NSString *req = [NSString stringWithUTF8String:buf] ?: @"";
-            NSString *line = [req componentsSeparatedByString:@"\r\n"].firstObject ?: @"";
-            NSArray *parts = [line componentsSeparatedByString:@" "];
-            NSString *path = parts.count > 1 ? parts[1] : @"/";
-            NSRange q = [path rangeOfString:@"?"];
-            if (q.location != NSNotFound) path = [path substringToIndex:q.location];
-
-            if ([path isEqualToString:@"/ping"]) {
-                tb_respond(c, @"200 OK", @"text/plain", [@"trollbox-pac" dataUsingEncoding:NSUTF8StringEncoding]);
-            } else if ([path isEqualToString:@"/quit"]) {
-                tb_respond(c, @"200 OK", @"text/plain", [@"bye" dataUsingEncoding:NSUTF8StringEncoding]);
-                close(c); close(fd);
-                exit(0);
-            } else {
-                NSString *name = path.lastPathComponent;
-                NSData *body = nil;
-                if ([name hasPrefix:@"MYbloXX"] && [name hasSuffix:@".pac"] && ![name containsString:@".."]) {
-                    NSString *upd = [updatedDir stringByAppendingPathComponent:
-                                     [@"Updated_" stringByAppendingString:name]];
-                    body = [NSData dataWithContentsOfFile:upd]
-                        ?: [NSData dataWithContentsOfFile:[bundledDir stringByAppendingPathComponent:name]];
-                }
-                if (body) tb_respond(c, @"200 OK", @"application/x-ns-proxy-autoconfig", body);
-                else      tb_respond(c, @"404 Not Found", @"text/plain", [NSData data]);
-            }
-            close(c);
-        }
+        int c = accept(fd, NULL, NULL);
+        if (c < 0) { if (errno == EINTR) continue; usleep(100000); continue; }
+        dispatch_async(q, ^{ tb_handle_client(c, updatedDir, bundledDir); });
     }
 }
 

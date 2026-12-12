@@ -56,6 +56,7 @@ struct LocSimView: View {
             .padding(.trailing, 16)
             .padding(.bottom, 32)
         }
+        .onAppear(perform: restoreSpoofState)
         .sheet(isPresented: $showFavorites) {
             FavoritesView(isPresented: $showFavorites, currentLat: lat, currentLong: long) { favLat, favLong, _ in
                 // Choose the favourite (pin + center); the user presses play to spoof.
@@ -121,6 +122,7 @@ struct LocSimView: View {
                                   horizontalAccuracy: 5, verticalAccuracy: 5, timestamp: Date())
         LocSimManager.startLocSim(location: location)
         isSpoofing = true
+        LocSimPersistedState.save(lat: wgs.latitude, long: wgs.longitude)
         successVibrate()
     }
 
@@ -128,6 +130,7 @@ struct LocSimView: View {
         if isSpoofing {
             LocSimManager.stopLocSim()
             isSpoofing = false
+            LocSimPersistedState.clear()
             tappedCoordinate = nil   // clears the map pin (CustomMapView)
             successVibrate()
         } else if let coord = tappedCoordinate?.coordinate {
@@ -136,6 +139,22 @@ struct LocSimView: View {
             UIApplication.shared.alert(title: "Pick a point",
                 body: "Tap or long-press the map to choose where to spoof.")
         }
+    }
+
+    // MARK: - Persisted state (TrollBox)
+
+    // The simulation keeps running in locationd after this screen is left;
+    // only the SwiftUI @State was lost. Bring the pin, the map position and
+    // the red stop button back when LocSim reopens.
+    private func restoreSpoofState() {
+        guard !isSpoofing, let wgs = LocSimPersistedState.activeCoordinate() else { return }
+        lat = wgs.latitude
+        long = wgs.longitude
+        isSpoofing = true
+        let gcj = CoordTransform.wgs84ToGcj02(wgs)
+        tappedCoordinate = EquatableCoordinate(coordinate: gcj)
+        mapRegion = MKCoordinateRegion(center: gcj,
+            span: MKCoordinateSpan(latitudeDelta: 0.005, longitudeDelta: 0.005))
     }
 
     // MARK: - Favourites
@@ -154,6 +173,44 @@ struct LocSimView: View {
             guard let name = name, !name.trimmingCharacters(in: .whitespaces).isEmpty else { return }
             _ = BookMarkSave(lat: lat, long: long, name: name)
         }
+    }
+}
+
+// TrollBox: remembers the running spoof across screens / app launches.
+// Stored with the boot time: a reboot ends the simulation, so a state saved
+// before the last boot is discarded instead of showing a stale red button.
+enum LocSimPersistedState {
+    private static let activeKey = "TBLocSimActive"
+    private static let latKey    = "TBLocSimLat"
+    private static let longKey   = "TBLocSimLong"
+    private static let bootKey   = "TBLocSimBootTime"
+
+    private static func bootTime() -> Int {
+        var tv = timeval()
+        var size = MemoryLayout<timeval>.stride
+        var mib: [Int32] = [CTL_KERN, KERN_BOOTTIME]
+        guard sysctl(&mib, 2, &tv, &size, nil, 0) == 0 else { return 0 }
+        return Int(tv.tv_sec)
+    }
+
+    static func save(lat: Double, long: Double) {
+        let d = UserDefaults.standard
+        d.set(true, forKey: activeKey)
+        d.set(lat, forKey: latKey)
+        d.set(long, forKey: longKey)
+        d.set(bootTime(), forKey: bootKey)
+    }
+
+    static func clear() {
+        UserDefaults.standard.set(false, forKey: activeKey)
+    }
+
+    static func activeCoordinate() -> CLLocationCoordinate2D? {
+        let d = UserDefaults.standard
+        guard d.bool(forKey: activeKey) else { return nil }
+        guard d.integer(forKey: bootKey) == bootTime() else { clear(); return nil }
+        return CLLocationCoordinate2D(latitude: d.double(forKey: latKey),
+                                      longitude: d.double(forKey: longKey))
     }
 }
 
