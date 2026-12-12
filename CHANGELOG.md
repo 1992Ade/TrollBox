@@ -27,6 +27,9 @@
 - Status line: *jailbreak service running* / *local list inactive (service
   not running)*; the service row shows *installed and running*. Source and
   profile footers rewritten, all 8 languages.
+- About and README: "no jailbreak required" corrected — everything is
+  TrollStore except the optional local list of Ad Blocking (jailbreak,
+  iOS 15+).
 
 
 ### Patch IPA (AppRepack) — now actually works under TrollStore
