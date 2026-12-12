@@ -2,6 +2,13 @@
 
 ## v2.3
 
+### Badge Color — shape works again
+- The shape slider only changed the colour: the badge was drawn as a fixed
+  24 pt rounded square, and SpringBoard ignores those corners. Back to
+  Cowabunga's `circle(radius:)` exactly — an ellipse filling a radius ×
+  radius image (×2 on iPad) that SpringBoard stretches, so the image size
+  makes the badge rounder or squarer. Preview uses Cowabunga's heuristic.
+
 ### Ad Blocking — GitHub by default, local list through a jailbreak service
 - Tested on iOS 15.8.8: in pure TrollStore the local list server is a child
   of TrollBox and iOS kills it as soon as you switch to another app (even
