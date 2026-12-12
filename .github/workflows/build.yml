@@ -156,15 +156,19 @@ jobs:
           mkdir -p /tmp/tipa/Payload
           cp -R "$APP" /tmp/tipa/Payload/
           cd /tmp/tipa
-          zip -r "$GITHUB_WORKSPACE/dist/TrollBox.tipa" Payload
-          # Versioned copy so the release shows the version in the filename,
-          # alongside the stable TrollBox.tipa the install URL points at.
+          # Only the versioned tipa is published (TrollBox-<version>.tipa);
+          # the unversioned TrollBox.tipa is a fallback used only if the
+          # version can't be read from Info.plist.
           VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$GITHUB_WORKSPACE/Info.plist" 2>/dev/null || true)
           if [ -n "$VER" ]; then
-            cp "$GITHUB_WORKSPACE/dist/TrollBox.tipa" "$GITHUB_WORKSPACE/dist/TrollBox-$VER.tipa"
+            TIPA="TrollBox-$VER.tipa"
             echo "APP_VERSION=$VER" >> "$GITHUB_ENV"
-            echo "Versioned tipa: TrollBox-$VER.tipa"
+          else
+            TIPA="TrollBox.tipa"
           fi
+          zip -r "$GITHUB_WORKSPACE/dist/$TIPA" Payload
+          echo "TIPA_NAME=$TIPA" >> "$GITHUB_ENV"
+          echo "tipa: $TIPA"
           ls -la "$GITHUB_WORKSPACE/dist/"
 
       - name: Upload .tipa artifact
@@ -207,12 +211,9 @@ jobs:
           # perl, not `sed -i`: the runner is macOS (BSD sed), where `sed -i`
           # needs a backup-suffix arg and GNU-style `sed -i "s|...|"` fails with
           # "extra characters at the end of n command".
-          REPO="$REPO" perl -pi -e 's/__REPO__/$ENV{REPO}/g' /tmp/notes.md
+          REPO="$REPO" TIPA="$TIPA_NAME" perl -pi -e 's/__REPO__/$ENV{REPO}/g; s/__TIPA__/$ENV{TIPA}/g' /tmp/notes.md
 
-          ASSETS="dist/TrollBox.tipa"
-          if [ -n "$APP_VERSION" ] && [ -f "dist/TrollBox-$APP_VERSION.tipa" ]; then
-            ASSETS="$ASSETS dist/TrollBox-$APP_VERSION.tipa"
-          fi
+          ASSETS="dist/$TIPA_NAME"
           TITLE="Latest build"
           [ -n "$APP_VERSION" ] && TITLE="Latest build (v$APP_VERSION)"
 
@@ -238,10 +239,7 @@ jobs:
           TAG:     ${{ github.ref_name }}
         run: |
           set -e
-          ASSETS="dist/TrollBox.tipa"
-          if [ -n "$APP_VERSION" ] && [ -f "dist/TrollBox-$APP_VERSION.tipa" ]; then
-            ASSETS="$ASSETS dist/TrollBox-$APP_VERSION.tipa"
-          fi
+          ASSETS="dist/$TIPA_NAME"
           gh release create "$TAG" \
             $ASSETS \
             dist/mobileconfigs/*-github.mobileconfig \

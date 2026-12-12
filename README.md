@@ -297,12 +297,10 @@ hold two buttons on iOS 14-16.)
 
 ### With TrollStore (primary path)
 
-1. Download **TrollBox.tipa** from the
-   [latest release](https://github.com/1992Ade/TrollBox/releases/latest/download/TrollBox.tipa).
-   In TrollStore, open **Install from URL** and paste:
-   ```
-   https://github.com/1992Ade/TrollBox/releases/latest/download/TrollBox.tipa
-   ```
+1. Download **TrollBox-<version>.tipa** from the
+   [latest release](https://github.com/1992Ade/TrollBox/releases/latest)
+   and open it with TrollStore — or, in TrollStore, use **Install from URL**
+   with the link to that file (the exact URL is given in the release notes).
 2. Open **TrollBox** from the Home Screen. The app self-elevates to root
    in `main()` so every section just works. About Device → Diagnostics
    reports the writable paths and section status if anything misbehaves.

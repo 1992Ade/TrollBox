@@ -1,6 +1,6 @@
 **Install via TrollStore** — paste this URL in *Install from URL*:
 ```
-https://github.com/__REPO__/releases/latest/download/TrollBox.tipa
+https://github.com/__REPO__/releases/latest/download/__TIPA__
 ```
 
 **For non-TrollStore users** (iPhone already supervised via Apple Configurator 2):
