@@ -20,7 +20,7 @@ below.
 
 **Compatibility**: iOS 14.0 - 16.6.1, any device TrollStore runs on. LocSim's
 Andromeda screen needs iOS 15+ (iOS 14 gets the older built-in LocSim).
-Ad Blocking's local list needs a jailbroken iOS 15+ (rootless or roothide).
+Ad Blocking's local list needs a jailbroken iOS 15+ (rootless or RootHide).
 
 **Latest release**: [github.com/1992Ade/TrollBox/releases/latest](https://github.com/1992Ade/TrollBox/releases/latest)
 
@@ -48,7 +48,7 @@ Zebra instead. (The only jailbreak component TrollBox itself provides is the
 optional Ad Blocking service for the local list — see
 [Ad Blocking](#ad-blocking--mybloxx-mechanism-your-own-list).)
 
-> On a roothide jailbreak (Dopamine), most tweaks are distributed as rootful
+> On a RootHide jailbreak (Dopamine), most tweaks are distributed as rootful
 > packages and a **conversion/patcher step is mandatory** before they load —
 > this is normal and handled by the jailbreak's package manager.
 
@@ -77,7 +77,7 @@ optional Ad Blocking service for the local list — see
   Netskao) makes a screenshot save straight to Photos with no bottom-left
   thumbnail and no delay — it forces SpringBoard back to the pre-iOS-11 capture
   path (`+shouldUseScreenCapturerForScreenshots` returns NO). Published for iOS
-  11–13; it loads on iOS 15 through the roothide package patcher.
+  11–13; it loads on iOS 15 through the RootHide package patcher.
 - **A gesture to take a screenshot.** Once Unseen is active, a normal screenshot
   already captures protected apps, so a gesture is pure convenience.
   **SwipeDownScreenshot** (by M) adds one: put **two fingers on the status bar**
@@ -146,7 +146,7 @@ a different address, which does require reinstalling the profile.
   - **With a jailbreak (iOS 15+)**: install the **TrollBox Ad Blocking
     service** — *Install the jailbreak service (Sileo / Zebra)* in the
     section hands the `.deb` to your package manager (rootless:
-    `trollbox-pacd_<ver>_iphoneos-arm64.deb`; roothide:
+    `trollbox-pacd_<ver>_iphoneos-arm64.deb`; RootHide:
     `…_iphoneos-arm64e.deb`; both also on the release). It's a launchd
     daemon (`KeepAlive`): it runs when TrollBox is closed, is restarted if it
     stops, and starts again by itself when you re-jailbreak after a reboot.
@@ -451,7 +451,7 @@ Short list; the in-app **About** screen has the per-project detail.
 | [lessica/unseen](https://github.com/lessica/unseen) by Lessica / 82Flex (MIT) | Unprotecting screenshots / screen recording — the jailbreak tweak that does what *ClearShot* couldn't under TrollStore |
 | **CloseAll** by Ethan Whited (`com.nahtedetihw.closeall`) | A "close all apps" button inside the native App Switcher — really closes the apps (SpringBoard's own swipe-away path) and clears the switcher without a respring; lockable cards, exclude list, skips Now Playing |
 | **SwipeDownScreenshot** by M | Take a screenshot by swiping down with two fingers from the status bar. The *three-finger-swipe* once credited is an Android LSPosed module ([hxreborn/three-finger-swipe](https://github.com/hxreborn/three-finger-swipe)), not iOS |
-| **HideScreenshotPreview** by Netskao | Save screenshots straight to Photos with no preview thumbnail and no delay (iOS 11–13; loads on iOS 15 via the roothide patcher) |
+| **HideScreenshotPreview** by Netskao | Save screenshots straight to Photos with no preview thumbnail and no delay (iOS 11–13; loads on iOS 15 via the RootHide patcher) |
 | **Dock Controller** by Tomasz Poliszuk (open-source) | iPad-style floating dock, App Library / recents in the dock, dock in apps and the App Switcher |
 | [c22dev/TrollBox](https://github.com/c22dev/TrollBox) | **App icon** (GPL v3, re-used with attribution) |
 | [Claude](https://claude.com) by Anthropic | Development assistance — large refactors, port design, documentation. The author drives the architecture and the testing; Claude writes a lot of the ObjC glue. |

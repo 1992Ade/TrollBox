@@ -479,7 +479,7 @@
 "Jailbreak active" = "Jailbreak activo";
 "Jailbreak installed but not active — re-jailbreak with your jailbreak app, then re-open TrollBox." = "Jailbreak instalado pero inactivo — vuelve a hacer jailbreak con tu app de jailbreak y abre de nuevo TrollBox.";
 "No jailbreak detected. Options below stay greyed out." = "No se detectó jailbreak. Las opciones de abajo siguen en gris.";
-"You choose your jailbreak; Dopamine-roothide (github.com/roothide/Dopamine-roothide) is the one recommended for TrollStore devices." = "Tú eliges tu jailbreak; Dopamine-roothide (github.com/roothide/Dopamine-roothide) es el recomendado para dispositivos con TrollStore.";
+"You choose your jailbreak; Dopamine-RootHide (github.com/roothide/Dopamine-roothide) is the one recommended for TrollStore devices." = "Tú eliges tu jailbreak; Dopamine-RootHide (github.com/roothide/Dopamine-roothide) es el recomendado para dispositivos con TrollStore.";
 "🚧 Coming soon" = "🚧 Próximamente";
 "Planned" = "Previsto";
 "Currently injected" = "Inyectados actualmente";
@@ -745,7 +745,7 @@
 "Jailbreak service" = "Servicio jailbreak";
 "Which kind of jailbreak? (iOS 15 or later)" = "¿Qué tipo de jailbreak? (iOS 15 o posterior)";
 "Rootless (Dopamine, palera1n…)" = "Rootless (Dopamine, palera1n…)";
-"roothide (Dopamine-roothide…)" = "roothide (Dopamine-roothide…)";
+"RootHide (Dopamine-RootHide…)" = "RootHide (Dopamine-RootHide…)";
 "Package missing" = "Falta el paquete";
 "This build doesn't contain the service package. Download it from the TrollBox GitHub release instead." = "Esta compilación no contiene el paquete del servicio. Descárgalo desde la release de TrollBox en GitHub.";
 "No package manager" = "Ningún gestor de paquetes";

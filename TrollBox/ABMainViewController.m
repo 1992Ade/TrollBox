@@ -408,7 +408,7 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
     [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Rootless (Dopamine, palera1n…)")
                                            style:UIAlertActionStyleDefault
                                          handler:^(UIAlertAction *a) { [self handOffServiceDeb:NO from:cell]; }]];
-    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"roothide (Dopamine-roothide…)")
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"RootHide (Dopamine-RootHide…)")
                                            style:UIAlertActionStyleDefault
                                          handler:^(UIAlertAction *a) { [self handOffServiceDeb:YES from:cell]; }]];
     [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];

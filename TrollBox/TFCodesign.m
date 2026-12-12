@@ -38,7 +38,7 @@ static NSArray<NSString *> *tfKnownLdidPaths(void) {
 // Verify the file really is a Mach-O (or fat) before handing it to ldid, so
 // a bad input gives a clear, actionable error naming the file and its header
 // instead of ldid's opaque "unknown header magic are you sure that is a
-// mach-o?". A 0-byte file (e.g. a copy that silently failed under roothide's
+// mach-o?". A 0-byte file (e.g. a copy that silently failed under RootHide's
 // path virtualisation) is the usual cause.
 + (BOOL)validateMachOAtPath:(NSString *)path error:(NSError **)err {
     NSFileManager *fm = [NSFileManager defaultManager];

@@ -479,7 +479,7 @@
 "Jailbreak active" = "Джейлбрейк активен";
 "Jailbreak installed but not active — re-jailbreak with your jailbreak app, then re-open TrollBox." = "Джейлбрейк установлен, но не активен — повторите джейлбрейк в своём приложении для джейлбрейка, затем снова откройте TrollBox.";
 "No jailbreak detected. Options below stay greyed out." = "Джейлбрейк не обнаружен. Опции ниже остаются серыми.";
-"You choose your jailbreak; Dopamine-roothide (github.com/roothide/Dopamine-roothide) is the one recommended for TrollStore devices." = "Джейлбрейк выбираете вы; Dopamine-roothide (github.com/roothide/Dopamine-roothide) — рекомендуемый для устройств с TrollStore.";
+"You choose your jailbreak; Dopamine-RootHide (github.com/roothide/Dopamine-roothide) is the one recommended for TrollStore devices." = "Джейлбрейк выбираете вы; Dopamine-RootHide (github.com/roothide/Dopamine-roothide) — рекомендуемый для устройств с TrollStore.";
 "🚧 Coming soon" = "🚧 Скоро";
 "Planned" = "Запланировано";
 "Currently injected" = "Сейчас внедрено";
@@ -745,7 +745,7 @@
 "Jailbreak service" = "Служба джейлбрейка";
 "Which kind of jailbreak? (iOS 15 or later)" = "Какой у вас джейлбрейк? (iOS 15 или новее)";
 "Rootless (Dopamine, palera1n…)" = "Rootless (Dopamine, palera1n…)";
-"roothide (Dopamine-roothide…)" = "roothide (Dopamine-roothide…)";
+"RootHide (Dopamine-RootHide…)" = "RootHide (Dopamine-RootHide…)";
 "Package missing" = "Пакет отсутствует";
 "This build doesn't contain the service package. Download it from the TrollBox GitHub release instead." = "В этой сборке нет пакета службы. Скачайте его из релиза TrollBox на GitHub.";
 "No package manager" = "Нет менеджера пакетов";

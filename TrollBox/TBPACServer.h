@@ -22,10 +22,10 @@ extern const uint16_t kABLocalPACPort;   // 47321 — keep in sync with generate
 // YES when the jailbreak service (trollbox-pacd) answers /ping.
 + (BOOL)isServiceRunning;
 
-// YES on iOS 15+ (the service packages target rootless / roothide jailbreaks).
+// YES on iOS 15+ (the service packages target rootless / RootHide jailbreaks).
 + (BOOL)serviceSupported;
 
-// Path of the embedded service package (rootless or roothide flavour).
+// Path of the embedded service package (rootless or RootHide flavour).
 + (NSString *)serviceDebPathForRoothide:(BOOL)roothide;
 
 // Where refreshed PACs are written (Updated_<name>.pac) — read by the service:

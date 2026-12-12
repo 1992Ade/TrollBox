@@ -479,7 +479,7 @@
 "Jailbreak active" = "Jailbreak actif";
 "Jailbreak installed but not active — re-jailbreak with your jailbreak app, then re-open TrollBox." = "Jailbreak installé mais inactif — rejailbreakez avec votre app de jailbreak, puis rouvrez TrollBox.";
 "No jailbreak detected. Options below stay greyed out." = "Aucun jailbreak détecté. Les options ci-dessous restent grisées.";
-"You choose your jailbreak; Dopamine-roothide (github.com/roothide/Dopamine-roothide) is the one recommended for TrollStore devices." = "Vous choisissez votre jailbreak ; Dopamine-roothide (github.com/roothide/Dopamine-roothide) est celui recommandé pour les appareils TrollStore.";
+"You choose your jailbreak; Dopamine-RootHide (github.com/roothide/Dopamine-roothide) is the one recommended for TrollStore devices." = "Vous choisissez votre jailbreak ; Dopamine-RootHide (github.com/roothide/Dopamine-roothide) est celui recommandé pour les appareils TrollStore.";
 "🚧 Coming soon" = "🚧 Bientôt disponible";
 "Planned" = "Prévu";
 "Currently injected" = "Injectés actuellement";
@@ -646,7 +646,7 @@ Changer la source (ou le niveau) relit une adresse différente, ce qui nécessit
 "Requires a jailbreak + tweak injector" = "Nécessite un jailbreak + injecteur de tweaks";
 "injector" = "injecteur";
 "Jailbreak active, but no tweak injector found. Tweaks install but won't load — install ElleKit (or any tweak from Sileo / your package manager, which pulls it in), then re-open TrollBox." = "Jailbreak actif, mais aucun injecteur de tweaks trouvé. Les tweaks s'installent mais ne se chargent pas — installe ElleKit (ou n'importe quel tweak depuis Sileo / ton gestionnaire de paquets, qui l'embarque), puis rouvre TrollBox.";
-"You choose your jailbreak; Dopamine-roothide (github.com/roothide/Dopamine-roothide) is the one recommended for TrollStore devices. The tweak injector (ElleKit) comes in with your first Sileo tweak." = "Tu choisis ton jailbreak ; Dopamine-roothide (github.com/roothide/Dopamine-roothide) est celui recommandé pour les appareils TrollStore. L'injecteur de tweaks (ElleKit) arrive avec ton premier tweak Sileo.";
+"You choose your jailbreak; Dopamine-RootHide (github.com/roothide/Dopamine-roothide) is the one recommended for TrollStore devices. The tweak injector (ElleKit) comes in with your first Sileo tweak." = "Tu choisis ton jailbreak ; Dopamine-RootHide (github.com/roothide/Dopamine-roothide) est celui recommandé pour les appareils TrollStore. L'injecteur de tweaks (ElleKit) arrive avec ton premier tweak Sileo.";
 
 
 /* Reclaim Memory — target descriptions, Reclaim button, confirm / done pop-ups */
@@ -782,7 +782,7 @@ Changer la source (ou le niveau) relit une adresse différente, ce qui nécessit
 "Jailbreak service" = "Service jailbreak";
 "Which kind of jailbreak? (iOS 15 or later)" = "Quel type de jailbreak ? (iOS 15 ou ultérieur)";
 "Rootless (Dopamine, palera1n…)" = "Rootless (Dopamine, palera1n…)";
-"roothide (Dopamine-roothide…)" = "roothide (Dopamine-roothide…)";
+"RootHide (Dopamine-RootHide…)" = "RootHide (Dopamine-RootHide…)";
 "Package missing" = "Paquet manquant";
 "This build doesn't contain the service package. Download it from the TrollBox GitHub release instead." = "Ce build ne contient pas le paquet du service. Téléchargez-le plutôt depuis la release GitHub de TrollBox.";
 "No package manager" = "Aucun gestionnaire de paquets";

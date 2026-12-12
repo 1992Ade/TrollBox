@@ -1,5 +1,5 @@
 // trollbox-pacd — TrollBox's local Ad Blocking list server, as a jailbreak
-// LaunchDaemon (iOS 15+, rootless and roothide).
+// LaunchDaemon (iOS 15+, rootless and RootHide).
 //
 // Why a daemon: in pure TrollStore the server is a child of TrollBox and iOS
 // kills it as soon as TrollBox leaves the foreground (tested on 15.8.8, even
@@ -13,7 +13,7 @@
 //                            in this package
 // Listens on 127.0.0.1 only. It never talks to the network.
 //
-// Paths, resolved at run time so the same source works rootless and roothide:
+// Paths, resolved at run time so the same source works rootless and RootHide:
 //   refreshed lists: /var/mobile/Documents/AdBlockPACs/Updated_<name>
 //                    (TrollBox is no-container: its Documents is mobile's)
 //   shipped lists:   <dir of this binary>/../share/trollbox-pacd/<name>

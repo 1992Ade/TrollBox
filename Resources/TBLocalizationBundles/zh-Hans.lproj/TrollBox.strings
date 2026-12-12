@@ -479,7 +479,7 @@
 "Jailbreak active" = "越狱已激活";
 "Jailbreak installed but not active — re-jailbreak with your jailbreak app, then re-open TrollBox." = "已安装越狱但未激活 — 请用你的越狱 App 重新越狱，然后重新打开 TrollBox。";
 "No jailbreak detected. Options below stay greyed out." = "未检测到越狱。下方选项保持灰色。";
-"You choose your jailbreak; Dopamine-roothide (github.com/roothide/Dopamine-roothide) is the one recommended for TrollStore devices." = "越狱方案由你选择；Dopamine-roothide（github.com/roothide/Dopamine-roothide）是推荐用于 TrollStore 设备的方案。";
+"You choose your jailbreak; Dopamine-RootHide (github.com/roothide/Dopamine-roothide) is the one recommended for TrollStore devices." = "越狱方案由你选择；Dopamine-RootHide（github.com/roothide/Dopamine-roothide）是推荐用于 TrollStore 设备的方案。";
 "🚧 Coming soon" = "🚧 即将推出";
 "Planned" = "计划中";
 "Currently injected" = "当前已注入";
@@ -745,7 +745,7 @@
 "Jailbreak service" = "越狱服务";
 "Which kind of jailbreak? (iOS 15 or later)" = "哪种越狱？（iOS 15 或更高版本）";
 "Rootless (Dopamine, palera1n…)" = "Rootless（Dopamine、palera1n…）";
-"roothide (Dopamine-roothide…)" = "roothide（Dopamine-roothide…）";
+"RootHide (Dopamine-RootHide…)" = "RootHide（Dopamine-RootHide…）";
 "Package missing" = "缺少软件包";
 "This build doesn't contain the service package. Download it from the TrollBox GitHub release instead." = "此版本不包含服务软件包。请改从 TrollBox 的 GitHub 发布页下载。";
 "No package manager" = "没有软件包管理器";

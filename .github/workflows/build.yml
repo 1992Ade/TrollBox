@@ -118,7 +118,7 @@ jobs:
           cp -f dist/mobileconfigs/*.mobileconfig MYbloXX/Profiles/
 
       # ----- v2.3: jailbreak service (iOS 15+) -------------------------------
-      # trollbox-pacd LaunchDaemon, rootless + roothide .debs, carrying the
+      # trollbox-pacd LaunchDaemon, rootless + RootHide .debs, carrying the
       # freshly merged PACs. Embedded in the app (Ad Blocking hands them to
       # Sileo/Zebra) and published on the release.
       - name: Build Ad Blocking jailbreak service .debs

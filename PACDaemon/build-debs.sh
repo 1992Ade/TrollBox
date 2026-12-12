@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds the two jailbreak packages of the local Ad Blocking service:
 #   trollbox-pacd_<ver>_iphoneos-arm64.deb   rootless (Dopamine, palera1n…)  → /var/jb/…
-#   trollbox-pacd_<ver>_iphoneos-arm64e.deb  roothide (Dopamine-roothide…)    → jbroot-relative
+#   trollbox-pacd_<ver>_iphoneos-arm64e.deb  RootHide (Dopamine-RootHide…)    → jbroot-relative
 # Usage: PACDaemon/build-debs.sh <version> <pac-dir> <out-dir>
 # Needs: xcrun (iphoneos SDK), ldid, dpkg-deb.  iOS 15+ only.
 set -euo pipefail
@@ -21,7 +21,7 @@ build() {   # $1 = install prefix inside the package ("" or "/var/jb"), $2 = dpk
   install -m 755 "$WORK/trollbox-pacd" "$R$P/usr/libexec/trollbox-pacd"
   cp "$PACS"/MYbloXX*.pac "$R$P/usr/share/trollbox-pacd/"
   chmod 644 "$R$P/usr/share/trollbox-pacd/"*.pac
-  # roothide: paths inside jailbreak plists/scripts are jbroot-based, so the
+  # RootHide: paths inside jailbreak plists/scripts are jbroot-based, so the
   # same "/usr/libexec/…" string works there; rootless needs the /var/jb prefix.
   local PL="$P/Library/LaunchDaemons/$LABEL.plist"
   cat > "$R$PL" <<EOF
@@ -76,5 +76,5 @@ EOF
 }
 
 build "/var/jb" iphoneos-arm64  rootless
-build ""        iphoneos-arm64e roothide
+build ""        iphoneos-arm64e RootHide
 ls -la "$OUT"

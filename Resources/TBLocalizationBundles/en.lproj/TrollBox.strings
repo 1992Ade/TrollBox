@@ -164,7 +164,7 @@
 "Jailbreak service" = "Jailbreak service";
 "Which kind of jailbreak? (iOS 15 or later)" = "Which kind of jailbreak? (iOS 15 or later)";
 "Rootless (Dopamine, palera1n…)" = "Rootless (Dopamine, palera1n…)";
-"roothide (Dopamine-roothide…)" = "roothide (Dopamine-roothide…)";
+"RootHide (Dopamine-RootHide…)" = "RootHide (Dopamine-RootHide…)";
 "Package missing" = "Package missing";
 "This build doesn't contain the service package. Download it from the TrollBox GitHub release instead." = "This build doesn't contain the service package. Download it from the TrollBox GitHub release instead.";
 "No package manager" = "No package manager";

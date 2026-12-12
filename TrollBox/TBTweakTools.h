@@ -4,7 +4,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 // TrollFools' own binaries, shipped inside TrollBox.app/TweakTools and run
 // as root by TrollBox. Because TrollBox is a plain TrollStore app (not a
-// jailbroken process), these children are not subject to roothide's path
+// jailbroken process), these children are not subject to RootHide's path
 // handling, so they read our staging files and write the target app's
 // root-owned Frameworks directory reliably — which the "no permission for
 // Frameworks" error on the previous build was about.

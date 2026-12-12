@@ -15,13 +15,13 @@
   If GitHub is unreachable at install time, the local fallback is only
   offered when the service runs.
   New row **Install the jailbreak service (Sileo / Zebra)**: hands the
-  embedded `.deb` to the package manager (rootless or roothide, picked in a
+  embedded `.deb` to the package manager (rootless or RootHide, picked in a
   menu), like ViPER Player does for its tweak. Greyed out on iOS 14.
 - New package **trollbox-pacd** (`PACDaemon/`): a small C LaunchDaemon
   (`KeepAlive`, root, 127.0.0.1:47321 only) serving the list TrollBox
   refreshed (`/var/mobile/Documents/AdBlockPACs`), else the list shipped in
   the package. Built by CI as `trollbox-pacd_<ver>_iphoneos-arm64.deb`
-  (rootless, `/var/jb`) and `…_iphoneos-arm64e.deb` (roothide, jbroot
+  (rootless, `/var/jb`) and `…_iphoneos-arm64e.deb` (RootHide, jbroot
   paths); embedded in the app and attached to the release. gzip-compressed:
   Sileo/Zebra reject lzma/xz data (same lesson as ViPER iOS).
 - Status line: *jailbreak service running* / *local list inactive (service
@@ -51,7 +51,7 @@
   self-destructed after the first repair). Eject is guarded against a missing
   `CFBundleExecutable`. `uicache` is only run where it actually exists
   (`/var/jb/usr/bin/uicache` first — the old `/usr/bin/uicache` was a no-op even
-  on roothide).
+  on RootHide).
 - **TBProcessUtils.rootSpawn:** drains stdout/stderr with `poll()` before
   `waitpid()` to avoid a deadlock when a child outwrites the pipe buffer;
   tolerates `EINTR`/`EAGAIN` on read.
@@ -110,4 +110,4 @@
 - Added **SwipeDownScreenshot** (swipe down with two fingers *from the status
   bar*), **HideScreenshotPreview** (Netskao), and **Dock Controller** (Tomasz
   Poliszuk).
-- Noted the mandatory roothide package-patcher step for rootful tweaks.
+- Noted the mandatory RootHide package-patcher step for rootful tweaks.
