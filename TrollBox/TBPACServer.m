@@ -9,13 +9,17 @@
 #import <errno.h>
 
 // Private XNU memorystatus API (sys/kern_memorystatus.h is not in the public
-// iOS SDK). Values are stable since iOS 9.
+// iOS SDK). Values copied from the header TrollSpeed ships
+// (Lessica/TrollSpeed headers/kern_memorystatus.h).
 extern int memorystatus_control(uint32_t command, int32_t pid, uint32_t flags,
                                 void *buffer, size_t buffersize);
-#define TB_MEMORYSTATUS_CMD_SET_PRIORITY_PROPERTIES   2
+extern int proc_track_dirty(pid_t pid, uint32_t flags);
+#define TB_MEMORYSTATUS_CMD_SET_PRIORITY_PROPERTIES    2
 #define TB_MEMORYSTATUS_CMD_SET_JETSAM_HIGH_WATER_MARK 5
-#define TB_MEMORYSTATUS_CMD_SET_PROCESS_IS_MANAGED    14
-#define TB_JETSAM_PRIORITY_CRITICAL                   19
+#define TB_MEMORYSTATUS_CMD_SET_JETSAM_TASK_LIMIT      6
+#define TB_MEMORYSTATUS_CMD_SET_PROCESS_IS_MANAGED     16
+#define TB_MEMORYSTATUS_CMD_SET_PROCESS_IS_FREEZABLE   18
+#define TB_JETSAM_PRIORITY_CRITICAL                    19
 typedef struct { int32_t priority; uint64_t user_data; } tb_memorystatus_priority_properties_t;
 
 const uint16_t kABLocalPACPort = 47321;
@@ -86,7 +90,9 @@ extern int posix_spawnattr_set_persona_gid_np(const posix_spawnattr_t *__restric
     };
     posix_spawnattr_t attr;
     posix_spawnattr_init(&attr);
-    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSID);
+    // Own process group, like TrollSpeed's HUD spawn.
+    posix_spawnattr_setpgroup(&attr, 0);
+    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);
     posix_spawnattr_set_persona_np(&attr, 99, POSIX_SPAWN_PERSONA_FLAGS_OVERRIDE);
     posix_spawnattr_set_persona_uid_np(&attr, 0);
     posix_spawnattr_set_persona_gid_np(&attr, 0);
@@ -133,17 +139,21 @@ static void tb_respond(int fd, NSString *status, NSString *type, NSData *body) {
 // It runs as root, which is all memorystatus_control needs to raise its own
 // band and drop its memory limit — same trick as TrollSpeed's HUD process.
 static void tb_protect_from_jetsam(void) {
+    // Same sequence as TrollSpeed's BypassJetsamByProcess() (its HUD is spawned
+    // from the app exactly like this server and survives app switches).
     pid_t me = getpid();
     tb_memorystatus_priority_properties_t props = { TB_JETSAM_PRIORITY_CRITICAL, 0 };
-    if (memorystatus_control(TB_MEMORYSTATUS_CMD_SET_PRIORITY_PROPERTIES, me, 0,
-                             &props, sizeof(props)) != 0) {
-        NSLog(@"[TrollBox/PAC] jetsam priority: %s", strerror(errno));
-    }
-    if (memorystatus_control(TB_MEMORYSTATUS_CMD_SET_JETSAM_HIGH_WATER_MARK, me, -1, NULL, 0) != 0) {
-        NSLog(@"[TrollBox/PAC] jetsam limit: %s", strerror(errno));
-    }
-    // Unmanaged = RunningBoard never re-bands us down to idle.
-    memorystatus_control(TB_MEMORYSTATUS_CMD_SET_PROCESS_IS_MANAGED, me, 0, NULL, 0);
+    int rc[6];
+    rc[0] = memorystatus_control(TB_MEMORYSTATUS_CMD_SET_PRIORITY_PROPERTIES, me, 0, &props, sizeof(props));
+    rc[1] = memorystatus_control(TB_MEMORYSTATUS_CMD_SET_JETSAM_HIGH_WATER_MARK, me, -1, NULL, 0);
+    rc[2] = memorystatus_control(TB_MEMORYSTATUS_CMD_SET_JETSAM_TASK_LIMIT, me, 0, NULL, 0);
+    // Unmanaged = RunningBoard/assertiond no longer re-bands (or freezes) it
+    // along with the app that spawned it.
+    rc[3] = memorystatus_control(TB_MEMORYSTATUS_CMD_SET_PROCESS_IS_MANAGED, me, 0, NULL, 0);
+    rc[4] = memorystatus_control(TB_MEMORYSTATUS_CMD_SET_PROCESS_IS_FREEZABLE, me, 0, NULL, 0);
+    rc[5] = proc_track_dirty(me, 0);
+    NSLog(@"[TrollBox/PAC] jetsam setup rc=%d %d %d %d %d %d",
+          rc[0], rc[1], rc[2], rc[3], rc[4], rc[5]);
 }
 
 // One request on its own connection. Runs on a concurrent queue so a client

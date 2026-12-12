@@ -30,7 +30,9 @@
 - The on-device PAC server was spawned outside launchd, so iOS put it in the
   lowest memory band and killed it first under pressure (opening LocSim's map
   on a 2 GB device was enough). It now raises itself to the critical jetsam
-  band and drops its memory limit (it runs as root, like TrollSpeed's HUD).
+  band, drops its memory limits, opts out of RunningBoard management and
+  freezing, and is spawned in its own process group — the exact sequence
+  TrollSpeed uses for its HUD (it runs as root).
 - Each connection is served concurrently with a 2 s timeout: an idle
   connection (Safari preconnect) can no longer stall `/ping`, which made the
   screen report "server stopped" while it was running.
