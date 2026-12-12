@@ -2,6 +2,13 @@
 
 ## v2.3
 
+### Badge Color — shape slider restored
+- Back to the original port's slider (as in 2.1.x): square → circle gradient
+  on the left half with a haptic detent at 12 (perfect circle), the right
+  half stays a circle on the Home Screen (the preview goes on towards a
+  diamond, a shape SpringBoard can't draw). The later linear rework only
+  produced square or circle on the real badge.
+
 ### Ad Blocking — GitHub by default, local list through a jailbreak service
 - Tested on iOS 15.8.8: in pure TrollStore the local list server is a child
   of TrollBox and iOS kills it as soon as you switch to another app (even
