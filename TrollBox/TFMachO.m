@@ -1,4 +1,5 @@
 #import "TFMachO.h"
+#import "TBL10n.h"
 #import <mach-o/loader.h>
 #import <mach-o/fat.h>
 #import <mach-o/swap.h>
@@ -8,7 +9,7 @@
 // ============================================================================
 static NSError *TFErr(NSString *msg) {
     return [NSError errorWithDomain:@"TFMachO" code:1
-                            userInfo:@{NSLocalizedDescriptionKey: msg ?: @"error"}];
+                            userInfo:@{NSLocalizedDescriptionKey: msg ? TBL(msg) : @"error"}];
 }
 
 @implementation TFMachO

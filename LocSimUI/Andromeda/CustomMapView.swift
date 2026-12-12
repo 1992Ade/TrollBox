@@ -119,7 +119,7 @@ struct CustomMapView: UIViewRepresentable {
             } else {
                 let annotation = MovingAnnotation()
                 annotation.coordinate = position
-                annotation.title = "Current Position"
+                annotation.title = tbl("Current Position")
                 uiView.addAnnotation(annotation)
                 context.coordinator.movingAnnotation = annotation
             }

@@ -123,18 +123,18 @@ static const double kFactorMax = 1.5;
     NSDictionary *dict = @{ kGfxCanvasWidth: @((NSInteger)size.width),
                             kGfxCanvasHeight: @((NSInteger)size.height) };
     if (![dict writeToFile:kTmpPlist atomically:YES]) {
-        return [NSString stringWithFormat:@"Could not write %@", kTmpPlist];
+        return TBLF(@"Could not write %@", kTmpPlist);
     }
     // Replace whatever is at the system path (an older real file — e.g. one
     // written permanently by TrollBox ≤ 2.0.9 — or a previous symlink).
     unlink(kGfxPlist.fileSystemRepresentation);
     if (symlink(kSymlinkTarget.fileSystemRepresentation, kGfxPlist.fileSystemRepresentation) != 0) {
-        return [NSString stringWithFormat:@"symlink failed: %s", strerror(errno)];
+        return TBLF(@"symlink failed: %s", strerror(errno));
     }
     CGSize back = [self activeSize];
     if ((NSInteger)back.width != (NSInteger)size.width || (NSInteger)back.height != (NSInteger)size.height) {
-        return [NSString stringWithFormat:@"Readback mismatch: wrote %d × %d, read %d × %d",
-                (int)size.width, (int)size.height, (int)back.width, (int)back.height];
+        return TBLF(@"Readback mismatch: wrote %d × %d, read %d × %d",
+                (int)size.width, (int)size.height, (int)back.width, (int)back.height);
     }
     return nil;
 }
@@ -395,7 +395,7 @@ static const double kFactorMax = 1.5;
     NSError *err = nil;
     if (![TBSpringBoardPrefs setDontLockActive:sw.on error:&err]) {
         sw.on = !sw.on;
-        [self alert:TBL(@"Write failed") message:err.localizedDescription ?: @"unknown" continue:nil];
+        [self alert:TBL(@"Write failed") message:err.localizedDescription ?: TBL(@"unknown") continue:nil];
         return;
     }
     [self.table reloadSections:[NSIndexSet indexSetWithIndex:3]

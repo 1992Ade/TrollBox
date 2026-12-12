@@ -36,10 +36,10 @@ struct FavoritesView: View {
                         Image(systemName: "star.slash")
                             .font(.system(size: 50))
                             .foregroundColor(.secondary.opacity(0.5))
-                        Text("No Favorites Yet")
+                        Text(tbl("No Favorites Yet"))
                             .font(.system(size: 18, weight: .semibold))
                             .foregroundColor(.secondary)
-                        Text("Tap + to save your current location")
+                        Text(tbl("Tap + to save your current location"))
                             .font(.caption)
                             .foregroundColor(.secondary.opacity(0.7))
                     }
@@ -89,11 +89,11 @@ struct FavoritesView: View {
                     .listStyle(.insetGrouped)
                 }
             }
-            .navigationTitle("Favorites")
+            .navigationTitle(tbl("Favorites"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Close") {
+                    Button(tbl("Close")) {
                         isPresented = false
                     }
                 }
@@ -117,10 +117,10 @@ struct FavoritesView: View {
     private func addFavoriteSheet() -> some View {
         NavigationView {
             Form {
-                Section(header: Text("Location Name")) {
-                    TextField("e.g. Home, Work, Park...", text: $newName)
+                Section(header: Text(tbl("Location Name"))) {
+                    TextField(tbl("e.g. Home, Work, Park..."), text: $newName)
                 }
-                Section(header: Text("Current Location"), footer: Text("Your current simulated coordinates will be saved automatically.")) {
+                Section(header: Text(tbl("Current Location")), footer: Text(tbl("Your current simulated coordinates will be saved automatically."))) {
                     HStack {
                         Image(systemName: "mappin.circle.fill")
                             .foregroundColor(.indigo)
@@ -133,18 +133,18 @@ struct FavoritesView: View {
                     Button(action: saveFavorite) {
                         HStack {
                             Image(systemName: "star.fill")
-                            Text("Save Current Location")
+                            Text(tbl("Save Current Location"))
                         }
                         .foregroundColor(.indigo)
                     }
                     .disabled(newName.isEmpty)
                 }
             }
-            .navigationTitle("Add Favorite")
+            .navigationTitle(tbl("Add Favorite"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Cancel") { showAddSheet = false }
+                    Button(tbl("Cancel")) { showAddSheet = false }
                 }
             }
         }

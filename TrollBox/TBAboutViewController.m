@@ -40,8 +40,8 @@
     NSString *ver = info[@"CFBundleShortVersionString"] ?: @"?";
     NSString *build = info[@"CFBundleVersion"] ?: @"?";
     UILabel *verLabel = [[UILabel alloc] initWithFrame:CGRectMake(20, y, w - 40, 20)];
-    verLabel.text = [NSString stringWithFormat:@"%@ %@ (build %@)",
-                     TBL(@"About.Version"), ver, build];
+    verLabel.text = TBLF(@"%@ %@ (build %@)",
+                     TBL(@"About.Version"), ver, build);
     verLabel.textColor = [TBTheme secondaryText];
     verLabel.font = [UIFont systemFontOfSize:13];
     [scroll addSubview:verLabel];
@@ -77,7 +77,7 @@
     // Credits — upstream + collaborators. One entry per source, with what
     // we took from it.
     y = [self appendSection:TBL(@"Credits & upstream sources")
-                       body:@"TrollBox ports, adapts or reuses work from these projects. Thanks to their authors.\n\n"
+                       body:TBL(@"TrollBox ports, adapts or reuses work from these projects. Thanks to their authors.\n\n"
                             @"• TrollStore (opa334) — platform-application ecosystem\n"
                             @"  github.com/opa334/TrollStore\n\n"
                             @"• TrollInstallerDark (rockylabs-dev) — TrollStore installer for iOS 15.8.x\n"
@@ -107,26 +107,26 @@
                             @"• Claude (Anthropic) — development assistance across the refactor:\n"
                             @"  large section rewrites (ResSetter, AppRepack, Reclaim Space),\n"
                             @"  TBDiagnosticsManager, Saved WiFi, README + About, bug hunting.\n"
-                            @"  claude.com\n"
+                            @"  claude.com\n")
                       intoScroll:scroll
                                y:y
                                w:w];
 
     y = [self appendSection:TBL(@"License")
-                       body:@"GNU General Public License v3.0.\n\n"
+                       body:TBL(@"GNU General Public License v3.0.\n\n"
                             @"TrollBox is distributed under the terms of the GPLv3 to preserve "
                             @"the licensing of its upstream components (Andromeda, TrollFools, "
-                            @"TrollStore are also GPL-family). See LICENSE in the repository."
+                            @"TrollStore are also GPL-family). See LICENSE in the repository.")
                       intoScroll:scroll
                                y:y
                                w:w];
 
-    y = [self appendSection:@"Disclaimer"
-                       body:@"Provided for personal use, research and accessibility. Some features "
+    y = [self appendSection:TBL(@"Disclaimer")
+                       body:TBL(@"Provided for personal use, research and accessibility. Some features "
                             @"(screen capture of other apps' protected content, simulated locations, "
                             @"supervision toggles, binary modification) can violate third-party "
                             @"terms of service and, depending on content and jurisdiction, local law. "
-                            @"Use responsibly on devices you own."
+                            @"Use responsibly on devices you own.")
                       intoScroll:scroll
                                y:y
                                w:w];

@@ -477,7 +477,7 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
     }
     if (!ok) {
         [self alert:TBL(@"Supervision write failed")
-            message:err.localizedDescription ?: @"unknown"];
+            message:err.localizedDescription ?: TBL(@"unknown")];
         sw.on = !sw.on;
         return;
     }
@@ -741,8 +741,7 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
 // think something was broken.
 - (void)showPostSaveGuideForFilename:(NSString *)filename {
     NSString *steps =
-        [NSString stringWithFormat:
-         @"The profile is in your Files app.\n\n"
+        TBLF(@"The profile is in your Files app.\n\n"
          @"1. Open the Files app.\n"
          @"2. Browse to where you just saved %@.\n"
          @"3. Tap the file. iOS routes you to Settings.\n"
@@ -752,7 +751,7 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
             @"Install.\n"
          @"6. The profile is now active system-wide. Come back here "
             @"to see the status change to \"Installed\".",
-         filename];
+         filename);
     UIAlertController *ac = [UIAlertController
         alertControllerWithTitle:TBL(@"Next: install from Files")
                          message:steps
@@ -812,9 +811,8 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
         initWithContentsOfFile:proxyTplPath];
     if (!proxyPayload) {
         [self alert:TBL(@"Template missing")
-            message:[NSString stringWithFormat:
-                     @"proxy-payload.plist template not found at:\n%@",
-                     proxyTplPath]];
+            message:TBLF(@"proxy-payload.plist template not found at:\n%@",
+                     proxyTplPath)];
         return nil;
     }
     proxyPayload[@"ProxyPACURL"] = pacURL;
@@ -843,7 +841,7 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
                                            error:&plistErr];
     if (!profileData) {
         [self alert:TBL(@"Serialize failed")
-            message:plistErr.localizedDescription ?: @"unknown"];
+            message:plistErr.localizedDescription ?: TBL(@"unknown")];
         return nil;
     }
     return profileData;
@@ -926,7 +924,7 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
     Class mcClass = NSClassFromString(@"MCProfileConnection");
     if (!mcClass) {
         [self offerSettingsRemovalWithReason:
-            @"MCProfileConnection isn't exposed in this build."];
+            TBL(@"MCProfileConnection isn't exposed in this build.")];
         return;
     }
 
@@ -939,8 +937,8 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
         SEL sel = NSSelectorFromString(@"removeProfileWithIdentifier:outError:");
         if (!mc || ![mc respondsToSelector:sel]) {
             [self offerSettingsRemovalWithReason:
-                @"The private removeProfileWithIdentifier:outError: selector "
-                @"isn't exposed in this iOS build."];
+                TBL(@"The private removeProfileWithIdentifier:outError: selector "
+                @"isn't exposed in this iOS build.")];
             return;
         }
         // NSInvocation call — same defensive pattern as isProfileInstalled.
@@ -948,8 +946,8 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
         NSMethodSignature *sig = [mc methodSignatureForSelector:sel];
         if (!sig || sig.numberOfArguments < 4) {
             [self offerSettingsRemovalWithReason:
-                @"The removeProfileWithIdentifier:outError: signature can't be "
-                @"resolved on this iOS build."];
+                TBL(@"The removeProfileWithIdentifier:outError: signature can't be "
+                @"resolved on this iOS build.")];
             return;
         }
         for (NSString *identifier in @[kABProfileIdentifier, kABLegacyProfileIdentifier]) {
@@ -972,16 +970,16 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
 
     if (threw) {
         [self offerSettingsRemovalWithReason:
-            [NSString stringWithFormat:@"The private remove API raised an "
-                                        @"exception:\n%@", threwReason]];
+            TBLF(@"The private remove API raised an "
+                                        @"exception:\n%@", threwReason)];
         return;
     }
     if (err) {
         [self offerSettingsRemovalWithReason:
-            [NSString stringWithFormat:@"The private remove API returned:\n%@\n"
+            TBLF(@"The private remove API returned:\n%@\n"
                                         @"(domain %@, code %ld)",
-             err.localizedDescription ?: @"unknown",
-             err.domain ?: @"?", (long)err.code]];
+             err.localizedDescription ?: TBL(@"unknown"),
+             err.domain ?: @"?", (long)err.code)];
         return;
     }
 
@@ -997,10 +995,9 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
 - (void)offerSettingsRemovalWithReason:(NSString *)reason {
     UIAlertController *ac = [UIAlertController
         alertControllerWithTitle:TBL(@"Remove via Settings")
-                         message:[NSString stringWithFormat:
-                                  @"%@\n\nOpen Settings → General → VPN & "
+                         message:TBLF(@"%@\n\nOpen Settings → General → VPN & "
                                   @"Device Management to remove the profile "
-                                  @"yourself.", reason]
+                                  @"yourself.", reason)
                   preferredStyle:UIAlertControllerStyleAlert];
     [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Open Settings")
                                            style:UIAlertActionStyleDefault

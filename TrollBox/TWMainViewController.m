@@ -130,7 +130,7 @@
     NSString *leaf = self.injected[ip.row];
     UIContextualAction *eject =
         [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive
-                                                 title:@"Eject"
+                                                 title:TBL(@"Eject")
                                                handler:^(UIContextualAction *a, UIView *v,
                                                          void (^completion)(BOOL)) {
         NSError *err = nil;
@@ -139,7 +139,7 @@
                                        error:&err];
         if (!ok) {
             [self alert:TBL(@"Eject failed")
-                message:err.localizedDescription ?: @"unknown"];
+                message:err.localizedDescription ?: TBL(@"unknown")];
         }
         [self reload];
         completion(ok);
@@ -185,13 +185,12 @@
             [self dismissProgress:^{
                 if (!leaf) {
                     [self alert:TBL(@"Injection failed")
-                        message:err.localizedDescription ?: @"unknown"];
+                        message:err.localizedDescription ?: TBL(@"unknown")];
                 } else {
                     [self alert:TBL(@"Injected")
-                        message:[NSString stringWithFormat:
-                                  @"%@ installed in %@'s Frameworks. "
+                        message:TBLF(@"%@ installed in %@'s Frameworks. "
                                   @"Force-quit and re-open the app to trigger it.",
-                                  leaf, self.appName]];
+                                  leaf, self.appName)];
                 }
                 [self reload];
             }];
@@ -299,10 +298,10 @@ static NSString * const kTWOnlyInjectedKey = @"TBTweaksOnlyInjected";
     if (s == 1) return TBL(@"Filter");
     if (s == 2) {
         return [self onlyInjected]
-            ? [NSString stringWithFormat:@"Injected user apps (%lu)",
-               (unsigned long)self.userApps.count]
-            : [NSString stringWithFormat:@"Installed user apps (%lu)",
-               (unsigned long)self.userApps.count];
+            ? TBLF(@"Injected user apps (%lu)",
+               (unsigned long)self.userApps.count)
+            : TBLF(@"Installed user apps (%lu)",
+               (unsigned long)self.userApps.count);
     }
     return nil;
 }
@@ -372,8 +371,9 @@ static NSString * const kTWOnlyInjectedKey = @"TBTweaksOnlyInjected";
     NSUInteger n = [[TFInjector injectedDylibLeafsForAppID:bid] count];
     if (n > 0) {
         cell.detailTextLabel.text =
-            [NSString stringWithFormat:@"%@ · %lu tweak%@ injected",
-             bid, (unsigned long)n, n == 1 ? @"" : @"s"];
+            (n == 1
+                ? TBLF(@"%@ · 1 tweak injected", bid)
+                : TBLF(@"%@ · %lu tweaks injected", bid, (unsigned long)n));
         cell.detailTextLabel.textColor = [UIColor systemGreenColor];
     }
     return cell;

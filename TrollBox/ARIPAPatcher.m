@@ -1,4 +1,5 @@
 #import "ARIPAPatcher.h"
+#import "TBL10n.h"
 #import "TBProcessUtils.h"
 #import "TFMachO.h"
 #import <mach-o/loader.h>
@@ -467,7 +468,7 @@ static LA laLoad(void) {
 
 + (NSError *)errorWithMessage:(NSString *)msg {
     return [NSError errorWithDomain:@"ARIPAPatcher" code:1
-                            userInfo:@{NSLocalizedDescriptionKey: msg ?: @"error"}];
+                            userInfo:@{NSLocalizedDescriptionKey: msg ? TBL(msg) : @"error"}];
 }
 
 @end

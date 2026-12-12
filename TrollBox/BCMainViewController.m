@@ -347,7 +347,7 @@ static UIColor *BCHexToColor(NSString *hex) {
     NSError *err = nil;
     if (![TBSpringBoardPrefs setDontLockActive:sw.on error:&err]) {
         sw.on = !sw.on;
-        [self alert:TBL(@"Write failed") message:err.localizedDescription ?: @"unknown"];
+        [self alert:TBL(@"Write failed") message:err.localizedDescription ?: TBL(@"unknown")];
     }
 }
 
@@ -477,8 +477,8 @@ static UIColor *BCHexToColor(NSString *hex) {
     }
     if (!wrote) {
         [self alert:TBL(@"Write didn't take")
-            message:[NSString stringWithFormat:@"The file wasn't created at:\n%@",
-                     kBadgeBitmapPath]];
+            message:TBLF(@"The file wasn't created at:\n%@",
+                     kBadgeBitmapPath)];
         return;
     }
 
@@ -503,7 +503,7 @@ static UIColor *BCHexToColor(NSString *hex) {
                                                           error:&err];
     if (!ok && err && err.code != NSFileNoSuchFileError) {
         [self alert:TBL(@"Remove failed")
-            message:err.localizedDescription ?: @"unknown"];
+            message:err.localizedDescription ?: TBL(@"unknown")];
         return;
     }
     // Clear the persisted choice too, so a fresh open of the section comes

@@ -30,10 +30,23 @@
 - Reclaim Memory and the Ad Blocking cache clear now use the bundled `rm` first
   (stock iOS has no `/bin/rm`), with `/bin/rm` only as a jailbreak fallback.
 - **About:** removed the hard-coded 80 pt gap above the first row.
-- **Reclaim Memory — translation completed:** each target's description, the
-  green "Reclaim <size>" button and the confirm / done pop-ups (including the
-  "files couldn't be deleted" note) were still hard-coded English; they now go
-  through TBL/TBLF and are translated in all 7 languages.
+- **Translation completed across the app** (all 7 languages):
+  - *Reclaim Memory*: each target's description, the green "Reclaim <size>"
+    button and the confirm / done pop-ups.
+  - *About*: intro, sections list, credits, license and disclaimer.
+  - *LocSim* (Andromeda screen): favourites sheet, alerts, map pin — the
+    LocSimUI dylib now resolves its strings through TrollBox's TBL10n.
+  - *Ad Blocking*: the Files install guide, profile-removal fallbacks, and the
+    level / allowlist / blocklist texts that only existed in French.
+  - *About Device* (battery state, adapter, uptime, network), *AppRepack*
+    (iTunes lookup, Patch IPA dialog and FairPlay note), *Badge Color*,
+    *ResSetter* errors, *Supervise* status, *Tweaks* (Eject, headers, injected
+    count with proper plural), *Saved WiFi* status, Home settings, Siri
+    shortcut names.
+  - User-facing error messages from the IPA patcher and the Tweaks engine
+    (two of them were hard-coded in French).
+  - The diagnostic report stays in English on purpose (it is meant to be
+    pasted into bug reports).
 
 ### README — jailbreak alternatives
 - **CloseAll** (Ethan Whited, `com.nahtedetihw.closeall`) is the reference for

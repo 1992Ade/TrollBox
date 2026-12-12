@@ -283,7 +283,7 @@
 }
 
 - (void)lookupBundleID:(NSString *)bid {
-    [self showProgress:@"Looking up on iTunes…"];
+    [self showProgress:TBL(@"Looking up on iTunes…")];
     NSString *urlStr = [NSString stringWithFormat:
         @"https://itunes.apple.com/lookup?bundleId=%@&limit=1&media=software", bid];
     NSURLSessionDataTask *t = [[NSURLSession sharedSession] dataTaskWithURL:[NSURL URLWithString:urlStr]
@@ -292,7 +292,7 @@
                 [self dismissProgressAnimated:YES completion:^{
                     if (err || !data) {
                         [self alert:TBL(@"Lookup failed")
-                            message:err.localizedDescription ?: @"empty response"];
+                            message:err.localizedDescription ?: TBL(@"empty response")];
                         return;
                     }
                     NSDictionary *json = [NSJSONSerialization JSONObjectWithData:data
@@ -509,10 +509,9 @@
     NSError *err = nil;
     NSString *current = [ARIPAPatcher minimumOSVersionOfIPAAtPath:url.path error:&err];
     NSString *device = [UIDevice currentDevice].systemVersion;
-    NSString *msg = [NSString stringWithFormat:
-                      @"Current MinimumOSVersion: %@\nYour iOS: %@\n\n"
+    NSString *msg = TBLF(@"Current MinimumOSVersion: %@\nYour iOS: %@\n\n"
                       @"Patch to:",
-                      current ?: @"(unknown)", device];
+                      current ?: TBL(@"(unknown)"), device);
 
     UIAlertController *ac = [UIAlertController
                               alertControllerWithTitle:TBL(@"Patch IPA")
@@ -534,7 +533,7 @@
 }
 
 - (void)patchIPAAtPath:(NSString *)path toVersion:(NSString *)ver {
-    [self showProgress:@"Patching IPA…"];
+    [self showProgress:TBL(@"Patching IPA…")];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSError *err = nil;
         NSString *warning = nil;
@@ -546,7 +545,7 @@
             [self dismissProgressAnimated:YES completion:^{
                 if (!outIPA) {
                     [self alert:TBL(@"Patch failed")
-                        message:err.localizedDescription ?: @"unknown"];
+                        message:err.localizedDescription ?: TBL(@"unknown")];
                     return;
                 }
                 void (^share)(void) = ^{
@@ -565,7 +564,7 @@
                     // an encrypted binary only installs as a downgrade.
                     UIAlertController *ac = [UIAlertController
                         alertControllerWithTitle:TBL(@"Patched — one note")
-                                         message:warning
+                                         message:TBL(warning)
                                   preferredStyle:UIAlertControllerStyleAlert];
                     [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Continue")
                                                            style:UIAlertActionStyleDefault

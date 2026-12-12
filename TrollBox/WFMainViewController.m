@@ -430,9 +430,8 @@ static NSString *WFEscape(NSString *s) {
 
     self.allNetworks      = out;
     self.filteredNetworks = out;
-    self.statusLabel.text = [NSString stringWithFormat:
-        @"%lu saved · currently on: %@",
-        (unsigned long)out.count, self.currentSSID ?: @"not connected"];
+    self.statusLabel.text = TBLF(@"%lu saved · currently on: %@",
+        (unsigned long)out.count, self.currentSSID ?: TBL(@"not connected"));
     self.statusLabel.textColor = [TBTheme secondaryText];
     [self.table reloadData];
 }

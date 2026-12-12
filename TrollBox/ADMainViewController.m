@@ -133,12 +133,12 @@ extern CFDictionaryRef IOPSGetPowerSourceDescription(CFTypeRef blob, CFTypeRef p
     UIDevice *dev = [UIDevice currentDevice];
     float level = dev.batteryLevel;  // -1 when unknown
     UIDeviceBatteryState state = dev.batteryState;
-    NSString *stateStr = @"Unknown";
+    NSString *stateStr = TBL(@"Unknown");
     switch (state) {
-        case UIDeviceBatteryStateUnknown:   stateStr = @"Unknown"; break;
-        case UIDeviceBatteryStateUnplugged: stateStr = @"On battery"; break;
-        case UIDeviceBatteryStateCharging:  stateStr = @"Charging"; break;
-        case UIDeviceBatteryStateFull:      stateStr = @"Full"; break;
+        case UIDeviceBatteryStateUnknown:   stateStr = TBL(@"Unknown"); break;
+        case UIDeviceBatteryStateUnplugged: stateStr = TBL(@"On battery"); break;
+        case UIDeviceBatteryStateCharging:  stateStr = TBL(@"Charging"); break;
+        case UIDeviceBatteryStateFull:      stateStr = TBL(@"Full"); break;
     }
     if (level >= 0) {
         [rows addObject:@[TBL(@"Current charge"), [NSString stringWithFormat:@"%.0f%%", level * 100]]];
@@ -212,9 +212,9 @@ extern CFDictionaryRef IOPSGetPowerSourceDescription(CFTypeRef blob, CFTypeRef p
                 }
                 if ([wire boolValue]) {
                     if (desc.length) [desc appendString:@" · "];
-                    [desc appendString:@"wireless"];
+                    [desc appendString:TBL(@"wireless")];
                 }
-                if (desc.length == 0) [desc appendString:@"plugged in"];
+                if (desc.length == 0) [desc appendString:TBL(@"plugged in")];
                 [rows addObject:@[TBL(@"Adapter"), desc]];
             }
         }
@@ -233,7 +233,7 @@ extern CFDictionaryRef IOPSGetPowerSourceDescription(CFTypeRef blob, CFTypeRef p
     sec.title = TBL(@"Diagnostics");
     // A single row, treated specially in cellForRow / didSelectRow to open
     // the TBDiagnosticsManager report in a scrollable sheet.
-    sec.rows = @[ @[TBL(@"Run full diagnostic report"), @"opens →"] ];
+    sec.rows = @[ @[TBL(@"Run full diagnostic report"), TBL(@"opens →")] ];
     return sec;
 }
 
@@ -268,7 +268,7 @@ extern CFDictionaryRef IOPSGetPowerSourceDescription(CFTypeRef blob, CFTypeRef p
         int days  = (int)(up / 86400);
         int hours = (int)((up - days * 86400) / 3600);
         int mins  = (int)((up - days * 86400 - hours * 3600) / 60);
-        [rows addObject:@[TBL(@"Uptime"), [NSString stringWithFormat:@"%dd %dh %dm", days, hours, mins]]];
+        [rows addObject:@[TBL(@"Uptime"), TBLF(@"%dd %dh %dm", days, hours, mins)]];
     }
 
     sec.rows = rows;
@@ -372,7 +372,7 @@ extern CFDictionaryRef IOPSGetPowerSourceDescription(CFTypeRef blob, CFTypeRef p
         }
         freeifaddrs(ifa_list);
     }
-    if (rows.count == 0) [rows addObject:@[TBL(@"Status"), @"Not connected"]];
+    if (rows.count == 0) [rows addObject:@[TBL(@"Status"), TBL(@"Not connected")]];
 
     sec.rows = rows;
     return sec;

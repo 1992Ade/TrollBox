@@ -1,4 +1,5 @@
 #import "TFDebExtractor.h"
+#import "TBL10n.h"
 #import <dlfcn.h>
 #import <sys/stat.h>
 
@@ -77,7 +78,7 @@ static NSData *laReadEntry(LA *la, void *a, long long size) {
 }
 
 + (NSError *)err:(NSString *)m { return [NSError errorWithDomain:@"TFDebExtractor" code:1
-    userInfo:@{NSLocalizedDescriptionKey: m}]; }
+    userInfo:@{NSLocalizedDescriptionKey: m ? TBL(m) : @"error"}]; }
 
 // Pull data.tar.* bytes out of a .deb (ar archive). Returns nil if not found.
 + (NSData *)dataTarballFromDeb:(LA *)la path:(NSString *)debPath error:(NSError **)err {

@@ -10,6 +10,19 @@
 import SwiftUI
 import UIKit
 
+// TrollBox i18n bridge (agreed addition on top of the Andromeda port).
+// LocSimUI.dylib is dlopen()ed inside TrollBox, so the app's TBL10n class is
+// already loaded: resolve each string in the language picked in TrollBox's
+// settings. Falls back to the English key if TBL10n isn't there.
+func tbl(_ key: String) -> String {
+    let sel = NSSelectorFromString("s:")
+    guard let cls: AnyClass = NSClassFromString("TBL10n"),
+          let m = class_getClassMethod(cls, sel) else { return key }
+    typealias Fn = @convention(c) (AnyClass, Selector, NSString) -> Unmanaged<NSString>
+    let fn = unsafeBitCast(method_getImplementation(m), to: Fn.self)
+    return fn(cls, sel, key as NSString).takeUnretainedValue() as String
+}
+
 class AppSettings: ObservableObject {
     @AppStorage("TSBypass") var tsBypass: Bool = false
     @AppStorage("UPDBypass") var updBypass: Bool = false
@@ -37,21 +50,21 @@ extension UIApplication {
     }
     func alert(title: String = "Error", body: String, animated: Bool = true, withButton: Bool = true) {
         DispatchQueue.main.async {
-            currentUIAlertController = UIAlertController(title: title, message: body, preferredStyle: .alert)
-            if withButton { currentUIAlertController?.addAction(.init(title: "OK", style: .cancel)) }
+            currentUIAlertController = UIAlertController(title: tbl(title), message: tbl(body), preferredStyle: .alert)
+            if withButton { currentUIAlertController?.addAction(.init(title: tbl("OK"), style: .cancel)) }
             self.present(alert: currentUIAlertController!)
         }
     }
     func confirmAlert(title: String = "Error", body: String, onOK: @escaping () -> (), noCancel: Bool, onCancel: (() -> ())? = nil, yes: Bool = false) {
         DispatchQueue.main.async {
-            currentUIAlertController = UIAlertController(title: title, message: body, preferredStyle: .alert)
+            currentUIAlertController = UIAlertController(title: tbl(title), message: tbl(body), preferredStyle: .alert)
             if !noCancel {
-                currentUIAlertController?.addAction(.init(title: "Cancel", style: .cancel, handler: { _ in
+                currentUIAlertController?.addAction(.init(title: tbl("Cancel"), style: .cancel, handler: { _ in
                     onCancel?()
                 }))
             }
             
-            let okActionTitle = yes ? "Yes" : "OK"
+            let okActionTitle = yes ? tbl("Yes") : tbl("OK")
             currentUIAlertController?.addAction(.init(title: okActionTitle, style: noCancel ? .cancel : .default, handler: { _ in
                 onOK()
             }))
@@ -61,25 +74,25 @@ extension UIApplication {
     }
     
     func TextFieldAlert(title: String, message: String? = nil, textFieldPlaceHolder: String, secondTextFieldPlaceHolder: String? = nil, completion: @escaping (String?, String?) -> Void) {
-        let alertController = UIAlertController(title: title, message: message, preferredStyle: .alert)
+        let alertController = UIAlertController(title: tbl(title), message: message.map(tbl), preferredStyle: .alert)
         
         alertController.addTextField { (textField) in
-            textField.placeholder = textFieldPlaceHolder
+            textField.placeholder = tbl(textFieldPlaceHolder)
         }
         
         if let secondPlaceholder = secondTextFieldPlaceHolder {
             alertController.addTextField { (textField) in
-                textField.placeholder = secondPlaceholder
+                textField.placeholder = tbl(secondPlaceholder)
             }
         }
         
-        let okAction = UIAlertAction(title: "OK", style: .default) { _ in
+        let okAction = UIAlertAction(title: tbl("OK"), style: .default) { _ in
             let firstText = alertController.textFields?.first?.text
             let secondText = secondTextFieldPlaceHolder != nil ? alertController.textFields?[1].text : nil
             completion(firstText, secondText)
         }
         
-        let cancelAction = UIAlertAction(title: "Cancel", style: .cancel, handler: nil)
+        let cancelAction = UIAlertAction(title: tbl("Cancel"), style: .cancel, handler: nil)
         alertController.addAction(okAction)
         alertController.addAction(cancelAction)
         
@@ -88,8 +101,8 @@ extension UIApplication {
     
     func change(title: String = "Error", body: String) {
         DispatchQueue.main.async {
-            currentUIAlertController?.title = title
-            currentUIAlertController?.message = body
+            currentUIAlertController?.title = tbl(title)
+            currentUIAlertController?.message = tbl(body)
         }
     }
     

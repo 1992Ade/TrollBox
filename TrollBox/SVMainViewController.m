@@ -85,12 +85,12 @@
         BOOL mdm = [TBSupervisionManager isSupervisedByExternalMDM];
         if (mdm) {
             cell.textLabel.text = org.length
-                ? [NSString stringWithFormat:@"⚠ External MDM (%@)", org]
+                ? TBLF(@"⚠ External MDM (%@)", org)
                 : TBL(@"⚠ External MDM detected");
             cell.textLabel.textColor = [UIColor systemOrangeColor];
         } else if (isSup) {
             cell.textLabel.text = org.length
-                ? [NSString stringWithFormat:@"✅ Spoofed as %@", org]
+                ? TBLF(@"✅ Spoofed as %@", org)
                 : TBL(@"✅ Spoofed (no organisation)");
             cell.textLabel.textColor = [UIColor systemGreenColor];
         } else {
@@ -145,7 +145,7 @@
     }
     if (!ok) {
         sw.on = !sw.on;
-        [self alert:TBL(@"Write failed") message:err.localizedDescription ?: @"unknown"];
+        [self alert:TBL(@"Write failed") message:err.localizedDescription ?: TBL(@"unknown")];
         return;
     }
 
@@ -153,7 +153,7 @@
                               alertControllerWithTitle:TBL(@"Done")
                               message:sw.on
                                 ? TBL(@"Supervision spoofed. Respring to apply?")
-                                : @"Spoof removed. Respring to apply?"
+                                : TBL(@"Spoof removed. Respring to apply?")
                               preferredStyle:UIAlertControllerStyleAlert];
     [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Later")
                                            style:UIAlertActionStyleCancel handler:nil]];

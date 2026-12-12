@@ -1,4 +1,5 @@
 #import "TBURLHandler.h"
+#import "TBL10n.h"
 #import "TBProcessUtils.h"
 #import "TBTweakTools.h"
 #import <Photos/Photos.h>
@@ -180,11 +181,11 @@ static NSString * const kTBSiriEnabledKey = @"TBSiriVoiceCommandsEnabled";
 + (void)donateSiriShortcutsIfEnabled {
     if (![self siriVoiceCommandsEnabled]) return;
     [self donateActivityForURL:@"trollbox://killall"
-                        title:@"Kill all apps"
-                       phrase:@"Kill all apps"];
+                        title:TBL(@"Kill all apps")
+                       phrase:TBL(@"Kill all apps")];
     [self donateActivityForURL:@"trollbox://reclaim"
-                        title:@"Clean up"
-                       phrase:@"Clean up with TrollBox"];
+                        title:TBL(@"Clean up")
+                       phrase:TBL(@"Clean up with TrollBox")];
 }
 
 + (void)donateActivityForURL:(NSString *)url

@@ -1,4 +1,5 @@
 #import "TFCodesign.h"
+#import "TBL10n.h"
 #import "TBProcessUtils.h"
 #import "TBTweakTools.h"
 
@@ -77,8 +78,8 @@ static NSArray<NSString *> *tfKnownLdidPaths(void) {
     if (!ldid) {
         if (err) *err = [NSError errorWithDomain:@"TFCodesign" code:1
                                          userInfo:@{NSLocalizedDescriptionKey:
-            @"ldid not found. Install it via sbreload / Procursus, or copy "
-            @"the one bundled with TrollFools to /usr/local/bin/ldid."}];
+            TBL(@"ldid not found. Install it via sbreload / Procursus, or copy "
+            @"the one bundled with TrollFools to /usr/local/bin/ldid.")}];
         return NO;
     }
 
@@ -116,8 +117,8 @@ static NSArray<NSString *> *tfKnownLdidPaths(void) {
     if (!ctb) {
         if (err) *err = [NSError errorWithDomain:@"TFCodesign" code:3
                                          userInfo:@{NSLocalizedDescriptionKey:
-            @"ct_bypass introuvable dans TweakTools. Sans lui une app modifiée "
-            @"ne peut pas se relancer : CoreTrust refuse la signature."}];
+            TBL(@"ct_bypass not found in TweakTools. Without it a modified app "
+            @"can't relaunch: CoreTrust rejects the signature.")}];
         return NO;
     }
     NSMutableArray *args = [NSMutableArray arrayWithObjects:@"-r", @"-i", path, nil];

@@ -319,7 +319,7 @@ static NSString * const kTBLocSimTargetedAppsKey = @"TBLocSimTargetedApps";
     CGFloat btnH = 44;
     CGFloat gap = 8;
     CGFloat btnW = (w - 14 * 2 - gap * 3) / 4;
-    NSArray *titles = @[@"Favorites", @"Bookmarks", @"Paths", @"Enter coords"];
+    NSArray *titles = @[TBL(@"Favorites"), TBL(@"Bookmarks"), TBL(@"Paths"), TBL(@"Enter coords")];
     NSArray *selectors = @[
         [NSValue valueWithPointer:@selector(didTapFavorites)],
         [NSValue valueWithPointer:@selector(didTapBookmarks)],
@@ -445,7 +445,7 @@ static NSString * const kTBLocSimTargetedAppsKey = @"TBLocSimTargetedApps";
 - (void)didTapFavorites {
     UIAlertController *ac = [UIAlertController
         alertControllerWithTitle:TBL(@"Favorites")
-                         message:self.favorites.count ? nil : @"No favorites yet."
+                         message:self.favorites.count ? nil : TBL(@"No favorites yet.")
                   preferredStyle:UIAlertControllerStyleActionSheet];
     for (LSSavedPoint *f in self.favorites) {
         [ac addAction:[UIAlertAction
@@ -464,7 +464,7 @@ static NSString * const kTBLocSimTargetedAppsKey = @"TBLocSimTargetedApps";
 - (void)didTapBookmarks {
     UIAlertController *ac = [UIAlertController
         alertControllerWithTitle:TBL(@"Bookmarks")
-                         message:self.bookmarks.count ? nil : @"No bookmarks yet."
+                         message:self.bookmarks.count ? nil : TBL(@"No bookmarks yet.")
                   preferredStyle:UIAlertControllerStyleActionSheet];
     for (LSSavedPoint *bm in self.bookmarks) {
         [ac addAction:[UIAlertAction
@@ -493,8 +493,8 @@ static NSString * const kTBLocSimTargetedAppsKey = @"TBLocSimTargetedApps";
     for (NSDictionary *p in self.paths) {
         NSArray *wps = p[@"waypoints"] ?: @[];
         [ac addAction:[UIAlertAction
-            actionWithTitle:[NSString stringWithFormat:@"%@  (%lu points)",
-                             p[@"name"] ?: @"Unnamed",
+            actionWithTitle:TBLF(@"%@  (%lu points)",
+                             p[@"name") ?: TBL(@"Unnamed"),
                              (unsigned long)wps.count]
                       style:UIAlertActionStyleDefault
                     handler:^(UIAlertAction *a) {
@@ -622,7 +622,7 @@ static NSString * const kTBLocSimTargetedAppsKey = @"TBLocSimTargetedApps";
                                            style:UIAlertActionStyleDefault
                                          handler:^(UIAlertAction *a) {
         NSString *n = ac.textFields.firstObject.text;
-        if (n.length == 0) n = @"Unnamed";
+        if (n.length == 0) n = TBL(@"Unnamed");
         onName(n);
     }]];
     [self presentViewController:ac animated:YES completion:nil];

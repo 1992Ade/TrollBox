@@ -1,4 +1,5 @@
 #import "TFInjector.h"
+#import "TBL10n.h"
 #import "TFMachO.h"
 #import "TFCodesign.h"
 #import "TFDebExtractor.h"
@@ -32,7 +33,7 @@ static NSString * const kInjectedRegistryKey = @"TBTweaksInjectedDylibs";
 
 static NSError *TIErr(NSString *msg) {
     return [NSError errorWithDomain:@"TFInjector" code:1
-                            userInfo:@{NSLocalizedDescriptionKey: msg ?: @"error"}];
+                            userInfo:@{NSLocalizedDescriptionKey: msg ? TBL(msg) : @"error"}];
 }
 
 // Our own registry (what we injected) merged with the live Mach-O LC_LOAD_DYLIB
@@ -174,10 +175,9 @@ static NSString *tfPersistDir(NSString *bundleId, NSString *leaf) {
 
     if (![TFMachO isEncryptedMachOAtPath:execPath]) return execPath;
 
-    if (err) *err = TIErr(@"Aucun Mach-O éligible : l'exécutable principal est "
-        @"chiffré (DRM App Store) et aucun framework non chiffré n'a été trouvé "
-        @"dans Frameworks/. Réinstalle l'app depuis l'App Store (évite Asspp / "
-        @"NoAppThinning).");
+    if (err) *err = TIErr(@"No eligible Mach-O: the main executable is encrypted (App Store "
+        @"DRM) and no unencrypted framework was found in Frameworks/. Reinstall "
+        @"the app from the App Store (avoid Asspp / NoAppThinning).");
     return nil;
 }
 
