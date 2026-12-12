@@ -130,8 +130,11 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
     });
 }
 
-// Local needs the jailbreak service: explain, offer to install it.
-- (void)presentServiceRequired {
+// Local needs the jailbreak service: explain, offer to install it. Detection
+// can be wrong, so it never hard-blocks: "Continue anyway" runs `proceed`.
+- (void)presentServiceRequired { [self presentServiceRequiredThen:nil]; }
+
+- (void)presentServiceRequiredThen:(void (^)(void))proceed {
     UIAlertController *ac = [UIAlertController
         alertControllerWithTitle:TBL(@"Jailbreak service required")
                          message:TBL(@"The local list only works with TrollBox's jailbreak service (iOS 15 or later), which keeps it running when TrollBox is closed. Install the service, then turn Local on. Without a jailbreak, use GitHub.")
@@ -141,6 +144,11 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
         [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Install the service")
                                                style:UIAlertActionStyleDefault
                                              handler:^(UIAlertAction *a) { [self offerJailbreakService:nil]; }]];
+    }
+    if (proceed) {
+        [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Service is installed — continue")
+                                               style:UIAlertActionStyleDefault
+                                             handler:^(UIAlertAction *a) { proceed(); }]];
     }
     [self presentViewController:ac animated:YES completion:nil];
 }
@@ -540,8 +548,7 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
             [self alert:TBL(@"Jailbreak service required") message:TBL(@"iOS 15 or later required.")];
             return;
         }
-        [self probeService:^(BOOL up) {
-            if (!up) { [self presentServiceRequired]; return; }
+        void (^enable)(void) = ^{
             sw.on = YES;
             [[NSUserDefaults standardUserDefaults] setBool:YES forKey:kABSourceLocalKey];
             [self.tableView reloadData];
@@ -549,6 +556,10 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
                 [self alert:TBL(@"Re-install the profile")
                     message:TBL(@"The installed profile still points to the previous source. Tap Install profile to switch.")];
             }
+        };
+        [self probeService:^(BOOL up) {
+            if (!up) { [self presentServiceRequiredThen:enable]; return; }
+            enable();
         }];
         return;
     }
@@ -739,7 +750,7 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
 // list (with its build date). Then make sure the local server is up.
 - (void)prepareLocalThenInstall {
     [self probeService:^(BOOL up) {
-        if (!up) { [self presentServiceRequired]; return; }
+        if (!up) { [self presentServiceRequiredThen:^{ [self refreshThenInstallLocal]; }]; return; }
         [self refreshThenInstallLocal];
     }];
 }

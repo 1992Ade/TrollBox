@@ -27,6 +27,14 @@
 - Status line: *jailbreak service running* / *local list inactive (service
   not running)*; the service row shows *installed and running*. Source and
   profile footers rewritten, all 8 languages.
+- Service detection fixed: TrollBox read the `/ping` answer with a single
+  `recv()`, which could return only the HTTP headers (the service sent the
+  body in a second write) → "service not running" by mistake, blocking the
+  local toggle and the profile install. TrollBox now reads until the
+  connection closes and retries 3 times; the service sends `/ping` in one
+  write with a `Server: trollbox-pacd` header; and the "service required"
+  alert offers **Service is installed — continue**, so a wrong detection
+  never blocks the profile.
 - About and README: "no jailbreak required" corrected — everything is
   TrollStore except the optional local list of Ad Blocking (jailbreak,
   iOS 15+).

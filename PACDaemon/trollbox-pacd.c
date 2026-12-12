@@ -51,10 +51,16 @@ static void send_all(int fd, const char *p, size_t len) {
 
 static void respond(int fd, const char *status, const char *type,
                     const char *body, size_t len) {
-    char hdr[256];
+    char hdr[512];
     int n = snprintf(hdr, sizeof(hdr),
-        "HTTP/1.0 %s\r\nContent-Type: %s\r\nContent-Length: %zu\r\n"
+        "HTTP/1.0 %s\r\nServer: trollbox-pacd\r\nContent-Type: %s\r\nContent-Length: %zu\r\n"
         "Cache-Control: no-cache\r\nConnection: close\r\n\r\n", status, type, len);
+    // Small bodies (/ping) go out in the same write as the headers.
+    if (len && (size_t)n + len < sizeof(hdr)) {
+        memcpy(hdr + n, body, len);
+        send_all(fd, hdr, (size_t)n + len);
+        return;
+    }
     send_all(fd, hdr, (size_t)n);
     if (len) send_all(fd, body, len);
 }

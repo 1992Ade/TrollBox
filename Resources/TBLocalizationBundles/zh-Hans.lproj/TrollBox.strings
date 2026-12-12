@@ -760,3 +760,4 @@
 "Install the service" = "安装服务";
 "The list on GitHub can't be reached right now. Check your connection and try again." = "目前无法访问 GitHub 上的列表。请检查网络连接后重试。";
 "TrollBox is a re-bundle of various TrollStore utilities that work on iOS 14 to 16 and that I use daily on an iPhone SE 1st-gen. Other similar tools exist; these are the ones I use and judge useful and functional. Everything runs with TrollStore alone, with one optional exception: Ad Blocking's local list needs a jailbreak (iOS 15 or later) and TrollBox's jailbreak service — without a jailbreak, Ad Blocking uses the GitHub list." = "TrollBox 汇集了多个在 iOS 14 到 16 上可用、我每天在第一代 iPhone SE 上使用的 TrollStore 工具。还有其他类似工具；这些是我在用、并认为实用可靠的。所有功能只需 TrollStore 即可运行，只有一个可选的例外：广告拦截的本地列表需要越狱（iOS 15 或更高版本）以及 TrollBox 的越狱服务——未越狱时，广告拦截使用 GitHub 列表。";
+"Service is installed — continue" = "服务已安装——继续";

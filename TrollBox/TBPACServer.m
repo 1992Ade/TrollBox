@@ -20,11 +20,13 @@ const uint16_t kABLocalPACPort = 47321;
     return [[[NSBundle mainBundle] bundlePath] stringByAppendingPathComponent:@"AdBlock/PAC"];
 }
 
-// Tiny blocking HTTP GET to 127.0.0.1:47321 with a 1 s timeout.
+// Tiny blocking HTTP GET to 127.0.0.1:47321. Reads until the server closes
+// the connection: the service sends headers and body in separate writes, so
+// a single recv() could return only the headers (→ false "not running").
 + (NSString *)request:(NSString *)path {
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) return nil;
-    struct timeval tv = { .tv_sec = 1, .tv_usec = 0 };
+    struct timeval tv = { .tv_sec = 2, .tv_usec = 0 };
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
     setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
     int one = 1;
@@ -37,17 +39,29 @@ const uint16_t kABLocalPACPort = 47321;
     NSString *req = [NSString stringWithFormat:@"GET %@ HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n", path];
     const char *r = req.UTF8String;
     send(fd, r, strlen(r), 0);
-    char buf[512];
-    ssize_t n = recv(fd, buf, sizeof(buf) - 1, 0);
+    char buf[1024];
+    size_t got = 0;
+    while (got < sizeof(buf) - 1) {
+        ssize_t n = recv(fd, buf + got, sizeof(buf) - 1 - got, 0);
+        if (n <= 0) break;
+        got += (size_t)n;
+    }
     close(fd);
-    if (n <= 0) return nil;
-    buf[n] = 0;
-    return [NSString stringWithUTF8String:buf];
+    if (got == 0) return nil;
+    buf[got] = 0;
+    return [[NSString alloc] initWithBytes:buf length:got encoding:NSUTF8StringEncoding]
+        ?: [[NSString alloc] initWithBytes:buf length:got encoding:NSISOLatin1StringEncoding];
 }
 
 + (BOOL)isServiceRunning {
-    NSString *resp = [self request:@"/ping"];
-    return [resp containsString:@"200"] && [resp containsString:@"trollbox-pacd"];
+    // Up to 3 tries: a busy daemon or a slow first connection must not
+    // read as "service missing".
+    for (int i = 0; i < 3; i++) {
+        NSString *resp = [self request:@"/ping"];
+        if ([resp containsString:@"200"] && [resp containsString:@"trollbox-pacd"]) return YES;
+        usleep(300 * 1000);
+    }
+    return NO;
 }
 
 + (BOOL)serviceSupported {
