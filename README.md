@@ -8,24 +8,28 @@ on iOS 15.8.8). Other similar tools exist, but these are the ones I actually
 use; rather than switching between ten apps I put mine under one icon.
 Install once, pick what you need from the home grid.
 
-**No jailbreak required — TrollStore is all you need.** Everything in TrollBox
-runs under TrollStore alone. The couple of things that genuinely need a
-jailbreak (modifying SpringBoard or the render server) are **not** shipped in
-the app — where a jailbreak tweak is the right tool, this README points you to
-an existing, maintained one you install through your package manager (Sileo /
-Zebra). See **Jailbreak alternatives** below.
+**TrollStore is all you need — with one optional exception.** Every section
+runs under TrollStore alone. The only part that needs a jailbreak is the
+**local list of Ad Blocking**: it is served by a small TrollBox jailbreak
+service (iOS 15+, installed from the app through Sileo / Zebra). Without a
+jailbreak, Ad Blocking simply uses the GitHub list. Other things that
+genuinely need a jailbreak (modifying SpringBoard or the render server) are
+**not** shipped — this README points you to an existing, maintained tweak you
+install through your package manager instead. See **Jailbreak alternatives**
+below.
 
 **Compatibility**: iOS 14.0 - 16.6.1, any device TrollStore runs on. LocSim's
 Andromeda screen needs iOS 15+ (iOS 14 gets the older built-in LocSim).
+Ad Blocking's local list needs a jailbroken iOS 15+ (rootless or roothide).
 
 **Latest release**: [github.com/1992Ade/TrollBox/releases/latest](https://github.com/1992Ade/TrollBox/releases/latest)
 
-## What's inside (all TrollStore, no jailbreak)
+## What's inside (TrollStore — one optional jailbreak part)
 
 | Section | What it does |
 |---|---|
 | LocSim | Spoof a fixed GPS location (Andromeda's LocSim, simplified) |
-| Ad Blocking | PAC ad-block profile from StevenBlack hosts (MYbloXX) — GitHub list; local list via an optional jailbreak service (iOS 15+) |
+| Ad Blocking | PAC ad-block profile from StevenBlack hosts (MYbloXX) — GitHub list (TrollStore); local list **jailbreak only** (iOS 15+, TrollBox service) |
 | Reclaim Memory | Free RAM + delete logs/caches/orphan containers; widget's **Kill All** / **Clean up** |
 | AppRepack | Add an incompatible/removed app to your App Store purchases (MuffinStore) |
 | Badge Color | Recolor SpringBoard notification badges (Cowabunga's `.cpbitmap` method) |
@@ -38,9 +42,11 @@ Andromeda screen needs iOS 15+ (iOS 14 gets the older built-in LocSim).
 
 ## Jailbreak alternatives (not in the app)
 
-Two things genuinely need a jailbreak, so TrollBox doesn't ship them — if you
-have a jailbreak and want them, install an existing, maintained tweak through
-Sileo / Zebra instead:
+These genuinely need a jailbreak, so TrollBox doesn't ship them — if you have a
+jailbreak and want them, install an existing, maintained tweak through Sileo /
+Zebra instead. (The only jailbreak component TrollBox itself provides is the
+optional Ad Blocking service for the local list — see
+[Ad Blocking](#ad-blocking--mybloxx-mechanism-your-own-list).)
 
 > On a roothide jailbreak (Dopamine), most tweaks are distributed as rootful
 > packages and a **conversion/patcher step is mandatory** before they load —
@@ -151,7 +157,7 @@ a different address, which does require reinstalling the profile.
     iOS 15.8.8, even with TrollSpeed's jetsam tricks) and ads come back — so
     that in-app server was removed. Use GitHub.
 
-Refresh is **manual** — there's no background scheduler (a TrollStore app
+Refresh (local list) is **manual** — there's no background scheduler (a TrollStore app
 can't run reliable background timers on iOS). A refresh every week or two is
 plenty; even a months-old list still blocks the overwhelming majority (the
 original MYbloXX list worked for years). The section shows the date of the
@@ -160,8 +166,11 @@ list currently in use.
 Every profile has `ProxyPACFallbackAllowed`: if the list can't be fetched,
 the network keeps working (unfiltered) instead of being cut.
 
-Installing **always tries to refresh** the list from StevenBlack first; if
-that fails, TrollBox offers the **built-in list** (with its build date).
+In local mode, installing **always tries to refresh** the list from
+StevenBlack first; if that fails, TrollBox offers the **built-in list** (with
+its build date). It also refuses to install a local profile while the
+jailbreak service isn't running. In GitHub mode it checks that the list is
+online first.
 
 **Two strength modes** (segmented at the top of the section):
 
@@ -197,7 +206,8 @@ CI** and embedded in the app, so they open as profiles from Files (root of
 - **Add the widget** (top of the section): the steps to put the Home Screen
   widget (Kill All / Clean up) — iOS doesn't let an app add it itself.
 - **Clear All** (also the widget's *Kill All*): kills every app except
-  TrollBox and its local Ad Blocking server, deletes SpringBoard's saved
+  TrollBox (the Ad Blocking jailbreak service is a system daemon, not an
+  app — it's never touched), deletes SpringBoard's saved
   app-switcher list (`/var/mobile/Library/SpringBoard/RecentAppLayouts.pb.lzfse`)
   and restarts SpringBoard — so the app switcher comes back **empty**.
   System daemons are never touched.
@@ -318,8 +328,10 @@ hold two buttons on iOS 14-16.)
    reports the writable paths and section status if anything misbehaves.
 3. For Ad Blocking: tap the tile → **Spoof supervision** → pick a mode
    (Standard / No temptation) and the blocklist source → **Install profile**
-   (Safari or Files).
-4. Other sections work out of the box — no install step. A "close all" button
+   (Safari or Files). The source is **GitHub** without a jailbreak; **Local**
+   needs a jailbroken iOS 15+: first tap *Install the jailbreak service
+   (Sileo / Zebra)*, then turn Local on.
+4. Other sections work out of the box — no install step, no jailbreak. A "close all" button
    inside the App Switcher and screenshot-unprotection need a jailbreak tweak
    installed separately — see [Jailbreak alternatives](#jailbreak-alternatives-not-in-the-app).
 
