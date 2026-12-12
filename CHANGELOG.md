@@ -17,7 +17,8 @@
   refreshed (`/var/mobile/Documents/AdBlockPACs`), else the list shipped in
   the package. Built by CI as `trollbox-pacd_<ver>_iphoneos-arm64.deb`
   (rootless, `/var/jb`) and `…_iphoneos-arm64e.deb` (roothide, jbroot
-  paths); embedded in the app and attached to the release.
+  paths); embedded in the app and attached to the release. gzip-compressed:
+  Sileo/Zebra reject lzma/xz data (same lesson as ViPER iOS).
 - Status line: *jailbreak service running* / *temporary server (stops when
   you leave TrollBox)* / *stopped*. Source and profile footers rewritten,
   all 8 languages.

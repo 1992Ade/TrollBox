@@ -71,7 +71,8 @@ launchctl unload "$PL" >/dev/null 2>&1 || true
 exit 0
 EOF
   chmod 755 "$R/DEBIAN/postinst" "$R/DEBIAN/prerm"
-  dpkg-deb -Zxz --root-owner-group -b "$R" "$OUT/trollbox-pacd_${VER}_${ARCH}.deb"
+  # gzip: Sileo/Zebra refuse lzma/xz data.tar ("bad deb") — same fix as ViPER iOS v1.2.
+  dpkg-deb -Zgzip --root-owner-group -b "$R" "$OUT/trollbox-pacd_${VER}_${ARCH}.deb"
 }
 
 build "/var/jb" iphoneos-arm64  rootless
