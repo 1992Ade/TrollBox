@@ -1,6 +1,27 @@
 # Changelog
 
-## v2.2
+## v2.3
+
+### Ad Blocking — GitHub by default, local list through a jailbreak service
+- Tested on iOS 15.8.8: in pure TrollStore the local list server is a child
+  of TrollBox and iOS kills it as soon as you switch to another app (even
+  with TrollSpeed's full jetsam sequence) — ads come back. No TrollStore way
+  around it: only launchd can keep a process alive on its own.
+- **GitHub is now the default source** (only for users who never picked one).
+- **Local** is kept, labelled *needs a jailbreak (iOS 15+) to stay on*.
+  New row **Install the jailbreak service (Sileo / Zebra)**: hands the
+  embedded `.deb` to the package manager (rootless or roothide, picked in a
+  menu), like ViPER Player does for its tweak. Greyed out on iOS 14.
+- New package **trollbox-pacd** (`PACDaemon/`): a small C LaunchDaemon
+  (`KeepAlive`, root, 127.0.0.1:47321 only) serving the list TrollBox
+  refreshed (`/var/mobile/Documents/AdBlockPACs`), else the list shipped in
+  the package. Built by CI as `trollbox-pacd_<ver>_iphoneos-arm64.deb`
+  (rootless, `/var/jb`) and `…_iphoneos-arm64e.deb` (roothide, jbroot
+  paths); embedded in the app and attached to the release.
+- Status line: *jailbreak service running* / *temporary server (stops when
+  you leave TrollBox)* / *stopped*. Source and profile footers rewritten,
+  all 8 languages.
+
 
 ### Patch IPA (AppRepack) — now actually works under TrollStore
 - (Un)zip now goes through the system **libarchive** instead of `/usr/bin/zip`

@@ -117,6 +117,17 @@ jobs:
           mkdir -p MYbloXX/Profiles
           cp -f dist/mobileconfigs/*.mobileconfig MYbloXX/Profiles/
 
+      # ----- v2.3: jailbreak service (iOS 15+) -------------------------------
+      # trollbox-pacd LaunchDaemon, rootless + roothide .debs, carrying the
+      # freshly merged PACs. Embedded in the app (Ad Blocking hands them to
+      # Sileo/Zebra) and published on the release.
+      - name: Build Ad Blocking jailbreak service .debs
+        run: |
+          VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Info.plist)
+          PACDaemon/build-debs.sh "$VER" Resources/AdBlock/PAC dist/service
+          mkdir -p MYbloXX/Service
+          cp -f dist/service/*.deb MYbloXX/Service/
+
       - name: Build
         run: |
           export THEOS="$THEOS"
@@ -146,7 +157,7 @@ jobs:
           fi
           echo "== .app contents =="
           ls -la "$APP"
-          for d in AdBlock/PAC AdBlock/Profiles Frameworks/LocSimUI.dylib PlugIns/TrollBoxWidget.appex; do
+          for d in AdBlock/PAC AdBlock/Profiles AdBlock/Service Frameworks/LocSimUI.dylib PlugIns/TrollBoxWidget.appex; do
             if [ ! -e "$APP/$d" ]; then
               echo "ERROR: $d is missing from TrollBox.app"
               exit 1
@@ -224,6 +235,7 @@ jobs:
           # on-device server and are only embedded in the app.
           gh release create latest \
             $ASSETS \
+            dist/service/*.deb \
             dist/mobileconfigs/*-github.mobileconfig \
             Resources/AdBlock/PAC/*.pac \
             --repo "$REPO" \
@@ -242,6 +254,7 @@ jobs:
           ASSETS="dist/$TIPA_NAME"
           gh release create "$TAG" \
             $ASSETS \
+            dist/service/*.deb \
             dist/mobileconfigs/*-github.mobileconfig \
             Resources/AdBlock/PAC/*.pac \
             --repo "$REPO" \

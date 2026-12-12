@@ -54,6 +54,7 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
 // In-memory mirrors of the user allow / block lists (mutable host strings).
 @property (strong, nonatomic) NSMutableArray<NSString *> *allowList;
 @property (strong, nonatomic) NSMutableArray<NSString *> *blockList;
+@property (strong, nonatomic) UIDocumentInteractionController *debHandoff;
 @end
 
 @implementation ABMainViewController
@@ -65,7 +66,9 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
     // regardless of the app's build date. registerDefaults only sets this
     // for users who have never chosen a source, so existing installs keep
     // whatever they picked.
-    [[NSUserDefaults standardUserDefaults] registerDefaults:@{ kABSourceLocalKey: @YES }];
+    // v2.3: GitHub is now the default — the local list only stays up
+    // permanently with the jailbreak service (see TBPACServer.h).
+    [[NSUserDefaults standardUserDefaults] registerDefaults:@{ kABSourceLocalKey: @NO }];
 }
 
 - (instancetype)init {
@@ -170,7 +173,7 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
         case ABSecMode:      return 2;                          // Standard / No temptation
         case ABSecAllow:     return self.allowList.count + 1;   // +1 "Add"
         case ABSecBlock:     return self.blockList.count + 1;   // +1 "Add"
-        case ABSecSource:    return 1;
+        case ABSecSource:    return [self isLocalSource] ? 2 : 1;   // + jailbreak service
         case ABSecSupervise: return 2;
         case ABSecProfile:   return 2;
         case ABSecMaint:     return 3;
@@ -205,13 +208,13 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
         return TBL(@"Domains here are always blocked, on top of the chosen level. Local mode only. Reinstall the profile after editing.");
     }
     if (s == ABSecSource) {
-        return TBL(@"The profile only stores the address of the blocklist (a PAC — a small proxy auto-config script iOS re-reads periodically); the list itself lives at that address.\n\nON — Local (recommended): TrollBox serves the list from this iPhone (127.0.0.1), nothing leaves the device. You keep it current yourself with Refresh below — it re-downloads StevenBlack and the new list is used right away, with no need to reinstall the profile. That's why local stays up to date whatever the app's age. Catch: the local server stops at every reboot, so open TrollBox once after restarting (until then the network runs unfiltered). If a refresh can't reach StevenBlack, the last list stays in use.\n\nOFF — GitHub: iOS reads the PAC straight from TrollBox's GitHub release, so the profile depends on that repo staying online and the list is only as fresh as the last release. Always reachable, no on-device server; GitHub only sees your IP when iOS fetches the list.\n\nChanging the source (or the level) re-reads a different address, so it requires reinstalling the profile.");
+        return TBL(@"The profile only stores the address of the blocklist (a PAC — a small proxy auto-config script iOS re-reads periodically); the list itself lives at that address.\n\nOFF — GitHub (default): iOS reads the PAC straight from TrollBox's GitHub release. Works without a jailbreak, whether TrollBox is open or not; the list is as fresh as the last release. GitHub only sees your IP when iOS fetches the list, never the sites you visit.\n\nON — Local: the list is served from this iPhone (127.0.0.1); you keep it current with Refresh below and can add your own allowed / blocked domains. To keep working when TrollBox is closed, local needs a jailbreak (iOS 15 or later): install the jailbreak service above with Sileo or Zebra. Without it, iOS stops TrollBox's server as soon as you leave the app and ads come back — use GitHub instead.\n\nChanging the source (or the level) re-reads a different address, so it requires reinstalling the profile.");
     }
     if (s == ABSecSupervise) {
         return TBL(@"iOS only accepts the Global HTTP Proxy payload on a supervised device. TrollBox spoofs supervision (same mechanism as the Supervise section).");
     }
     if (s == ABSecProfile) {
-        return TBL(@"Installing or removing the profile only takes effect after you restart your iPhone (same as MYbloXX). In local mode, open TrollBox once after the restart to relaunch the list server.");
+        return TBL(@"Installing or removing the profile only takes effect after you restart your iPhone (same as MYbloXX). In local mode, the jailbreak service starts again on its own once you re-jailbreak after the restart.");
     }
     if (s == ABSecMaint) {
         return TBL(@"Refresh is manual: it downloads the latest StevenBlack list and rebuilds the local list, used right away in local mode. Installing the profile also tries a refresh first. A refresh every week or two keeps the list fresh; even months-old lists still block the vast majority. If the download fails, the last list stays in use.");
@@ -231,9 +234,11 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
         cell.textLabel.text = installed ? TBL(@"✅ Profile installed") : TBL(@"❌ No profile installed");
         NSString *listLine = TBLF(@"List from %@", [self effectiveListDate]);
         if (installed && [self isLocalSource]) {
-            BOOL up = [TBPACServer isRunning];
-            cell.detailTextLabel.text = [NSString stringWithFormat:@"%@\n%@\n%@", [self currentConfigurationSummary], listLine,
-                up ? TBL(@"Local list server running") : TBL(@"⚠️ Local list server stopped — reopen this screen to restart it")];
+            NSInteger st = [TBPACServer serverState];
+            NSString *srv = st == 2 ? TBL(@"Local list: jailbreak service running (always on)")
+                          : st == 1 ? TBL(@"⚠️ Local list: temporary server — stops when you leave TrollBox. Install the jailbreak service or switch to GitHub.")
+                                    : TBL(@"⚠️ Local list server stopped — reopen this screen to restart it");
+            cell.detailTextLabel.text = [NSString stringWithFormat:@"%@\n%@\n%@", [self currentConfigurationSummary], listLine, srv];
         } else if (installed) {
             cell.detailTextLabel.text = [NSString stringWithFormat:@"%@\n%@", [self currentConfigurationSummary], listLine];
         } else {
@@ -276,6 +281,15 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
             cell.textLabel.text = TBL(@"＋ Add blocked domain");
             cell.textLabel.textColor = [UIColor systemBlueColor];
         }
+
+    } else if (ip.section == ABSecSource && ip.row == 1) {
+        BOOL ios15 = [[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:
+                      (NSOperatingSystemVersion){15, 0, 0}];
+        cell.textLabel.text = TBL(@"Install the jailbreak service (Sileo / Zebra)");
+        cell.textLabel.textColor = ios15 ? [UIColor systemBlueColor] : [UIColor systemGrayColor];
+        cell.detailTextLabel.text = ios15 ? TBL(@"Keeps the local list running when TrollBox is closed.")
+                                          : TBL(@"iOS 15 or later required.");
+        cell.selectionStyle = ios15 ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
 
     } else if (ip.section == ABSecSource) {
         cell.textLabel.text = TBL(@"Local list (on this iPhone)");
@@ -353,6 +367,48 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
         [self doRemoveProfile];
     } else if (ip.section == ABSecMaint && ip.row == 2) {
         [self doRefreshStevenBlackThen:nil];
+    } else if (ip.section == ABSecSource && ip.row == 1) {
+        [self offerJailbreakService:[tv cellForRowAtIndexPath:ip]];
+    }
+}
+
+#pragma mark - Jailbreak service (v2.3)
+
+// Like ViPER Player: hand the embedded .deb to Sileo / Zebra via "Open in…".
+- (void)offerJailbreakService:(UITableViewCell *)cell {
+    if (![[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:(NSOperatingSystemVersion){15, 0, 0}]) return;
+    UIAlertController *ac = [UIAlertController
+        alertControllerWithTitle:TBL(@"Jailbreak service")
+                         message:TBL(@"Which kind of jailbreak? (iOS 15 or later)")
+                  preferredStyle:UIAlertControllerStyleActionSheet];
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Rootless (Dopamine, palera1n…)")
+                                           style:UIAlertActionStyleDefault
+                                         handler:^(UIAlertAction *a) { [self handOffServiceDeb:NO from:cell]; }]];
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"roothide (Dopamine-roothide…)")
+                                           style:UIAlertActionStyleDefault
+                                         handler:^(UIAlertAction *a) { [self handOffServiceDeb:YES from:cell]; }]];
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    ac.popoverPresentationController.sourceView = cell ?: self.view;
+    ac.popoverPresentationController.sourceRect = cell ? cell.bounds : self.view.bounds;
+    [self presentViewController:ac animated:YES completion:nil];
+}
+
+- (void)handOffServiceDeb:(BOOL)roothide from:(UITableViewCell *)cell {
+    NSString *src = [TBPACServer serviceDebPathForRoothide:roothide];
+    if (!src) {
+        [self alert:TBL(@"Package missing")
+            message:TBL(@"This build doesn't contain the service package. Download it from the TrollBox GitHub release instead.")];
+        return;
+    }
+    // Copy out of the bundle so the receiving app gets a plain, readable file.
+    NSString *dst = [NSTemporaryDirectory() stringByAppendingPathComponent:src.lastPathComponent];
+    [[NSFileManager defaultManager] removeItemAtPath:dst error:nil];
+    [[NSFileManager defaultManager] copyItemAtPath:src toPath:dst error:nil];
+    self.debHandoff = [UIDocumentInteractionController interactionControllerWithURL:[NSURL fileURLWithPath:dst]];
+    UIView *v = cell ?: self.view;
+    if (![self.debHandoff presentOpenInMenuFromRect:v.bounds inView:v animated:YES]) {
+        [self alert:TBL(@"No package manager")
+            message:TBL(@"No app can open .deb files. Install Sileo or Zebra from your jailbreak first.")];
     }
 }
 

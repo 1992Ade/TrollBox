@@ -75,6 +75,28 @@ extern int posix_spawnattr_set_persona_gid_np(const posix_spawnattr_t *__restric
     return [resp containsString:@"200"] && [resp containsString:@"trollbox-pac"];
 }
 
++ (NSInteger)serverState {
+    NSString *resp = [self request:@"/ping"];
+    if (![resp containsString:@"200"]) return 0;
+    if ([resp containsString:@"trollbox-pacd"]) return 2;
+    return [resp containsString:@"trollbox-pac"] ? 1 : 0;
+}
+
++ (BOOL)isServiceRunning {
+    NSString *resp = [self request:@"/ping"];
+    return [resp containsString:@"200"] && [resp containsString:@"trollbox-pacd"];
+}
+
++ (NSString *)serviceDebPathForRoothide:(BOOL)roothide {
+    NSString *dir = [[[NSBundle mainBundle] bundlePath] stringByAppendingPathComponent:@"AdBlock/Service"];
+    NSString *suffix = roothide ? @"_iphoneos-arm64e.deb" : @"_iphoneos-arm64.deb";
+    for (NSString *f in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir error:nil]) {
+        if ([f hasPrefix:@"trollbox-pacd_"] && [f hasSuffix:suffix])
+            return [dir stringByAppendingPathComponent:f];
+    }
+    return nil;
+}
+
 + (void)stop {
     [self request:@"/quit"];
 }

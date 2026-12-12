@@ -26,6 +26,19 @@ extern const uint16_t kABLocalPACPort;   // 47321 — keep in sync with generate
 + (BOOL)ensureRunning;
 // Ask the running server to exit.
 + (void)stop;
+// v2.3: on a jailbroken iPhone (iOS 15+) the same list is served by the
+// trollbox-pacd LaunchDaemon (.deb embedded in AdBlock/Service, handed to
+// Sileo/Zebra). launchd keeps it alive; without it, the in-app server below
+// only lives while TrollBox is in the foreground.
+
+// One /ping: 0 = nothing answers, 1 = TrollBox's temporary in-app server,
+// 2 = the jailbreak service.
++ (NSInteger)serverState;
+// YES when the jailbreak service (trollbox-pacd) answers /ping.
++ (BOOL)isServiceRunning;
+// Path of the embedded service package (rootless or roothide flavour).
++ (NSString *)serviceDebPathForRoothide:(BOOL)roothide;
+
 // YES when http://127.0.0.1:47321/ping answers.
 + (BOOL)isRunning;
 

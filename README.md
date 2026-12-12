@@ -25,7 +25,7 @@ Andromeda screen needs iOS 15+ (iOS 14 gets the older built-in LocSim).
 | Section | What it does |
 |---|---|
 | LocSim | Spoof a fixed GPS location (Andromeda's LocSim, simplified) |
-| Ad Blocking | Local PAC ad-block profile from StevenBlack hosts (MYbloXX) |
+| Ad Blocking | PAC ad-block profile from StevenBlack hosts (MYbloXX) — GitHub list; local list via an optional jailbreak service (iOS 15+) |
 | Reclaim Memory | Free RAM + delete logs/caches/orphan containers; widget's **Kill All** / **Clean up** |
 | AppRepack | Add an incompatible/removed app to your App Store purchases (MuffinStore) |
 | Badge Color | Recolor SpringBoard notification badges (Cowabunga's `.cpbitmap` method) |
@@ -122,30 +122,33 @@ list can change under a profile that's already installed, as long as the
 address stays the same. Changing the **source** or the **filter** points at
 a different address, which does require reinstalling the profile.
 
-**Blocklist source** toggle — **Local is the default and the recommended
-mode**:
+**Blocklist source** toggle — **GitHub is the default** (since v2.3):
 
-- **Local** *(recommended)* — TrollBox serves the PAC itself on
-  `http://127.0.0.1:47321` from a small root process (survives closing
-  TrollBox and Clear All), reading the file fresh on every request. You
-  keep the list current with **Refresh** (below): it re-downloads StevenBlack,
-  rewrites the local PAC, and iOS picks it up on its next read — **no profile
-  reinstall**. This is why local stays up to date *regardless of how old the
-  app build is*; the bundled list is only a fallback. If a refresh can't
-  reach StevenBlack, the last list stays in use (TrollBox says so). The one
-  catch: the server **stops at every reboot**, so open TrollBox once after
-  restarting (until then the network runs unfiltered). The server raises
-  itself to iOS's highest memory-priority band so it isn't killed under
-  memory pressure, and TrollBox restarts it whenever the app comes back to
-  the foreground. iOS only accepts
-  `http(s)` PAC URLs — `data:`/`file://` are refused, hence the server.
-- **GitHub** — the profile points at the PAC attached to this repo's
-  `latest` release. iOS reads the PAC **straight from GitHub**, so the
-  installed profile *depends on this repository staying online*, and the
-  list is only as fresh as the last release (rebuilt with a fresh
-  StevenBlack list by every CI run). No on-device server, always reachable;
-  GitHub only sees your IP when iOS fetches the list, never MYbloXX's server.
-  To refresh in this mode you cut a new release (or switch to local).
+- **GitHub** *(default, no jailbreak needed)* — the profile points at the
+  PAC attached to this repo's `latest` release. iOS reads the PAC **straight
+  from GitHub**, whether TrollBox is open or not, so the installed profile
+  *depends on this repository staying online*, and the list is only as fresh
+  as the last release (rebuilt with a fresh StevenBlack list by every CI
+  run). GitHub only sees your IP when iOS fetches the list — never the sites
+  you visit, and MYbloXX's server is never contacted.
+- **Local** — **needs a jailbreak (iOS 15+) to stay on.** The PAC is served
+  from the iPhone on `http://127.0.0.1:47321`, read fresh on every request;
+  you keep it current with **Refresh** (below) and can add your own allowed /
+  blocked domains, with **no profile reinstall**. iOS only accepts `http(s)`
+  PAC URLs (`data:`/`file://` are refused), hence a server:
+  - **With a jailbreak (iOS 15+)**: install the **TrollBox Ad Blocking
+    service** — *Install the jailbreak service (Sileo / Zebra)* in the
+    section hands the `.deb` to your package manager (rootless:
+    `trollbox-pacd_<ver>_iphoneos-arm64.deb`; roothide:
+    `…_iphoneos-arm64e.deb`; both also on the release). It's a launchd
+    daemon (`KeepAlive`): it runs when TrollBox is closed, is restarted if it
+    stops, and starts again by itself when you re-jailbreak after a reboot.
+    It serves the list TrollBox refreshed, else the one shipped in the
+    package. The status line shows *jailbreak service running*.
+  - **Without a jailbreak**: TrollBox can only run a **temporary** server
+    while it's in the foreground — iOS kills it as soon as you switch apps
+    (tested on iOS 15.8.8, even with TrollSpeed's jetsam tricks), and ads
+    come back. The status line says *temporary server*. Use GitHub instead.
 
 Refresh is **manual** — there's no background scheduler (a TrollStore app
 can't run reliable background timers on iOS). A refresh every week or two is
@@ -187,7 +190,7 @@ CI** and embedded in the app, so they open as profiles from Files (root of
 
 > **Restart required.** Installing or removing the profile only takes
 > effect after you **restart the iPhone** — same as MYbloXX. In local mode,
-> open TrollBox once after that restart so the list server runs again.
+> the jailbreak service comes back by itself once you re-jailbreak.
 
 ### Reclaim Memory — cleanup + Clear All
 - **Add the widget** (top of the section): the steps to put the Home Screen
@@ -399,6 +402,7 @@ TrollBox/               app sources (Objective-C) — one *MainViewController pe
 LocSimUI/               Andromeda LocSim (SwiftUI, simplified) + TrollBox glue → LocSimUI.dylib
 TrollBoxWidget/         Home Screen widget (SwiftUI, WidgetKit)
 MYbloXX/                PACs, profile templates, StevenBlack merge + profile generator
+PACDaemon/              trollbox-pacd: local Ad Blocking list as a jailbreak LaunchDaemon (.debs, iOS 15+)
 Resources/              icons, bundled killall, TweakTools (TrollFools binaries), translations
 docs/                   notes
 ```
