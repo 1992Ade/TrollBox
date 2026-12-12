@@ -48,14 +48,16 @@ Sileo / Zebra instead:
 
 - **A "close all" button inside the native App Switcher.** TrollBox already
   frees RAM with the widget's **Kill All** (no jailbreak). If you specifically
-  want a button *in* the App Switcher, **killapps** (by SOPPPra) does exactly
-  that — and it clears the switcher **without a respring**, because it runs
-  inside SpringBoard and removes each card through SpringBoard's own
+  want a button *in* the App Switcher, **CloseAll** (by Ethan Whited,
+  package `com.nahtedetihw.closeall`) does exactly that — and it clears the
+  switcher **without a respring**, because it runs inside SpringBoard and
+  removes each card through SpringBoard's own
   `_deleteAppLayoutsMatchingBundleIdentifier:` (the same call the OS uses when
-  you flick a card away), then lets SpringBoard persist the empty list itself.
+  you flick a card away, so the apps are really closed, not just hidden).
   Our widget's Kill All has to SIGKILL SpringBoard to clear the cards because it
-  runs *outside* it. killapps keeps a per-app exclude list and skips whatever is
-  playing audio. Search for it in your package manager.
+  runs *outside* it. CloseAll lets you lock individual cards (padlock), keeps an
+  exclude list and skips whatever is playing audio. Search for it in your
+  package manager.
 - **Unprotecting screenshots / screen recording.** iOS exposes no public API to
   disable capture blocking, and it **cannot** be done under TrollStore: it is a
   live, in-memory patch of the render server (`backboardd`), which requires a
@@ -424,7 +426,7 @@ Short list; the in-app **About** screen has the per-project detail.
 | Project | For |
 |---|---|
 | [lessica/unseen](https://github.com/lessica/unseen) by Lessica / 82Flex (MIT) | Unprotecting screenshots / screen recording — the jailbreak tweak that does what *ClearShot* couldn't under TrollStore |
-| **killapps** by SOPPPra | A "close all apps" button inside the native App Switcher — clears the switcher without a respring |
+| **CloseAll** by Ethan Whited (`com.nahtedetihw.closeall`) | A "close all apps" button inside the native App Switcher — really closes the apps (SpringBoard's own swipe-away path) and clears the switcher without a respring; lockable cards, exclude list, skips Now Playing |
 | **SwipeDownScreenshot** by M | Take a screenshot by swiping down with two fingers from the status bar. The *three-finger-swipe* once credited is an Android LSPosed module ([hxreborn/three-finger-swipe](https://github.com/hxreborn/three-finger-swipe)), not iOS |
 | **HideScreenshotPreview** by Netskao | Save screenshots straight to Photos with no preview thumbnail and no delay (iOS 11–13; loads on iOS 15 via the roothide patcher) |
 | **Dock Controller** by Tomasz Poliszuk (open-source) | iPad-style floating dock, App Library / recents in the dock, dock in apps and the App Switcher |

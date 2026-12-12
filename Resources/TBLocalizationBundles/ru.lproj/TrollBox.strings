@@ -578,3 +578,19 @@
 "The screen restarts to restore the native resolution." = "Экран перезапускается, чтобы восстановить родное разрешение.";
 "Close all apps" = "Закрыть все приложения";
 "Jailbreak feature — inactive without a jailbreak. The badge number stays white." = "Функция джейлбрейка — неактивна без джейлбрейка. Цифра бейджа остаётся белой.";
+
+
+/* Reclaim Memory — target descriptions, Reclaim button, confirm / done pop-ups */
+"iOS collects crash diagnostics here but never deletes them." = "iOS сохраняет здесь диагностику сбоев, но никогда её не удаляет.";
+"Per-app crash .ips files piled up in DiagnosticReports." = "Отчёты о сбоях .ips по приложениям, скопившиеся в DiagnosticReports.";
+"Logs produced by the Feedback Assistant." = "Журналы Ассистента отзывов.";
+"Old /var/log/*.log.* files (needs root — works with setuid(0))." = "Старые файлы /var/log/*.log.* (нужен root — работает с setuid(0)).";
+"Data left behind by apps that have been uninstalled." = "Данные, оставшиеся от удалённых приложений.";
+"Library/Caches of every installed app — apps re-generate these transparently on next use." = "Library/Caches каждого установленного приложения — приложения сами создадут их заново при следующем запуске.";
+"tmp/ of every installed app (iOS is supposed to clean these on launch; it often doesn't)." = "tmp/ каждого установленного приложения (iOS должна очищать их при запуске, но часто этого не делает).";
+"System-wide Apple caches — safe subset only (skip Spotlight, Photo thumbnails, Messages)." = "Системные кэши Apple — только безопасная часть (без Spotlight, миниатюр Фото и Сообщений).";
+"WebKit / nsurlsessiond / Suggestions / CloudKit. Daemons re-build these automatically." = "WebKit / nsurlsessiond / Предложения / CloudKit. Демоны пересоздают их автоматически.";
+"Reclaim %@" = "Освободить %@";
+"About to delete %@ across %ld categories. Continue?" = "Будет удалено %@ в %ld категориях. Продолжить?";
+"Freed %@. Thanks for cleaning up." = "Освобождено %@. Спасибо за уборку.";
+"\n\n(%lu files couldn't be deleted — see About Device → Diagnostics.)" = "\n\n(Не удалось удалить файлов: %lu — см. Об устройстве → Диагностика.)";

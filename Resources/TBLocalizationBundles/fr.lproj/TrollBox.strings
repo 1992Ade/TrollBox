@@ -648,3 +648,19 @@ Changer la source (ou le niveau) relit une adresse différente, ce qui nécessit
 "injector" = "injecteur";
 "Jailbreak active, but no tweak injector found. Tweaks install but won't load — install ElleKit (or any tweak from Sileo / your package manager, which pulls it in), then re-open TrollBox." = "Jailbreak actif, mais aucun injecteur de tweaks trouvé. Les tweaks s'installent mais ne se chargent pas — installe ElleKit (ou n'importe quel tweak depuis Sileo / ton gestionnaire de paquets, qui l'embarque), puis rouvre TrollBox.";
 "You choose your jailbreak; Dopamine-roothide (github.com/roothide/Dopamine-roothide) is the one recommended for TrollStore devices. The tweak injector (ElleKit) comes in with your first Sileo tweak." = "Tu choisis ton jailbreak ; Dopamine-roothide (github.com/roothide/Dopamine-roothide) est celui recommandé pour les appareils TrollStore. L'injecteur de tweaks (ElleKit) arrive avec ton premier tweak Sileo.";
+
+
+/* Reclaim Memory — target descriptions, Reclaim button, confirm / done pop-ups */
+"iOS collects crash diagnostics here but never deletes them." = "iOS stocke ici les diagnostics de plantage mais ne les supprime jamais.";
+"Per-app crash .ips files piled up in DiagnosticReports." = "Rapports de plantage .ips par app accumulés dans DiagnosticReports.";
+"Logs produced by the Feedback Assistant." = "Journaux produits par l'Assistant d'évaluation (Feedback Assistant).";
+"Old /var/log/*.log.* files (needs root — works with setuid(0))." = "Anciens fichiers /var/log/*.log.* (nécessite root — fonctionne avec setuid(0)).";
+"Data left behind by apps that have been uninstalled." = "Données laissées par des apps désinstallées.";
+"Library/Caches of every installed app — apps re-generate these transparently on next use." = "Library/Caches de chaque app installée — les apps les régénèrent d'elles-mêmes à la prochaine utilisation.";
+"tmp/ of every installed app (iOS is supposed to clean these on launch; it often doesn't)." = "tmp/ de chaque app installée (iOS est censé les vider au lancement ; souvent il ne le fait pas).";
+"System-wide Apple caches — safe subset only (skip Spotlight, Photo thumbnails, Messages)." = "Caches Apple système — sous-ensemble sûr uniquement (Spotlight, miniatures Photos et Messages exclus).";
+"WebKit / nsurlsessiond / Suggestions / CloudKit. Daemons re-build these automatically." = "WebKit / nsurlsessiond / Suggestions / CloudKit. Les daemons les reconstruisent automatiquement.";
+"Reclaim %@" = "Libérer %@";
+"About to delete %@ across %ld categories. Continue?" = "%@ vont être supprimés dans %ld catégories. Continuer ?";
+"Freed %@. Thanks for cleaning up." = "%@ libérés. Merci pour le ménage.";
+"\n\n(%lu files couldn't be deleted — see About Device → Diagnostics.)" = "\n\n(%lu fichiers n'ont pas pu être supprimés — voir À propos de l'appareil → Diagnostic.)";

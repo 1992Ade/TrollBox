@@ -578,3 +578,19 @@
 "The screen restarts to restore the native resolution." = "屏幕重启以恢复原生分辨率。";
 "Close all apps" = "关闭所有应用";
 "Jailbreak feature — inactive without a jailbreak. The badge number stays white." = "越狱功能——没有越狱时不可用。角标数字保持白色。";
+
+
+/* Reclaim Memory — target descriptions, Reclaim button, confirm / done pop-ups */
+"iOS collects crash diagnostics here but never deletes them." = "iOS 会在此保存崩溃诊断信息，但从不删除。";
+"Per-app crash .ips files piled up in DiagnosticReports." = "DiagnosticReports 中堆积的各应用崩溃报告 (.ips)。";
+"Logs produced by the Feedback Assistant." = "反馈助理生成的日志。";
+"Old /var/log/*.log.* files (needs root — works with setuid(0))." = "旧的 /var/log/*.log.* 文件（需要 root — 可通过 setuid(0) 运行）。";
+"Data left behind by apps that have been uninstalled." = "已卸载应用遗留的数据。";
+"Library/Caches of every installed app — apps re-generate these transparently on next use." = "每个已安装应用的 Library/Caches — 应用下次使用时会自动重新生成。";
+"tmp/ of every installed app (iOS is supposed to clean these on launch; it often doesn't)." = "每个已安装应用的 tmp/（iOS 本应在启动时清理，但常常没有）。";
+"System-wide Apple caches — safe subset only (skip Spotlight, Photo thumbnails, Messages)." = "Apple 系统级缓存 — 仅限安全的部分（不含 Spotlight、照片缩略图、信息）。";
+"WebKit / nsurlsessiond / Suggestions / CloudKit. Daemons re-build these automatically." = "WebKit / nsurlsessiond / 建议 / CloudKit。守护进程会自动重建这些缓存。";
+"Reclaim %@" = "释放 %@";
+"About to delete %@ across %ld categories. Continue?" = "即将删除 %2$ld 个类别中的 %1$@。继续吗？";
+"Freed %@. Thanks for cleaning up." = "已释放 %@。感谢清理。";
+"\n\n(%lu files couldn't be deleted — see About Device → Diagnostics.)" = "\n\n（有 %lu 个文件无法删除 — 请查看 关于本机 → 诊断。）";

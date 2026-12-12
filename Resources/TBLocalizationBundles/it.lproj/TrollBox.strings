@@ -578,3 +578,19 @@
 "The screen restarts to restore the native resolution." = "Lo schermo si riavvia per ripristinare la risoluzione nativa.";
 "Close all apps" = "Chiudi tutte le app";
 "Jailbreak feature — inactive without a jailbreak. The badge number stays white." = "Funzione jailbreak — inattiva senza jailbreak. Il numero del badge resta bianco.";
+
+
+/* Reclaim Memory — target descriptions, Reclaim button, confirm / done pop-ups */
+"iOS collects crash diagnostics here but never deletes them." = "iOS salva qui le diagnostiche dei crash ma non le elimina mai.";
+"Per-app crash .ips files piled up in DiagnosticReports." = "Report di crash .ips per app accumulati in DiagnosticReports.";
+"Logs produced by the Feedback Assistant." = "Log prodotti da Feedback Assistant.";
+"Old /var/log/*.log.* files (needs root — works with setuid(0))." = "Vecchi file /var/log/*.log.* (richiede root — funziona con setuid(0)).";
+"Data left behind by apps that have been uninstalled." = "Dati lasciati da app disinstallate.";
+"Library/Caches of every installed app — apps re-generate these transparently on next use." = "Library/Caches di ogni app installata — le app le rigenerano da sole al prossimo utilizzo.";
+"tmp/ of every installed app (iOS is supposed to clean these on launch; it often doesn't)." = "tmp/ di ogni app installata (iOS dovrebbe svuotarle all'avvio; spesso non lo fa).";
+"System-wide Apple caches — safe subset only (skip Spotlight, Photo thumbnails, Messages)." = "Cache di sistema Apple — solo un sottoinsieme sicuro (esclusi Spotlight, miniature di Foto, Messaggi).";
+"WebKit / nsurlsessiond / Suggestions / CloudKit. Daemons re-build these automatically." = "WebKit / nsurlsessiond / Suggerimenti / CloudKit. I daemon le ricostruiscono automaticamente.";
+"Reclaim %@" = "Libera %@";
+"About to delete %@ across %ld categories. Continue?" = "Stai per eliminare %@ in %ld categorie. Continuare?";
+"Freed %@. Thanks for cleaning up." = "%@ liberati. Grazie per la pulizia.";
+"\n\n(%lu files couldn't be deleted — see About Device → Diagnostics.)" = "\n\n(%lu file non sono stati eliminati — vedi Info dispositivo → Diagnostica.)";

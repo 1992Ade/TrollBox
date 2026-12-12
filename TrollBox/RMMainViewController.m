@@ -79,7 +79,7 @@
 
     RMTarget *analytics = [RMTarget new];
     analytics.title = TBL(@"Analytics panics");
-    analytics.footer = @"iOS collects crash diagnostics here but never deletes them.";
+    analytics.footer = TBL(@"iOS collects crash diagnostics here but never deletes them.");
     analytics.directory = @"/private/var/mobile/Library/Logs/CrashReporter/Analytics";
     analytics.globPattern = @".synced";  // only *.synced files, iOS leaves these
     analytics.needsRoot = NO;
@@ -87,7 +87,7 @@
 
     RMTarget *crashes = [RMTarget new];
     crashes.title = TBL(@"Crash reports");
-    crashes.footer = @"Per-app crash .ips files piled up in DiagnosticReports.";
+    crashes.footer = TBL(@"Per-app crash .ips files piled up in DiagnosticReports.");
     crashes.directory = @"/private/var/mobile/Library/Logs/CrashReporter";
     crashes.globPattern = @".synced";
     crashes.needsRoot = NO;
@@ -95,7 +95,7 @@
 
     RMTarget *support = [RMTarget new];
     support.title = TBL(@"AppleSupport / Feedback logs");
-    support.footer = @"Logs produced by the Feedback Assistant.";
+    support.footer = TBL(@"Logs produced by the Feedback Assistant.");
     support.directory = @"/private/var/mobile/Library/Logs/AppleSupport";
     support.globPattern = nil;
     support.needsRoot = NO;
@@ -103,7 +103,7 @@
 
     RMTarget *sysLogs = [RMTarget new];
     sysLogs.title = TBL(@"Rotated system logs");
-    sysLogs.footer = @"Old /var/log/*.log.* files (needs root — works with setuid(0)).";
+    sysLogs.footer = TBL(@"Old /var/log/*.log.* files (needs root — works with setuid(0)).");
     sysLogs.directory = @"/private/var/log";
     sysLogs.globPattern = @".log.";  // only rotated ones
     sysLogs.needsRoot = YES;
@@ -111,7 +111,7 @@
 
     RMTarget *orphans = [RMTarget new];
     orphans.title = TBL(@"Orphaned app containers");
-    orphans.footer = @"Data left behind by apps that have been uninstalled.";
+    orphans.footer = TBL(@"Data left behind by apps that have been uninstalled.");
     orphans.directory = @"/private/var/mobile/Containers/Data/Application";
     orphans.globPattern = nil;
     orphans.needsRoot = NO;
@@ -123,8 +123,8 @@
 
     RMTarget *appCaches = [RMTarget new];
     appCaches.title = TBL(@"App caches");
-    appCaches.footer = @"Library/Caches of every installed app — apps "
-                        @"re-generate these transparently on next use.";
+    appCaches.footer = TBL(@"Library/Caches of every installed app — apps "
+                        @"re-generate these transparently on next use.");
     appCaches.directory = @"/private/var/mobile/Containers/Data/Application";
     appCaches.appSubpath = YES;
     appCaches.perAppRelative = @"Library/Caches";
@@ -132,8 +132,8 @@
 
     RMTarget *appTmp = [RMTarget new];
     appTmp.title = TBL(@"App tmp");
-    appTmp.footer = @"tmp/ of every installed app (iOS is supposed to clean "
-                     @"these on launch; it often doesn't).";
+    appTmp.footer = TBL(@"tmp/ of every installed app (iOS is supposed to clean "
+                     @"these on launch; it often doesn't).");
     appTmp.directory = @"/private/var/mobile/Containers/Data/Application";
     appTmp.appSubpath = YES;
     appTmp.perAppRelative = @"tmp";
@@ -143,8 +143,8 @@
 
     RMTarget *systemCaches = [RMTarget new];
     systemCaches.title = TBL(@"System caches");
-    systemCaches.footer = @"System-wide Apple caches — safe subset only "
-                           @"(skip Spotlight, Photo thumbnails, Messages).";
+    systemCaches.footer = TBL(@"System-wide Apple caches — safe subset only "
+                           @"(skip Spotlight, Photo thumbnails, Messages).");
     systemCaches.directory = @"/private/var/mobile/Library/Caches";
     systemCaches.whitelistSubdirs = YES;
     systemCaches.allowedSubdirs = @[
@@ -160,8 +160,8 @@
 
     RMTarget *daemonCaches = [RMTarget new];
     daemonCaches.title = TBL(@"Daemon caches (safe)");
-    daemonCaches.footer = @"WebKit / nsurlsessiond / Suggestions / CloudKit. "
-                           @"Daemons re-build these automatically.";
+    daemonCaches.footer = TBL(@"WebKit / nsurlsessiond / Suggestions / CloudKit. "
+                           @"Daemons re-build these automatically.");
     daemonCaches.directory = @"/private/var/mobile/Library/Caches";
     daemonCaches.whitelistSubdirs = YES;
     daemonCaches.allowedSubdirs = @[
@@ -276,7 +276,7 @@
 
     } else {
         cell.textLabel.text = self.scanned
-            ? [NSString stringWithFormat:@"Reclaim %@", [self humanBytes:[self selectedTotal]]]
+            ? TBLF(@"Reclaim %@", [self humanBytes:[self selectedTotal]])
             : TBL(@"Scan first");
         cell.textLabel.textColor = self.scanned
             ? [UIColor systemGreenColor] : [UIColor systemGrayColor];
@@ -469,10 +469,9 @@
 
 - (void)doReclaim {
     unsigned long long total = [self selectedTotal];
-    NSString *msg = [NSString stringWithFormat:
-        @"About to delete %@ across %ld categories. Continue?",
+    NSString *msg = TBLF(@"About to delete %@ across %ld categories. Continue?",
         [self humanBytes:total],
-        (long)[[self.targets valueForKeyPath:@"@sum.selected"] integerValue]];
+        (long)[[self.targets valueForKeyPath:@"@sum.selected"] integerValue]);
     UIAlertController *ac = [UIAlertController
         alertControllerWithTitle:TBL(@"Reclaim space")
                          message:msg
@@ -499,12 +498,12 @@
         t.scannedBytes = after;
     }
     [self.tableView reloadData];
-    NSString *msg = [NSString stringWithFormat:@"Freed %@. Thanks for cleaning up.",
-                     [self humanBytes:freed]];
+    NSString *msg = TBLF(@"Freed %@. Thanks for cleaning up.",
+                          [self humanBytes:freed]);
     if (failures > 0) {
-        msg = [msg stringByAppendingFormat:@"\n\n(%lu files couldn't be deleted — "
-                                             @"see About Device → Diagnostics.)",
-               (unsigned long)failures];
+        msg = [msg stringByAppendingString:
+               TBLF(@"\n\n(%lu files couldn't be deleted — see About Device → Diagnostics.)",
+                    (unsigned long)failures)];
     }
     [self alert:TBL(@"Done") message:msg];
 }

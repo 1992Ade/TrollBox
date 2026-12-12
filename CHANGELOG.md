@@ -30,10 +30,16 @@
 - Reclaim Memory and the Ad Blocking cache clear now use the bundled `rm` first
   (stock iOS has no `/bin/rm`), with `/bin/rm` only as a jailbreak fallback.
 - **About:** removed the hard-coded 80 pt gap above the first row.
+- **Reclaim Memory — translation completed:** each target's description, the
+  green "Reclaim <size>" button and the confirm / done pop-ups (including the
+  "files couldn't be deleted" note) were still hard-coded English; they now go
+  through TBL/TBLF and are translated in all 7 languages.
 
 ### README — jailbreak alternatives
-- **killapps** (SOPPPra) replaces CloseAll / KillBackground13 for the in-switcher
-  "close all" button (clears the switcher without a respring).
+- **CloseAll** (Ethan Whited, `com.nahtedetihw.closeall`) is the reference for
+  the in-switcher "close all" button — verified to really close the apps
+  (SpringBoard's own swipe-away call) and to clear the switcher without a
+  respring.
 - Added **SwipeDownScreenshot** (swipe down with two fingers *from the status
   bar*), **HideScreenshotPreview** (Netskao), and **Dock Controller** (Tomasz
   Poliszuk).
