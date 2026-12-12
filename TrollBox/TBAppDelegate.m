@@ -1,7 +1,6 @@
 #import "TBAppDelegate.h"
 #import "TBHomeViewController.h"
 #import "TBURLHandler.h"
-#import "TBPACServer.h"
 #import "TBTheme.h"
 #import "TBL10n.h"
 #import "TBAboutViewController.h"
@@ -40,14 +39,6 @@
     // the toggle is off.
     [TBURLHandler donateSiriShortcutsIfEnabled];
 
-    // 2.1.0 — Ad Blocking local list: the server doesn't survive a
-    // reboot, so (re)start it on every launch while the local source is on.
-    if ([[NSUserDefaults standardUserDefaults] boolForKey:@"TBABSourceLocal"]) {
-        dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-            [TBPACServer ensureRunning];
-        });
-    }
-
     // 2.1.0 — ResSetter: re-apply the chosen resolution after a reboot
     // (it is only ever written to /var/tmp, which iOS wipes at boot).
     [RSMainViewController reapplyResolutionAtLaunchIfNeeded];
@@ -78,16 +69,6 @@
         [nav pushViewController:[[TBAboutViewController alloc] init] animated:NO];
         self.window.rootViewController = nav;
     });
-}
-
-// 2.2 — Ad Blocking local list: also restart the server whenever TrollBox
-// comes back to the foreground, not only on a cold launch.
-- (void)applicationWillEnterForeground:(UIApplication *)application {
-    if ([[NSUserDefaults standardUserDefaults] boolForKey:@"TBABSourceLocal"]) {
-        dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-            [TBPACServer ensureRunning];
-        });
-    }
 }
 
 // Scheme handler for when the app is already running (widget / Siri).

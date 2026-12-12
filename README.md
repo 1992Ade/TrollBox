@@ -131,7 +131,8 @@ a different address, which does require reinstalling the profile.
   as the last release (rebuilt with a fresh StevenBlack list by every CI
   run). GitHub only sees your IP when iOS fetches the list — never the sites
   you visit, and MYbloXX's server is never contacted.
-- **Local** — **needs a jailbreak (iOS 15+) to stay on.** The PAC is served
+- **Local** — **needs a jailbreak (iOS 15+) and TrollBox's jailbreak
+  service; it can't be turned on without them.** The PAC is served
   from the iPhone on `http://127.0.0.1:47321`, read fresh on every request;
   you keep it current with **Refresh** (below) and can add your own allowed /
   blocked domains, with **no profile reinstall**. iOS only accepts `http(s)`
@@ -145,10 +146,10 @@ a different address, which does require reinstalling the profile.
     stops, and starts again by itself when you re-jailbreak after a reboot.
     It serves the list TrollBox refreshed, else the one shipped in the
     package. The status line shows *jailbreak service running*.
-  - **Without a jailbreak**: TrollBox can only run a **temporary** server
-    while it's in the foreground — iOS kills it as soon as you switch apps
-    (tested on iOS 15.8.8, even with TrollSpeed's jetsam tricks), and ads
-    come back. The status line says *temporary server*. Use GitHub instead.
+  - **Without a jailbreak**: no local mode. Up to v2.2 TrollBox ran the
+    server itself, but iOS kills it as soon as you switch apps (tested on
+    iOS 15.8.8, even with TrollSpeed's jetsam tricks) and ads come back — so
+    that in-app server was removed. Use GitHub.
 
 Refresh is **manual** — there's no background scheduler (a TrollStore app
 can't run reliable background timers on iOS). A refresh every week or two is

@@ -55,6 +55,8 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
 @property (strong, nonatomic) NSMutableArray<NSString *> *allowList;
 @property (strong, nonatomic) NSMutableArray<NSString *> *blockList;
 @property (strong, nonatomic) UIDocumentInteractionController *debHandoff;
+// Last /ping result of the jailbreak service (probed off the main thread).
+@property (assign, nonatomic) BOOL serviceUp;
 @end
 
 @implementation ABMainViewController
@@ -92,6 +94,8 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
     self.localSourceSwitch = [self switchOn:[d boolForKey:kABSourceLocalKey]];
     [self.localSourceSwitch addTarget:self action:@selector(didToggleSource:)
                      forControlEvents:UIControlEventValueChanged];
+    // v2.3: local = jailbreak service only (iOS 15+).
+    self.localSourceSwitch.enabled = [TBPACServer serviceSupported] || self.localSourceSwitch.on;
     [self.superviseSwitch addTarget:self action:@selector(didToggleSupervise:)
                    forControlEvents:UIControlEventValueChanged];
 }
@@ -110,14 +114,35 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
     self.superviseSwitch.on = [TBSupervisionManager isSupervised];
     [TBTheme applyToViewController:self];
     self.tableView.backgroundColor = [TBTheme background];
-    // Local source: restart the on-device server if iOS stopped it.
-    if ([self isLocalSource] && [self isProfileInstalled]) {
-        dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-            [TBPACServer ensureRunning];
-            dispatch_async(dispatch_get_main_queue(), ^{ [self.tableView reloadData]; });
-        });
-    }
     [self.tableView reloadData];
+    [self probeService:nil];
+}
+
+// Pings the jailbreak service off the main thread, then refreshes the table.
+- (void)probeService:(void (^)(BOOL up))done {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        BOOL up = [TBPACServer isServiceRunning];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self.serviceUp = up;
+            [self.tableView reloadData];
+            if (done) done(up);
+        });
+    });
+}
+
+// Local needs the jailbreak service: explain, offer to install it.
+- (void)presentServiceRequired {
+    UIAlertController *ac = [UIAlertController
+        alertControllerWithTitle:TBL(@"Jailbreak service required")
+                         message:TBL(@"The local list only works with TrollBox's jailbreak service (iOS 15 or later), which keeps it running when TrollBox is closed. Install the service, then turn Local on. Without a jailbreak, use GitHub.")
+                  preferredStyle:UIAlertControllerStyleAlert];
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    if ([TBPACServer serviceSupported]) {
+        [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Install the service")
+                                               style:UIAlertActionStyleDefault
+                                             handler:^(UIAlertAction *a) { [self offerJailbreakService:nil]; }]];
+    }
+    [self presentViewController:ac animated:YES completion:nil];
 }
 
 - (BOOL)isLocalSource {
@@ -173,7 +198,7 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
         case ABSecMode:      return 2;                          // Standard / No temptation
         case ABSecAllow:     return self.allowList.count + 1;   // +1 "Add"
         case ABSecBlock:     return self.blockList.count + 1;   // +1 "Add"
-        case ABSecSource:    return [self isLocalSource] ? 2 : 1;   // + jailbreak service
+        case ABSecSource:    return 2;                          // Local toggle + jailbreak service
         case ABSecSupervise: return 2;
         case ABSecProfile:   return 2;
         case ABSecMaint:     return 3;
@@ -208,7 +233,7 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
         return TBL(@"Domains here are always blocked, on top of the chosen level. Local mode only. Reinstall the profile after editing.");
     }
     if (s == ABSecSource) {
-        return TBL(@"The profile only stores the address of the blocklist (a PAC — a small proxy auto-config script iOS re-reads periodically); the list itself lives at that address.\n\nOFF — GitHub (default): iOS reads the PAC straight from TrollBox's GitHub release. Works without a jailbreak, whether TrollBox is open or not; the list is as fresh as the last release. GitHub only sees your IP when iOS fetches the list, never the sites you visit.\n\nON — Local: the list is served from this iPhone (127.0.0.1); you keep it current with Refresh below and can add your own allowed / blocked domains. To keep working when TrollBox is closed, local needs a jailbreak (iOS 15 or later): install the jailbreak service above with Sileo or Zebra. Without it, iOS stops TrollBox's server as soon as you leave the app and ads come back — use GitHub instead.\n\nChanging the source (or the level) re-reads a different address, so it requires reinstalling the profile.");
+        return TBL(@"The profile only stores the address of the blocklist (a PAC — a small proxy auto-config script iOS re-reads periodically); the list itself lives at that address.\n\nOFF — GitHub (default): iOS reads the PAC straight from TrollBox's GitHub release. Works without a jailbreak, whether TrollBox is open or not; the list is as fresh as the last release. GitHub only sees your IP when iOS fetches the list, never the sites you visit.\n\nON — Local: the list is served from this iPhone (127.0.0.1); you keep it current with Refresh below and can add your own allowed / blocked domains. To keep working when TrollBox is closed, local needs a jailbreak (iOS 15 or later): install the jailbreak service above with Sileo or Zebra. Local can't be turned on without it — without a jailbreak, use GitHub.\n\nChanging the source (or the level) re-reads a different address, so it requires reinstalling the profile.");
     }
     if (s == ABSecSupervise) {
         return TBL(@"iOS only accepts the Global HTTP Proxy payload on a supervised device. TrollBox spoofs supervision (same mechanism as the Supervise section).");
@@ -234,10 +259,9 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
         cell.textLabel.text = installed ? TBL(@"✅ Profile installed") : TBL(@"❌ No profile installed");
         NSString *listLine = TBLF(@"List from %@", [self effectiveListDate]);
         if (installed && [self isLocalSource]) {
-            NSInteger st = [TBPACServer serverState];
-            NSString *srv = st == 2 ? TBL(@"Local list: jailbreak service running (always on)")
-                          : st == 1 ? TBL(@"⚠️ Local list: temporary server — stops when you leave TrollBox. Install the jailbreak service or switch to GitHub.")
-                                    : TBL(@"⚠️ Local list server stopped — reopen this screen to restart it");
+            NSString *srv = self.serviceUp
+                ? TBL(@"Local list: jailbreak service running (always on)")
+                : TBL(@"⚠️ Local list inactive: the jailbreak service isn't running. Install it below (iOS 15+ jailbreak) or switch to GitHub.");
             cell.detailTextLabel.text = [NSString stringWithFormat:@"%@\n%@\n%@", [self currentConfigurationSummary], listLine, srv];
         } else if (installed) {
             cell.detailTextLabel.text = [NSString stringWithFormat:@"%@\n%@", [self currentConfigurationSummary], listLine];
@@ -283,12 +307,12 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
         }
 
     } else if (ip.section == ABSecSource && ip.row == 1) {
-        BOOL ios15 = [[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:
-                      (NSOperatingSystemVersion){15, 0, 0}];
+        BOOL ios15 = [TBPACServer serviceSupported];
         cell.textLabel.text = TBL(@"Install the jailbreak service (Sileo / Zebra)");
         cell.textLabel.textColor = ios15 ? [UIColor systemBlueColor] : [UIColor systemGrayColor];
-        cell.detailTextLabel.text = ios15 ? TBL(@"Keeps the local list running when TrollBox is closed.")
-                                          : TBL(@"iOS 15 or later required.");
+        cell.detailTextLabel.text = !ios15 ? TBL(@"iOS 15 or later required.")
+            : self.serviceUp ? TBL(@"✅ Installed and running.")
+                             : TBL(@"Required for the local list: keeps it running when TrollBox is closed.");
         cell.selectionStyle = ios15 ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
 
     } else if (ip.section == ABSecSource) {
@@ -508,7 +532,26 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
 - (void)didToggleSource:(UISwitch *)sw {
     [[NSUserDefaults standardUserDefaults] setBool:sw.on forKey:kABSourceLocalKey];
     [[NSUserDefaults standardUserDefaults] synchronize];
-    if (!sw.on) [TBPACServer stop];
+    if (sw.on) {
+        // v2.3: no local list without the jailbreak service.
+        [[NSUserDefaults standardUserDefaults] setBool:NO forKey:kABSourceLocalKey];
+        sw.on = NO;
+        if (![TBPACServer serviceSupported]) {
+            [self alert:TBL(@"Jailbreak service required") message:TBL(@"iOS 15 or later required.")];
+            return;
+        }
+        [self probeService:^(BOOL up) {
+            if (!up) { [self presentServiceRequired]; return; }
+            sw.on = YES;
+            [[NSUserDefaults standardUserDefaults] setBool:YES forKey:kABSourceLocalKey];
+            [self.tableView reloadData];
+            if ([self isProfileInstalled]) {
+                [self alert:TBL(@"Re-install the profile")
+                    message:TBL(@"The installed profile still points to the previous source. Tap Install profile to switch.")];
+            }
+        }];
+        return;
+    }
     [self.tableView reloadData];
     if ([self isProfileInstalled]) {
         [self alert:TBL(@"Re-install the profile")
@@ -695,20 +738,15 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
 // Local source: refresh the list first; if that fails, offer the built-in
 // list (with its build date). Then make sure the local server is up.
 - (void)prepareLocalThenInstall {
+    [self probeService:^(BOOL up) {
+        if (!up) { [self presentServiceRequired]; return; }
+        [self refreshThenInstallLocal];
+    }];
+}
+
+- (void)refreshThenInstallLocal {
     [self doRefreshStevenBlackThen:^(BOOL ok) {
-        void (^go)(void) = ^{
-            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-                BOOL up = [TBPACServer ensureRunning];
-                dispatch_async(dispatch_get_main_queue(), ^{
-                    if (!up) {
-                        [self alert:TBL(@"Local server failed")
-                            message:TBL(@"TrollBox couldn't start its local list server. Switch the blocklist source to GitHub, or try again.")];
-                        return;
-                    }
-                    [self chooseInstallRoute];
-                });
-            });
-        };
+        void (^go)(void) = ^{ [self chooseInstallRoute]; };
         if (ok) { go(); return; }
         UIAlertController *ac = [UIAlertController
             alertControllerWithTitle:TBL(@"Couldn't refresh the list")
@@ -734,6 +772,12 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
         NSInteger code = [r isKindOfClass:[NSHTTPURLResponse class]] ? ((NSHTTPURLResponse *)r).statusCode : 0;
         dispatch_async(dispatch_get_main_queue(), ^{
             if (code >= 200 && code < 400) { [self chooseInstallRoute]; return; }
+            if (!self.serviceUp) {
+                // No jailbreak service → no local fallback.
+                [self alert:TBL(@"GitHub list unreachable")
+                    message:TBL(@"The list on GitHub can't be reached right now. Check your connection and try again.")];
+                return;
+            }
             UIAlertController *ac = [UIAlertController
                 alertControllerWithTitle:TBL(@"GitHub list unreachable")
                                  message:TBLF(@"Use the local list instead (built-in list from %@, refreshed if possible)?", [self bundledListDate])
@@ -1039,7 +1083,6 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
         return;
     }
 
-    [TBPACServer stop];
     [self alert:TBL(@"Removed") message:TBL(@"Ad Blocking profile removed. Restart your iPhone for ad blocking to stop completely.")];
     [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:0]
                   withRowAnimation:UITableViewRowAnimationAutomatic];
