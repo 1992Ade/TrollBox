@@ -36,6 +36,11 @@ struct LocSimView: View {
             VStack(spacing: 14) {
                 pastille(system: "star.fill") { showFavorites = true }
                 pastille(system: "plus") { addCurrentToFavorites() }
+                // TrollBox: forget the remembered pin (only when one is set
+                // and no spoof is running).
+                if tappedCoordinate != nil && !isSpoofing {
+                    pastille(system: "mappin.slash") { tappedCoordinate = nil }
+                }
                 // Recenter on the chosen / spoofed point.
                 pastille(system: "scope") { recenterChosen() }
                 // Play / stop the spoof: ▶ blue → ⏹ red.
@@ -51,12 +56,22 @@ struct LocSimView: View {
                         .overlay(Circle().stroke(Color.white.opacity(0.25), lineWidth: 1))
                 }
                 // Recenter on the REAL location (always the lowest button).
-                pastille(system: "location.fill", color: .blue) { recenterReal() }
+                // Same size as the play button.
+                pastille(system: "location.fill", color: .blue, size: 60, iconSize: 24) { recenterReal() }
             }
             .padding(.trailing, 16)
             .padding(.bottom, 32)
         }
         .onAppear(perform: restoreSpoofState)
+        // TrollBox: remember the last pin (WGS84) across screens / launches.
+        .onChange(of: tappedCoordinate) { pin in
+            if let gcj = pin?.coordinate {
+                let wgs = CoordTransform.gcj02ToWgs84(gcj)
+                LocSimPersistedState.savePin(lat: wgs.latitude, long: wgs.longitude)
+            } else {
+                LocSimPersistedState.clearPin()
+            }
+        }
         .sheet(isPresented: $showFavorites) {
             FavoritesView(isPresented: $showFavorites, currentLat: lat, currentLong: long) { favLat, favLong, _ in
                 // Choose the favourite (pin + center); the user presses play to spoof.
@@ -69,12 +84,14 @@ struct LocSimView: View {
     }
 
     // Uniform round control; default indigo, overridable (blue for recenter-real).
-    private func pastille(system: String, color: Color = .indigo, action: @escaping () -> Void) -> some View {
+    // TrollBox: 52 pt (was 44 — too easy to miss).
+    private func pastille(system: String, color: Color = .indigo, size: CGFloat = 52,
+                          iconSize: CGFloat = 20, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: system)
-                .font(.system(size: 18, weight: .bold))
+                .font(.system(size: iconSize, weight: .bold))
                 .foregroundColor(.white)
-                .frame(width: 44, height: 44)
+                .frame(width: size, height: size)
                 .background(color.opacity(0.9))
                 .clipShape(Circle())
                 .shadow(color: color.opacity(0.3), radius: 6, x: 0, y: 3)
@@ -131,7 +148,7 @@ struct LocSimView: View {
             LocSimManager.stopLocSim()
             isSpoofing = false
             LocSimPersistedState.clear()
-            tappedCoordinate = nil   // clears the map pin (CustomMapView)
+            // The pin stays (remembered); the "pin slash" button removes it.
             successVibrate()
         } else if let coord = tappedCoordinate?.coordinate {
             beginSpoof(gcj: coord)
@@ -147,7 +164,16 @@ struct LocSimView: View {
     // only the SwiftUI @State was lost. Bring the pin, the map position and
     // the red stop button back when LocSim reopens.
     private func restoreSpoofState() {
-        guard !isSpoofing, let wgs = LocSimPersistedState.activeCoordinate() else { return }
+        guard !isSpoofing else { return }
+        guard let wgs = LocSimPersistedState.activeCoordinate() else {
+            // No running spoof: bring back the last pin, if any.
+            guard tappedCoordinate == nil, let pin = LocSimPersistedState.lastPin() else { return }
+            let gcj = CoordTransform.wgs84ToGcj02(pin)
+            tappedCoordinate = EquatableCoordinate(coordinate: gcj)
+            mapRegion = MKCoordinateRegion(center: gcj,
+                span: MKCoordinateSpan(latitudeDelta: 0.005, longitudeDelta: 0.005))
+            return
+        }
         lat = wgs.latitude
         long = wgs.longitude
         isSpoofing = true
@@ -184,6 +210,28 @@ enum LocSimPersistedState {
     private static let latKey    = "TBLocSimLat"
     private static let longKey   = "TBLocSimLong"
     private static let bootKey   = "TBLocSimBootTime"
+    private static let pinLatKey  = "TBLocSimPinLat"
+    private static let pinLongKey = "TBLocSimPinLong"
+    private static let pinSetKey  = "TBLocSimPinSet"
+
+    // Last chosen pin (kept until the user removes it, reboot or not).
+    static func savePin(lat: Double, long: Double) {
+        let d = UserDefaults.standard
+        d.set(true, forKey: pinSetKey)
+        d.set(lat, forKey: pinLatKey)
+        d.set(long, forKey: pinLongKey)
+    }
+
+    static func clearPin() {
+        UserDefaults.standard.set(false, forKey: pinSetKey)
+    }
+
+    static func lastPin() -> CLLocationCoordinate2D? {
+        let d = UserDefaults.standard
+        guard d.bool(forKey: pinSetKey) else { return nil }
+        return CLLocationCoordinate2D(latitude: d.double(forKey: pinLatKey),
+                                      longitude: d.double(forKey: pinLongKey))
+    }
 
     private static func bootTime() -> Int {
         var tv = timeval()

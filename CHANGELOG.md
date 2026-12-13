@@ -2,12 +2,20 @@
 
 ## v2.3
 
-### Badge Color — shape slider restored
-- Back to the original port's slider (as in 2.1.x): square → circle gradient
-  on the left half with a haptic detent at 12 (perfect circle), the right
-  half stays a circle on the Home Screen (the preview goes on towards a
-  diamond, a shape SpringBoard can't draw). The later linear rework only
-  produced square or circle on the real badge.
+### Badge Color — shape slider over the whole travel
+- The slider now goes from 1 (square) to 12 (perfect circle) end to end. The
+  old right half (12→24) couldn't make the Home Screen badge any rounder —
+  it only pushed the preview towards a diamond — so it's gone, along with
+  the mid-point detent. Saved values above 12 are read as 12.
+
+### LocSim — last pin remembered, bigger buttons
+- The last pin is kept (even with no spoof running, and across reboots) and
+  restored with the map centred on it. Stopping the spoof no longer removes
+  the pin; a new **pin-slash** button above the recenter-on-pin button
+  removes it (shown only when a pin is set and no spoof runs).
+- The running-spoof state is still remembered as before.
+- The blue real-location button is now the size of the green play button
+  (60 pt); the other buttons go from 44 to 52 pt (they were easy to miss).
 
 ### Ad Blocking — GitHub by default, local list through a jailbreak service
 - Tested on iOS 15.8.8: in pure TrollStore the local list server is a child
