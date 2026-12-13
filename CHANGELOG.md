@@ -7,9 +7,10 @@
   drawn ellipse, which SpringBoard stretches — the only method that gives a
   real square→circle gradient on the Home Screen (the fixed-size rounded
   rect used since 2.1.x only gave square OR circle).
-- The slider keeps only Cowabunga's useful half: 1 (square) → 12 (perfect
-  circle) end to end; the old right half only pushed the preview towards a
-  diamond. Saved values above 12 are read as 12.
+- Tested on device: only Cowabunga's 13…24 range changes the shape (smaller
+  images all give the same shape; bigger = squarer). The slider, 1 (square)
+  → 12 (perfect circle) end to end, now maps onto draw sizes 24 → 13. Saved
+  values above 12 are read as 12.
 
 ### LocSim — last pin remembered, bigger buttons
 - The last pin is kept (even with no spoof running, and across reboots) and
