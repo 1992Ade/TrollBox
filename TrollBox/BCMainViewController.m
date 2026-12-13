@@ -432,13 +432,14 @@ static UIColor *BCHexToColor(NSString *hex) {
     // that's what shapes the badge once SpringBoard stretches it (verified on
     // device: square→circle gradient over 1…12). Do NOT swap it for a
     // fixed-size rounded rect — that only ever gave square OR circle.
-    // Measured on device: only Cowabunga's 13…24 range changes the shape
-    // (SpringBoard keeps fixed-size corner caps: an image smaller than them is
-    // stretched whole → one constant shape; a larger one shows flatter
-    // corners → squarer). So the slider 1 (square) … 12 (circle) maps onto
-    // draw sizes 24 … 13.
+    // Cowabunga: radius 24 (its default) = round badge; its preview draws
+    // 0…24 as square→circle (cornerRadius = side * radius / 48). On device
+    // only 12…24 actually changes the badge — below 12 every value gives the
+    // same shape — so Cowabunga's left half previewed shapes SpringBoard never
+    // draws. Our slider 1 (square) … 12 (circle) covers just the working
+    // range: draw sizes 13 … 24, preview square → circle over it.
     CGFloat t = MIN(MAX(self.chosenRadius, 1.0), kBCCircleRadius);   // 1…12
-    CGFloat drawSize = 25.0 - t;                                     // 24…13
+    CGFloat drawSize = 12.0 + t;                                     // 13…24
     if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad) drawSize *= 2.0;
     UIImage *circle = [self circleImageOfSize:drawSize color:[self effectiveColor]];
     if (!circle) {

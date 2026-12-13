@@ -7,10 +7,12 @@
   drawn ellipse, which SpringBoard stretches — the only method that gives a
   real square→circle gradient on the Home Screen (the fixed-size rounded
   rect used since 2.1.x only gave square OR circle).
-- Tested on device: only Cowabunga's 13…24 range changes the shape (smaller
-  images all give the same shape; bigger = squarer). The slider, 1 (square)
-  → 12 (perfect circle) end to end, now maps onto draw sizes 24 → 13. Saved
-  values above 12 are read as 12.
+- Tested on device: only Cowabunga's 12…24 range changes the badge (below
+  12 every value gives the same shape; 24 = round, Cowabunga's default).
+  Cowabunga's preview spread square→circle over 0…24, so its left half
+  showed shapes the badge never takes. Our slider, 1 (square) → 12 (circle)
+  end to end, maps onto draw sizes 13 → 24 and the preview follows that
+  range. Saved values above 12 are read as 12.
 
 ### LocSim — last pin remembered, bigger buttons
 - The last pin is kept (even with no spoof running, and across reboots) and
