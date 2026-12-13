@@ -22,10 +22,11 @@ static NSString * const kBCPersistAlphaKey  = @"TBBadgeColorLastAlpha";
 // it reliably. The badge BACKGROUND colour (the .cpbitmap, no jailbreak) is
 // the whole feature now; the number stays the system white.
 
-// Shape slider: 1 (square) … 12 (perfect circle) over the WHOLE travel.
-// Beyond 12 the Home Screen badge can't get any rounder (the old right half
-// only moved the preview towards a diamond), so 12 is the right end.
-// Preview: badgeDot is 38px wide, cornerRadius = 19 * radius / 12.
+// Shape slider = Cowabunga's radius (size of the drawn ellipse), limited to
+// its useful half: 1 (square) … 12 (perfect circle) over the whole travel.
+// Beyond 12 the Home Screen badge gets no rounder (the old right half only
+// pushed the preview towards a diamond). Preview: Cowabunga's heuristic,
+// badgeDot 38px wide, cornerRadius = 38 * radius / 24 (19 = circle at 12).
 static const CGFloat kBCCircleRadius = 12.0;
 
 static NSString *BCColorToHex(UIColor *c) {
@@ -426,16 +427,14 @@ static UIColor *BCHexToColor(NSString *hex) {
 }
 
 - (void)didTapApply {
-    // Cowabunga BadgeChanger.change(to:with:): circle(radius:) at the raw slider
-    // value (×2 on iPad). The slider value is the IMAGE size; that's what makes
-    // the badge rounder/flatter once SpringBoard stretches it — do not swap it
-    // for a fixed-size rounded rect (that produced an invalid :26:26 cpbitmap
-    // and the badge vanished).
-    // Corner fraction 0…1: reaches a perfect circle at the detent (radius 12)
-    // and stays circular above it, exactly like the live preview below. Values
-    // under 12 square the badge off progressively.
-    CGFloat frac = MIN(MAX(1, self.chosenRadius), kBCCircleRadius) / kBCCircleRadius;
-    UIImage *circle = [self badgeImageWithColor:[self effectiveColor] cornerFraction:frac];
+    // Cowabunga BadgeChanger.change(to:with:): circle(radius:) at the raw
+    // slider value (×2 on iPad). The slider value is the IMAGE size, and
+    // that's what shapes the badge once SpringBoard stretches it (verified on
+    // device: square→circle gradient over 1…12). Do NOT swap it for a
+    // fixed-size rounded rect — that only ever gave square OR circle.
+    CGFloat drawSize = MAX(1.0, self.chosenRadius);
+    if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad) drawSize *= 2.0;
+    UIImage *circle = [self circleImageOfSize:drawSize color:[self effectiveColor]];
     if (!circle) {
         [self alert:TBL(@"Draw failed") message:TBL(@"Couldn't render the badge image.")];
         return;
@@ -558,34 +557,6 @@ static UIColor *BCHexToColor(NSString *hex) {
     CGContextSetFillColorWithColor(ctx, color.CGColor);
     CGContextFillEllipseInRect(ctx, CGRectMake(0, 0, size, size));
     CGContextRestoreGState(ctx);
-    UIImage *img = UIGraphicsGetImageFromCurrentImageContext();
-    UIGraphicsEndImageContext();
-    return img;
-}
-
-// Real shape control: square (frac 0) ⇄ perfect circle (frac 1), drawn as a
-// rounded rect. The OLD circleImageOfSize: only ever drew an ellipse, so the
-// slider changed the image *size* but never the shape on the real badge —
-// only the preview moved. Here the corner radius itself tracks the slider so
-// the written .cpbitmap changes shape too.
-//
-// Canvas is fixed at kBCCircleRadius*2 (= 24 pt), the top of the size range
-// Cowabunga's method already wrote successfully. A larger 60-pt canvas once
-// produced an invalid :26:26 bitmap and the badge vanished, so the size is
-// deliberately kept inside that proven envelope. SpringBoard stretches this
-// into the badge capsule. Uses the device scale (scale 0) like upstream.
-- (UIImage *)badgeImageWithColor:(UIColor *)color cornerFraction:(CGFloat)frac {
-    if (frac < 0) frac = 0;
-    if (frac > 1) frac = 1;
-    const CGFloat S = kBCCircleRadius * 2.0;      // 24 pt square
-    CGFloat corner = frac * (S / 2.0);            // S/2 == perfect circle
-    UIGraphicsBeginImageContextWithOptions(CGSizeMake(S, S), NO, 0);
-    CGContextRef ctx = UIGraphicsGetCurrentContext();
-    if (!ctx) { UIGraphicsEndImageContext(); return nil; }
-    UIBezierPath *path = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, S, S)
-                                                   cornerRadius:corner];
-    [color setFill];
-    [path fill];
     UIImage *img = UIGraphicsGetImageFromCurrentImageContext();
     UIGraphicsEndImageContext();
     return img;

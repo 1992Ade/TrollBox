@@ -2,11 +2,14 @@
 
 ## v2.3
 
-### Badge Color — shape slider over the whole travel
-- The slider now goes from 1 (square) to 12 (perfect circle) end to end. The
-  old right half (12→24) couldn't make the Home Screen badge any rounder —
-  it only pushed the preview towards a diamond — so it's gone, along with
-  the mid-point detent. Saved values above 12 are read as 12.
+### Badge Color — Cowabunga's shape method, over the whole slider
+- Back to Cowabunga's `circle(radius:)`: the slider value is the size of the
+  drawn ellipse, which SpringBoard stretches — the only method that gives a
+  real square→circle gradient on the Home Screen (the fixed-size rounded
+  rect used since 2.1.x only gave square OR circle).
+- The slider keeps only Cowabunga's useful half: 1 (square) → 12 (perfect
+  circle) end to end; the old right half only pushed the preview towards a
+  diamond. Saved values above 12 are read as 12.
 
 ### LocSim — last pin remembered, bigger buttons
 - The last pin is kept (even with no spoof running, and across reboots) and
