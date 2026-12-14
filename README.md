@@ -1,3 +1,7 @@
+<p align="center">
+  <img src=".github/assets/icon.png" width="128" alt="TrollBox icon">
+</p>
+
 # TrollBox
 
 > *A single-icon re-bundle of iOS 14-16 TrollStore utilities I use daily.*
