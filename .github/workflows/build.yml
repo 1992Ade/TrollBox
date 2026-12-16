@@ -167,8 +167,9 @@ jobs:
           # iOS 12 sanity: deployment target 12.0, and every iOS 13+ framework
           # must be weak-linked or dyld refuses to launch the app.
           xcrun vtool -show-build "$APP/TrollBox" | grep -E "minos|platform" || otool -l "$APP/TrollBox" | grep -A4 -E "LC_BUILD_VERSION|LC_VERSION_MIN"
-          otool -l "$APP/TrollBox" | grep -B1 -A3 "UniformTypeIdentifiers" | tee /tmp/uti.txt
-          if grep -q UniformTypeIdentifiers /tmp/uti.txt && ! grep -B3 UniformTypeIdentifiers /tmp/uti.txt | grep -q LC_LOAD_WEAK_DYLIB; then
+          # load command layout: "cmd LC_…" / "cmdsize" / "name …" → -B2
+          otool -l "$APP/TrollBox" | grep -B2 "UniformTypeIdentifiers" | tee /tmp/uti.txt
+          if grep -q UniformTypeIdentifiers /tmp/uti.txt && ! grep -q LC_LOAD_WEAK_DYLIB /tmp/uti.txt; then
             echo "ERROR: UniformTypeIdentifiers is hard-linked — the app would not launch on iOS 12"
             exit 1
           fi
