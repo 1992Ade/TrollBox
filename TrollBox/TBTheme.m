@@ -69,6 +69,14 @@ static NSString * const kTBThemeModeKey = @"TBThemeMode";
     if (@available(iOS 13.0, *)) {
         vc.overrideUserInterfaceStyle = [self isDark]
             ? UIUserInterfaceStyleDark : UIUserInterfaceStyleLight;
+    } else {
+        // iOS 12 (ios12 build) has no dark mode: style the bars by hand.
+        UINavigationBar *bar = vc.navigationController.navigationBar;
+        if (bar) {
+            bar.barStyle = [self isDark] ? UIBarStyleBlack : UIBarStyleDefault;
+            bar.titleTextAttributes = @{ NSForegroundColorAttributeName: [self primaryText] };
+            bar.largeTitleTextAttributes = @{ NSForegroundColorAttributeName: [self primaryText] };
+        }
     }
 }
 + (void)applyToTableCell:(UITableViewCell *)cell {

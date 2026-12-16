@@ -1,3 +1,4 @@
+#import "TBCompat.h"
 #import "TBPACServer.h"
 #import <sys/socket.h>
 #import <netinet/in.h>
@@ -65,12 +66,19 @@ const uint16_t kABLocalPACPort = 47321;
 }
 
 + (BOOL)serviceSupported {
+#if TB_LEGACY
+    return YES;   // ios12 build: rootful service package (iphoneos-arm)
+#endif
     return [[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:(NSOperatingSystemVersion){15, 0, 0}];
 }
 
 + (NSString *)serviceDebPathForRoothide:(BOOL)roothide {
     NSString *dir = [[[NSBundle mainBundle] bundlePath] stringByAppendingPathComponent:@"AdBlock/Service"];
+#if TB_LEGACY
+    NSString *suffix = @"_iphoneos-arm.deb";   // ios12 build: rootful only
+#else
     NSString *suffix = roothide ? @"_iphoneos-arm64e.deb" : @"_iphoneos-arm64.deb";
+#endif
     for (NSString *f in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir error:nil]) {
         if ([f hasPrefix:@"trollbox-pacd_"] && [f hasSuffix:suffix])
             return [dir stringByAppendingPathComponent:f];

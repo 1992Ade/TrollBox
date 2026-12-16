@@ -1,4 +1,5 @@
-TARGET := iphone:clang:16.5:14.0
+# ios12 branch: iOS 12 build only (jailbreak + AppSync Unified install).
+TARGET := iphone:clang:16.5:12.0
 INSTALL_TARGET_PROCESSES = TrollBox
 
 ARCHS = arm64
@@ -15,9 +16,12 @@ APPLICATION_NAME = TrollBox
 # for shared cells on AppRepack's Settings-style UI) are linked here.
 # ============================================================================
 TrollBox_FILES = $(wildcard TrollBox/*.m)
-TrollBox_FRAMEWORKS = UIKit CoreGraphics QuartzCore Photos CoreLocation IOKit SystemConfiguration CoreServices Security MapKit CoreImage
+TrollBox_FRAMEWORKS = UIKit CoreGraphics QuartzCore Photos CoreLocation IOKit SystemConfiguration Security MapKit CoreImage
+# iOS 12: UniformTypeIdentifiers (iOS 14) is absent and CoreServices isn't
+# guaranteed — weak-link both so dyld doesn't refuse to launch the app.
+TrollBox_LDFLAGS += -Wl,-weak_framework,UniformTypeIdentifiers -Wl,-weak_framework,CoreServices
 TrollBox_PRIVATE_FRAMEWORKS = StoreKitUI Preferences StoreServices
-TrollBox_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -Wno-unguarded-availability-new -Wno-arc-performSelector-leaks
+TrollBox_CFLAGS = -DTB_LEGACY=1 -fobjc-arc -Wno-deprecated-declarations -Wno-unguarded-availability-new -Wno-arc-performSelector-leaks
 TrollBox_CODESIGN_FLAGS = -Sentitlements.plist
 TrollBox_INSTALL_PATH = /Applications
 
@@ -67,37 +71,12 @@ after-stage::
 	  chmod +x $(APP_BUNDLE)/killall; \
 	  echo "Embedded killall helper for ResSetter."; \
 	fi
-	@# --- 3c) TweakTools: TrollFools' binaries (MIT) + CydiaSubstrate.framework.
-	@# Tweaks runs these as root to write target apps' Frameworks and re-sign.
-	@# They ship at the ROOT of TrollBox.app (next to the main executable and
-	@# the `killall` helper), exactly like TrollFools — TrollStore re-signs and
-	@# entitles every Mach-O at the bundle root at install time, so the tools
-	@# can be spawned. In a subfolder they kept their ad-hoc signature and AMFI
-	@# refused to launch them (the "ldid rc=-1" error). The @executable_path
-	@# dylib refs (libcrypto.3.dylib …) resolve to their siblings at the root.
-	@if [ ! -d "Resources/TweakTools" ]; then \
-	  echo "ERROR: Resources/TweakTools missing — Tweaks injection can't ship"; \
-	  exit 1; \
-	fi
-	@cp -f Resources/TweakTools/cp Resources/TweakTools/cp-15 Resources/TweakTools/mkdir \
-	       Resources/TweakTools/chown Resources/TweakTools/rm Resources/TweakTools/mv \
-	       Resources/TweakTools/mv-15 Resources/TweakTools/ldid Resources/TweakTools/ct_bypass \
-	       Resources/TweakTools/insert_dylib Resources/TweakTools/install_name_tool \
-	       Resources/TweakTools/optool Resources/TweakTools/libcrypto.3.dylib \
-	       Resources/TweakTools/libintl.8.dylib Resources/TweakTools/libiosexec.1.dylib \
-	       Resources/TweakTools/libxar.1.dylib "$(APP_BUNDLE)/"
-	@unzip -oq Resources/TweakTools/CydiaSubstrate.framework.zip -d "$(APP_BUNDLE)/"
-	@# Sign each tool WITH platform-application (+ no-container), like the
-	@# killall helper that spawns fine. A bare `ldid -S` strips entitlements, so
-	@# ldid (which ships with empty entitlements) ends up without
-	@# platform-application and AMFI refuses to launch it — that's the
-	@# "posix_spawn failed (errno 202)" / ldid rc=-1. Signing with the plist
-	@# gives every tool the entitlement it needs to be spawned, TrollStore-only.
-	@for b in cp cp-15 mkdir chown rm mv mv-15 ldid ct_bypass insert_dylib install_name_tool optool; do \
-	  chmod +x "$(APP_BUNDLE)/$$b" 2>/dev/null || true; \
-	  ldid -SResources/TweakTools/tool-entitlements.plist "$(APP_BUNDLE)/$$b" 2>/dev/null || true; \
-	done
-	@echo "Embedded TweakTools (TrollFools binaries + CydiaSubstrate) at TrollBox.app root, signed with platform-application."
+	@# --- 3c) ios12 build: NO TweakTools. TrollFools' binaries need iOS 14+
+	@# (LC_BUILD_VERSION minos 14.0–17.5) and on a jailbroken iOS 12 the
+	@# jailbreak's injector (Substrate) loads tweaks — Tweaks is a guide there.
+	@# --- 3d) SF Symbols fallbacks (PNG templates, see Resources/SFCompat).
+	@mkdir -p $(APP_BUNDLE)/SFCompat
+	@cp -f Resources/SFCompat/*.png $(APP_BUNDLE)/SFCompat/
 	@# --- 4) Embed the Ad Blocking assets (4 PACs + 2 mobileconfig templates).
 	@# These are read at runtime by ABMainViewController to build the user's
 	@# chosen mobileconfig on-device.
@@ -131,95 +110,9 @@ after-stage::
 	@ls -la $(APP_BUNDLE)
 	@echo "== AdBlock assets =="
 	@ls -la $(APP_BUNDLE)/AdBlock/PAC/ $(APP_BUNDLE)/AdBlock/Templates/ 2>/dev/null
-	@# --- 4c) Build and embed the WidgetKit extension.
-	@#
-	@# 2.0.8 rewrite:
-	@#   - swiftc → `xcrun -sdk iphoneos swiftc`, which routes through the
-	@#     Xcode iOS toolchain. The 2.0.7 run used raw swiftc + the theos
-	@#     iPhoneOS SDK which can't resolve WidgetKit / SwiftUI's generated
-	@#     .swiftinterface files (the ldid errno=2 crash was downstream of
-	@#     swiftc returning an empty output).
-	@#   - exit code from swiftc is captured into a tmp var instead of
-	@#     piped through sed (2.0.7's `swiftc ... 2>&1 | sed` swallowed
-	@#     the rc; the `&&` kept going as if the build had succeeded).
-	@#   - on failure, the empty .appex directory is removed, a note is
-	@#     printed, and the main .tipa still ships without the widget.
-	@#   - the .appex is signed with its own small entitlements set
-	@#     (TrollBoxWidget/entitlements.plist — plain application-identifier
-	@#     for extension loading) instead of inheriting the main app's full
-	@#     platform-application entitlements.
-	@#   - Swift runtime: iOS 13+ bakes libswiftCore.dylib into dyld shared
-	@#     cache under /usr/lib/swift/, so no runtime bundling needed; we
-	@#     still add an rpath there so older iOS 14 betas pick it up too.
-	@if [ "$(HAS_WIDGET_TOOLCHAIN)" = "yes" ] && [ -d TrollBoxWidget ]; then \
-	  echo "========== widget build =========="; \
-	  mkdir -p $(APP_BUNDLE)/PlugIns/TrollBoxWidget.appex; \
-	  IOS_SDK=$$(xcrun --sdk iphoneos --show-sdk-path); \
-	  echo "  iOS SDK: $$IOS_SDK"; \
-	  xcrun -sdk iphoneos swiftc \
-	    -target arm64-apple-ios14.0 \
-	    -emit-executable \
-	    -parse-as-library \
-	    -F $$IOS_SDK/System/Library/Frameworks \
-	    -framework Foundation \
-	    -framework UIKit \
-	    -framework SwiftUI \
-	    -framework WidgetKit \
-	    -Xlinker -rpath -Xlinker /usr/lib/swift \
-	    -Xlinker -rpath -Xlinker @executable_path/Frameworks \
-	    -o $(APP_BUNDLE)/PlugIns/TrollBoxWidget.appex/TrollBoxWidget \
-	    TrollBoxWidget/TrollBoxWidget.swift; \
-	  RC=$$?; \
-	  if [ $$RC -eq 0 ] && [ -f $(APP_BUNDLE)/PlugIns/TrollBoxWidget.appex/TrollBoxWidget ]; then \
-	    cp TrollBoxWidget/Info.plist \
-	      $(APP_BUNDLE)/PlugIns/TrollBoxWidget.appex/Info.plist; \
-	    for lp in TrollBoxWidget/*.lproj; do \
-	      [ -d "$$lp" ] || continue; \
-	      cp -R "$$lp" $(APP_BUNDLE)/PlugIns/TrollBoxWidget.appex/; \
-	    done; \
-	    echo "  🌐 Embedded $$(ls -d TrollBoxWidget/*.lproj 2>/dev/null | wc -l | tr -d ' ') widget localisations."; \
-	    if [ -f TrollBoxWidget/entitlements.plist ]; then \
-	      ldid -STrollBoxWidget/entitlements.plist \
-	        $(APP_BUNDLE)/PlugIns/TrollBoxWidget.appex/TrollBoxWidget; \
-	    else \
-	      ldid -S \
-	        $(APP_BUNDLE)/PlugIns/TrollBoxWidget.appex/TrollBoxWidget; \
-	    fi; \
-	    echo "  ✅ Built and embedded TrollBoxWidget.appex ($$(stat -f%z $(APP_BUNDLE)/PlugIns/TrollBoxWidget.appex/TrollBoxWidget 2>/dev/null || stat -c%s $(APP_BUNDLE)/PlugIns/TrollBoxWidget.appex/TrollBoxWidget) bytes)."; \
-	  else \
-	    echo "  ❌ Widget swiftc failed (rc=$$RC)."; \
-	    exit 1; \
-	  fi; \
-	  echo "========== end widget build =========="; \
-	else \
-	  echo "ERROR: xcrun / iphoneos SDK unavailable — cannot build the widget."; \
-	  exit 1; \
-	fi
-	@# --- 4d) 2.1.0 — LocSimUI.dylib: Andromeda's SwiftUI LocSim (+ AlertKit)
-	@# compiled with the Xcode iOS toolchain into a dylib that TrollBox
-	@# dlopen()s on iOS 15+ (see LocSimUI/README.md). Any failure stops the
-	@# build — no silent skip.
-	@if [ "$(HAS_WIDGET_TOOLCHAIN)" = "yes" ]; then \
-	  echo "========== LocSimUI build =========="; \
-	  mkdir -p $(APP_BUNDLE)/Frameworks; \
-	  xcrun -sdk iphoneos swiftc \
-	    -target arm64-apple-ios15.0 \
-	    -emit-library \
-	    -parse-as-library \
-	    -module-name LocSimUI \
-	    -O \
-	    -import-objc-header LocSimUI/LocSimPrivateHeaders.h \
-	    -framework CoreLocation -framework MapKit -framework SwiftUI -framework UIKit \
-	    -Xlinker -install_name -Xlinker @rpath/LocSimUI.dylib \
-	    -Xlinker -rpath -Xlinker /usr/lib/swift \
-	    -o $(APP_BUNDLE)/Frameworks/LocSimUI.dylib \
-	    $$(find LocSimUI -name '*.swift' | sort) || exit 1; \
-	  ldid -S $(APP_BUNDLE)/Frameworks/LocSimUI.dylib || exit 1; \
-	  echo "  ✅ Built LocSimUI.dylib"; \
-	else \
-	  echo "ERROR: xcrun / iphoneos SDK unavailable — cannot build LocSimUI."; \
-	  exit 1; \
-	fi
+	@# --- 4c/4d) ios12 build: no WidgetKit extension (iOS 14+) and no
+	@# LocSimUI.dylib (SwiftUI, iOS 15+). LocSim uses the built-in ObjC screen;
+	@# Reclaim points to a jailbreak kill-all tweak instead of the widget.
 	@# --- 5) Convert to Payload/ layout for the .tipa. Theos stages the
 	@# app under Applications/; we only want it INSIDE Payload/ for the .tipa,
 	@# so move the .app and drop the leftover staging dirs.

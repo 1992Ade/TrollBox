@@ -1,3 +1,4 @@
+#import "TBCompat.h"
 #import "TBAppSettingsViewController.h"
 #import "TBTheme.h"
 #import "TBL10n.h"
@@ -10,7 +11,7 @@
 @implementation TBAppSettingsViewController
 
 - (instancetype)init {
-    return [super initWithStyle:UITableViewStyleInsetGrouped];
+    return [super initWithStyle:TBInsetGroupedStyle()];
 }
 
 - (void)viewDidLoad {

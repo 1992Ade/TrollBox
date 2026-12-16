@@ -1,3 +1,4 @@
+#import "TBCompat.h"
 #import "ADMainViewController.h"
 #import "TBTheme.h"
 #import "TBL10n.h"
@@ -49,7 +50,7 @@ extern CFDictionaryRef IOPSGetPowerSourceDescription(CFTypeRef blob, CFTypeRef p
 @implementation ADMainViewController
 
 - (instancetype)init {
-    if ((self = [super initWithStyle:UITableViewStyleInsetGrouped])) {
+    if ((self = [super initWithStyle:TBInsetGroupedStyle()])) {
     }
     return self;
 }

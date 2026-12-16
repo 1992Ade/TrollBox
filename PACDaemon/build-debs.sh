@@ -2,16 +2,20 @@
 # Builds the two jailbreak packages of the local Ad Blocking service:
 #   trollbox-pacd_<ver>_iphoneos-arm64.deb   rootless (Dopamine, palera1n…)  → /var/jb/…
 #   trollbox-pacd_<ver>_iphoneos-arm64e.deb  RootHide (Dopamine-RootHide…)    → jbroot-relative
-# Usage: PACDaemon/build-debs.sh <version> <pac-dir> <out-dir>
-# Needs: xcrun (iphoneos SDK), ldid, dpkg-deb.  iOS 15+ only.
+#   ios12 flavour (4th arg "ios12"), branch ios12:
+#   trollbox-pacd_<ver>_iphoneos-arm.deb     rootful iOS 12 (Amethyst, unc0ver, Chimera…) → /
+# Usage: PACDaemon/build-debs.sh <version> <pac-dir> <out-dir> [ios12]
+# Needs: xcrun (iphoneos SDK), ldid, dpkg-deb.
 set -euo pipefail
-VER="$1"; PACS="$2"; OUT="$3"
+VER="$1"; PACS="$2"; OUT="$3"; FLAVOUR="${4:-modern}"
+MINOS=15.0
+[ "$FLAVOUR" = "ios12" ] && MINOS=12.0
 HERE="$(cd "$(dirname "$0")" && pwd)"
 LABEL="com.rockylabs.trollbox.pacd"
 WORK="$(mktemp -d)"
 mkdir -p "$OUT"
 
-xcrun -sdk iphoneos clang -arch arm64 -miphoneos-version-min=15.0 -O2 \
+xcrun -sdk iphoneos clang -arch arm64 -miphoneos-version-min=$MINOS -O2 \
   -o "$WORK/trollbox-pacd" "$HERE/trollbox-pacd.c"
 ldid -S "$WORK/trollbox-pacd"
 
@@ -52,12 +56,12 @@ Package: $LABEL
 Name: TrollBox Ad Blocking service
 Version: $VER
 Architecture: $ARCH
-Description: Keeps TrollBox's local Ad Blocking list (127.0.0.1:47321) running permanently as a launchd service, even when TrollBox is closed. iOS 15+, $FLAV.
+Description: Keeps TrollBox's local Ad Blocking list (127.0.0.1:47321) running permanently as a launchd service, even when TrollBox is closed. iOS $MINOS+, $FLAV.
 Maintainer: 1992Ade
 Author: 1992Ade
 Homepage: https://github.com/1992Ade/TrollBox
 Section: Networking
-Depends: firmware (>= 15.0)
+Depends: firmware (>= $MINOS)
 EOF
   cat > "$R/DEBIAN/postinst" <<EOF
 #!/bin/sh
@@ -75,6 +79,10 @@ EOF
   dpkg-deb -Zgzip --root-owner-group -b "$R" "$OUT/trollbox-pacd_${VER}_${ARCH}.deb"
 }
 
-build "/var/jb" iphoneos-arm64  rootless
-build ""        iphoneos-arm64e RootHide
+if [ "$FLAVOUR" = "ios12" ]; then
+  build ""        iphoneos-arm    rootful
+else
+  build "/var/jb" iphoneos-arm64  rootless
+  build ""        iphoneos-arm64e RootHide
+fi
 ls -la "$OUT"

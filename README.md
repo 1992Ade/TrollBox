@@ -25,6 +25,8 @@ below.
 **Compatibility**: iOS 14.0 - 16.6.1, any device TrollStore runs on. LocSim's
 Andromeda screen needs iOS 15+ (iOS 14 gets the older built-in LocSim).
 Ad Blocking's local list needs a jailbroken iOS 15+ (rootless or RootHide).
+**iOS 12**: separate jailbreak build (AppSync), see
+[iOS 12 (jailbreak + AppSync)](#ios-12-jailbreak--appsync).
 
 **Latest release**: [github.com/1992Ade/TrollBox/releases/latest](https://github.com/1992Ade/TrollBox/releases/latest)
 
@@ -95,6 +97,47 @@ optional Ad Blocking service for the local list — see
   classes to switch the iPhone dock to the iPad floating dock, toggle the
   divider, show the dock in apps and the App Switcher, and add the App Library /
   recent apps. All of it runs inside SpringBoard, so it's jailbreak-only.
+
+## iOS 12 (jailbreak + AppSync)
+
+> Test build, branch `ios12` — pre-release
+> [ios12-test](https://github.com/1992Ade/TrollBox/releases/tag/ios12-test).
+
+Devices that stop at iOS 12 (iPhone 5s, 6, 6 Plus…) can't run TrollStore, but
+a jailbroken iOS 12 device with **AppSync Unified** accepts TrollBox's own
+signature and entitlements — the same rights TrollStore gives on iOS 14+.
+This build is **iOS 12 only** and **requires a jailbreak**.
+
+**Install**: add `https://cydia.akemi.ai/` in Sileo / Zebra / Cydia and
+install **AppSync Unified**, then install
+`TrollBox-<version>-iOS12-Jailbreak-AppSync.ipa` with an IPA installer
+(Filza: tap the file → *Install*).
+
+**On iOS 12 we switch to Substrate.** A jailbroken iOS 12 device already
+loads tweaks through **Cydia Substrate** (or the injector your jailbreak
+ships: Substitute, libhooker), so TrollBox's TrollStore injector (TrollFools
+method, whose binaries need iOS 14+) is not shipped. The **Tweaks** section
+becomes a guide:
+- install tweaks from your package manager;
+- to load a loose `.dylib`, copy it with its `.plist` filter into
+  `/Library/MobileSubstrate/DynamicLibraries`, then respring;
+- to choose which apps get which tweaks, use **Choicy** (opa334, free,
+  BigBoss) — or **libhooker-configurator** if your jailbreak uses libhooker.
+
+**Other differences from the iOS 14+ build**
+- **No Home Screen widget** (WidgetKit is iOS 14+). Reclaim → *Kill All in
+  the app switcher* explains how to install **XSwitcher** (CUNSTUCK, free,
+  BigBoss, iOS 11–12): swipe down on a card in the app switcher → *Kill All*.
+  Reclaim's *Close all apps* works without any tweak.
+- **LocSim**: the built-in screen (Andromeda's SwiftUI screen needs iOS 15).
+- **Ad Blocking — local list**: rootful service package
+  `trollbox-pacd_<version>_iphoneos-arm.deb` (installed in `/`), from the
+  app or the pre-release.
+- **Badge Color**: colour picked with RGB sliders (the system colour picker
+  is iOS 14+). Untested on iOS 12 — feedback welcome.
+- No dark mode on iOS 12's system controls; icons are
+  [Material Design Icons](https://github.com/Templarian/MaterialDesign)
+  (Apache-2.0) because SF Symbols don't exist on iOS 12.
 
 ## Sections
 

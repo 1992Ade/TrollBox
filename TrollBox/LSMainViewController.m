@@ -1,3 +1,4 @@
+#import "TBCompat.h"
 #import "LSMainViewController.h"
 #import "TBL10n.h"
 #import "LSManager.h"
@@ -93,7 +94,7 @@ static NSString * const kTBLocSimTargetedAppsKey = @"TBLocSimTargetedApps";
 @implementation LSAppsToSpoofViewController
 
 - (instancetype)init {
-    if ((self = [super initWithStyle:UITableViewStyleInsetGrouped])) {}
+    if ((self = [super initWithStyle:TBInsetGroupedStyle()])) {}
     return self;
 }
 

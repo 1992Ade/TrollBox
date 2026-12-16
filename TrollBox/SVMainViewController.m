@@ -1,3 +1,4 @@
+#import "TBCompat.h"
 #import "SVMainViewController.h"
 #import "TBL10n.h"
 #import "TBProcessUtils.h"
@@ -25,7 +26,7 @@
     self.title = TBL(@"Supervise");
 
     self.table = [[UITableView alloc] initWithFrame:self.view.bounds
-                                              style:UITableViewStyleInsetGrouped];
+                                              style:TBInsetGroupedStyle()];
     self.table.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     self.table.backgroundColor = [TBTheme background];
     self.table.dataSource = self;

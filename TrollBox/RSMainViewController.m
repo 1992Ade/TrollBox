@@ -1,3 +1,4 @@
+#import "TBCompat.h"
 #import "RSMainViewController.h"
 #import "TBProcessUtils.h"
 #import "TBSpringBoardPrefs.h"
@@ -173,7 +174,7 @@ static const double kFactorMax = 1.5;
     [RSMainViewController nativeSize];   // capture + save native now if not yet saved
 
     self.table = [[UITableView alloc] initWithFrame:self.view.bounds
-                                              style:UITableViewStyleInsetGrouped];
+                                              style:TBInsetGroupedStyle()];
     self.table.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     self.table.backgroundColor = [TBTheme background];
     self.table.dataSource = self;

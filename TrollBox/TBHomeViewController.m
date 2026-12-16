@@ -7,6 +7,8 @@
 #import <objc/message.h>
 #import "SVMainViewController.h"
 #import "TWMainViewController.h"
+#import "TWLegacyViewController.h"
+#import "TBCompat.h"
 #import "RSMainViewController.h"
 #import "ADMainViewController.h"
 #import "ABMainViewController.h"
@@ -178,7 +180,14 @@ typedef UIViewController *(^TBSectionFactory)(void);
                       subtitle:TBL(@"Inject dylibs / bundles into apps")
                         symbol:@"wrench.and.screwdriver.fill"
                           tint:[UIColor systemOrangeColor]
-                       factory:^UIViewController *{ return [[TWMainViewController alloc] init]; }]];
+                       factory:^UIViewController *{
+#if TB_LEGACY
+                           // ios12 build: the jailbreak's injector does this.
+                           return [[TWLegacyViewController alloc] init];
+#else
+                           return [[TWMainViewController alloc] init];
+#endif
+                       }]];
 
     [s addObject:[self section:TBL(@"Saved WiFi")
                       subtitle:TBL(@"View, reveal password, forget networks")
@@ -322,9 +331,8 @@ static NSString * const kHomeOrderKey = @"TBHomeSectionOrder";
     UIImageView *icon = [[UIImageView alloc] initWithFrame:CGRectMake(14, 12, 28, 28)];
     icon.contentMode = UIViewContentModeScaleAspectFit;
     icon.tintColor = s.tint;
-    if (@available(iOS 13.0, *)) {
-        icon.image = [UIImage systemImageNamed:s.symbol];
-    }
+    // iOS 12: +[UIImage systemImageNamed:] is provided by TBCompat (PNGs).
+    icon.image = [UIImage systemImageNamed:s.symbol];
     [cell.contentView addSubview:icon];
 
     UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(14, 48, w - 28, 22)];

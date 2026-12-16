@@ -1,3 +1,4 @@
+#import "TBCompat.h"
 #import "BCMainViewController.h"
 #import "TBTheme.h"
 #import "TBL10n.h"
@@ -415,8 +416,15 @@ static UIColor *BCHexToColor(NSString *hex) {
         pc.delegate = (id<UIColorPickerViewControllerDelegate>)self;
         [self presentViewController:pc animated:YES completion:nil];
     } else {
-        [self alert:TBL(@"Needs iOS 14+")
-            message:TBL(@"System colour picker requires iOS 14 or later.")];
+        // iOS 12/13 (ios12 build): no system colour picker — RGB sliders.
+        TBLegacyColorPicker *pc = [[TBLegacyColorPicker alloc] initWithColor:initial];
+        __weak typeof(self) ws = self;
+        pc.onPick = ^(UIColor *c) {
+            ws.chosenColor = c;
+            [ws refreshPreview];
+        };
+        UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:pc];
+        [self presentViewController:nav animated:YES completion:nil];
     }
 }
 

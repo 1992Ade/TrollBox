@@ -1,4 +1,4 @@
-name: Build .tipa
+name: Build iOS 12 .ipa (jailbreak + AppSync)
 
 on:
   push:
@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build:
-    name: Build TrollBox .tipa
+    name: Build TrollBox iOS 12 .ipa
     runs-on: macos-latest
     env:
       THEOS: ${{ github.workspace }}/theos
@@ -121,10 +121,10 @@ jobs:
       # trollbox-pacd LaunchDaemon, rootless + RootHide .debs, carrying the
       # freshly merged PACs. Embedded in the app (Ad Blocking hands them to
       # Sileo/Zebra) and published on the release.
-      - name: Build Ad Blocking jailbreak service .debs
+      - name: Build Ad Blocking jailbreak service .deb (rootful iOS 12)
         run: |
           VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Info.plist)
-          PACDaemon/build-debs.sh "$VER" Resources/AdBlock/PAC dist/service
+          PACDaemon/build-debs.sh "$VER" Resources/AdBlock/PAC dist/service ios12
           mkdir -p MYbloXX/Service
           cp -f dist/service/*.deb MYbloXX/Service/
 
@@ -157,13 +157,22 @@ jobs:
           fi
           echo "== .app contents =="
           ls -la "$APP"
-          for d in AdBlock/PAC AdBlock/Profiles AdBlock/Service Frameworks/LocSimUI.dylib PlugIns/TrollBoxWidget.appex; do
+          for d in AdBlock/PAC AdBlock/Profiles AdBlock/Service SFCompat/location.fill.png killall; do
             if [ ! -e "$APP/$d" ]; then
               echo "ERROR: $d is missing from TrollBox.app"
               exit 1
             fi
           done
-          ls -la "$APP/AdBlock/PAC/" "$APP/AdBlock/Profiles/" "$APP/PlugIns/"
+          ls -la "$APP/AdBlock/PAC/" "$APP/AdBlock/Profiles/" "$APP/AdBlock/Service/"
+          # iOS 12 sanity: deployment target 12.0, and every iOS 13+ framework
+          # must be weak-linked or dyld refuses to launch the app.
+          xcrun vtool -show-build "$APP/TrollBox" | grep -E "minos|platform" || otool -l "$APP/TrollBox" | grep -A4 -E "LC_BUILD_VERSION|LC_VERSION_MIN"
+          otool -l "$APP/TrollBox" | grep -B1 -A3 "UniformTypeIdentifiers" | tee /tmp/uti.txt
+          if grep -q UniformTypeIdentifiers /tmp/uti.txt && ! grep -B3 UniformTypeIdentifiers /tmp/uti.txt | grep -q LC_LOAD_WEAK_DYLIB; then
+            echo "ERROR: UniformTypeIdentifiers is hard-linked — the app would not launch on iOS 12"
+            exit 1
+          fi
+          otool -L "$APP/TrollBox"
           mkdir -p /tmp/tipa/Payload
           cp -R "$APP" /tmp/tipa/Payload/
           cd /tmp/tipa
@@ -172,10 +181,10 @@ jobs:
           # version can't be read from Info.plist.
           VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$GITHUB_WORKSPACE/Info.plist" 2>/dev/null || true)
           if [ -n "$VER" ]; then
-            TIPA="TrollBox-$VER.tipa"
+            TIPA="TrollBox-$VER-iOS12-Jailbreak-AppSync.ipa"
             echo "APP_VERSION=$VER" >> "$GITHUB_ENV"
           else
-            TIPA="TrollBox.tipa"
+            TIPA="TrollBox-iOS12-Jailbreak-AppSync.ipa"
           fi
           zip -r "$GITHUB_WORKSPACE/dist/$TIPA" Payload
           echo "TIPA_NAME=$TIPA" >> "$GITHUB_ENV"
@@ -186,8 +195,8 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: TrollBox-tipa
-          path: dist/TrollBox*.tipa
+          name: TrollBox-iOS12-ipa
+          path: dist/TrollBox*.ipa
           if-no-files-found: warn
 
       - name: Upload Ad Blocking mobileconfigs artifact
@@ -198,8 +207,10 @@ jobs:
           path: dist/mobileconfigs/*-github.mobileconfig
           if-no-files-found: warn
 
-      - name: Create / update rolling release
-        if: success() && github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/')
+      # ios12 branch: its own pre-release (tag ios12-test). It must NEVER touch
+      # `latest` — the GitHub Ad Blocking profiles point at the PACs there.
+      - name: Create / update the iOS 12 test pre-release
+        if: success() && github.event_name == 'push' && github.ref_name == 'ios12'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO:    ${{ github.repository }}
@@ -207,56 +218,18 @@ jobs:
           BRANCH:  ${{ github.ref_name }}
         run: |
           set -e
-          # Build the release notes in a FILE (not an inline shell string):
-          # CHANGELOG.md and the install block contain backticks / code fences
-          # that break shell quoting if interpolated — that EOF error is exactly
-          # what sank the first v2.2 push. No heredocs here either (YAML indent
-          # pitfalls); we just concatenate committed files.
-          : > /tmp/notes.md
-          if [ -f CHANGELOG.md ]; then
-            cat CHANGELOG.md >> /tmp/notes.md
-            printf '\n---\n\n' >> /tmp/notes.md
-          fi
-          cat .github/release-notes-install.md >> /tmp/notes.md
+          cp .github/release-notes-ios12.md /tmp/notes.md
           printf '\nBuild: commit %s on branch %s.\n' "$SHA" "$BRANCH" >> /tmp/notes.md
-          # perl, not `sed -i`: the runner is macOS (BSD sed), where `sed -i`
-          # needs a backup-suffix arg and GNU-style `sed -i "s|...|"` fails with
-          # "extra characters at the end of n command".
           REPO="$REPO" TIPA="$TIPA_NAME" perl -pi -e 's/__REPO__/$ENV{REPO}/g; s/__TIPA__/$ENV{TIPA}/g' /tmp/notes.md
-
-          ASSETS="dist/$TIPA_NAME"
-          TITLE="Latest build"
-          [ -n "$APP_VERSION" ] && TITLE="Latest build (v$APP_VERSION)"
-
-          gh release delete latest --yes --cleanup-tag --repo "$REPO" 2>/dev/null || true
-          # The 2 PACs are release assets too: the "GitHub" blocklist
-          # source of the profiles points at them. Only the -github
-          # profiles are published — the -local ones point at TrollBox's
-          # on-device server and are only embedded in the app.
-          gh release create latest \
-            $ASSETS \
+          TITLE="iOS 12 test build"
+          [ -n "$APP_VERSION" ] && TITLE="iOS 12 test build (v$APP_VERSION)"
+          gh release delete ios12-test --yes --cleanup-tag --repo "$REPO" 2>/dev/null || true
+          gh release create ios12-test \
+            "dist/$TIPA_NAME" \
             dist/service/*.deb \
-            dist/mobileconfigs/*-github.mobileconfig \
-            Resources/AdBlock/PAC/*.pac \
             --repo "$REPO" \
+            --target "$SHA" \
             --title "$TITLE" \
             --notes-file /tmp/notes.md \
-            --latest
-
-      - name: Create tagged release
-        if: success() && startsWith(github.ref, 'refs/tags/v')
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO:    ${{ github.repository }}
-          TAG:     ${{ github.ref_name }}
-        run: |
-          set -e
-          ASSETS="dist/$TIPA_NAME"
-          gh release create "$TAG" \
-            $ASSETS \
-            dist/service/*.deb \
-            dist/mobileconfigs/*-github.mobileconfig \
-            Resources/AdBlock/PAC/*.pac \
-            --repo "$REPO" \
-            --title "$TAG" \
-            --generate-notes
+            --prerelease \
+            --latest=false

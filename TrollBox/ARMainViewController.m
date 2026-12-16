@@ -1,3 +1,4 @@
+#import "TBCompat.h"
 #import "ARMainViewController.h"
 #import "ARIPAPatcher.h"
 #import <SystemConfiguration/SystemConfiguration.h>
@@ -58,7 +59,7 @@
 @implementation ARVersionPickerVC
 
 - (instancetype)init {
-    if ((self = [super initWithStyle:UITableViewStyleInsetGrouped])) {}
+    if ((self = [super initWithStyle:TBInsetGroupedStyle()])) {}
     return self;
 }
 
@@ -119,7 +120,7 @@
 @implementation ARMainViewController
 
 - (instancetype)init {
-    if ((self = [super initWithStyle:UITableViewStyleInsetGrouped])) {
+    if ((self = [super initWithStyle:TBInsetGroupedStyle()])) {
     }
     return self;
 }
@@ -496,7 +497,12 @@
         dp.delegate = self;
         [self presentViewController:dp animated:YES completion:nil];
     } else {
-        [self alert:TBL(@"iOS 14+ required") message:TBL(@"Document picker API needs iOS 14 or later.")];
+        // iOS 12/13 (ios12 build): pre-UTType document picker, import a copy.
+        UIDocumentPickerViewController *dp =
+            [[UIDocumentPickerViewController alloc] initWithDocumentTypes:@[ @"public.data", @"com.apple.itunes.ipa" ]
+                                                                   inMode:UIDocumentPickerModeImport];
+        dp.delegate = self;
+        [self presentViewController:dp animated:YES completion:nil];
     }
 }
 

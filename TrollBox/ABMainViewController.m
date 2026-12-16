@@ -1,3 +1,4 @@
+#import "TBCompat.h"
 #import "ABMainViewController.h"
 #import "TBSupervisionManager.h"
 #import "TBProcessUtils.h"
@@ -74,7 +75,7 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
 }
 
 - (instancetype)init {
-    if ((self = [super initWithStyle:UITableViewStyleInsetGrouped])) {
+    if ((self = [super initWithStyle:TBInsetGroupedStyle()])) {
     }
     return self;
 }
@@ -137,7 +138,12 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
 - (void)presentServiceRequiredThen:(void (^)(void))proceed {
     UIAlertController *ac = [UIAlertController
         alertControllerWithTitle:TBL(@"Jailbreak service required")
-                         message:TBL(@"The local list only works with TrollBox's jailbreak service (iOS 15 or later), which keeps it running when TrollBox is closed. Install the service, then turn Local on. Without a jailbreak, use GitHub.")
+                         message:
+#if TB_LEGACY
+                                 TBL(@"The local list only works with TrollBox's jailbreak service, which keeps it running when TrollBox is closed. Install the service, then turn Local on. Otherwise, use GitHub.")
+#else
+                                 TBL(@"The local list only works with TrollBox's jailbreak service (iOS 15 or later), which keeps it running when TrollBox is closed. Install the service, then turn Local on. Without a jailbreak, use GitHub.")
+#endif
                   preferredStyle:UIAlertControllerStyleAlert];
     [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     if ([TBPACServer serviceSupported]) {
@@ -269,7 +275,11 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
         if (installed && [self isLocalSource]) {
             NSString *srv = self.serviceUp
                 ? TBL(@"Local list: jailbreak service running (always on)")
+#if TB_LEGACY
+                : TBL(@"⚠️ Local list inactive: the jailbreak service isn't running. Install it below or switch to GitHub.");
+#else
                 : TBL(@"⚠️ Local list inactive: the jailbreak service isn't running. Install it below (iOS 15+ jailbreak) or switch to GitHub.");
+#endif
             cell.detailTextLabel.text = [NSString stringWithFormat:@"%@\n%@\n%@", [self currentConfigurationSummary], listLine, srv];
         } else if (installed) {
             cell.detailTextLabel.text = [NSString stringWithFormat:@"%@\n%@", [self currentConfigurationSummary], listLine];
@@ -408,6 +418,11 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
 
 // Like ViPER Player: hand the embedded .deb to Sileo / Zebra via "Open in…".
 - (void)offerJailbreakService:(UITableViewCell *)cell {
+#if TB_LEGACY
+    // ios12 build: a single rootful package, no rootless / RootHide choice.
+    [self handOffServiceDeb:NO from:cell];
+    return;
+#endif
     if (![[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:(NSOperatingSystemVersion){15, 0, 0}]) return;
     UIAlertController *ac = [UIAlertController
         alertControllerWithTitle:TBL(@"Jailbreak service")

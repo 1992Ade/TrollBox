@@ -1,3 +1,4 @@
+#import "TBCompat.h"
 #import "TBAppDelegate.h"
 #import "TBHomeViewController.h"
 #import "TBURLHandler.h"
@@ -46,9 +47,11 @@
     // Tweaks persist: an App Store update replaces a target app's bundle and
     // wipes our injection. Re-apply any that went missing, from the persisted
     // source. Off the main thread (it re-signs binaries).
+#if !TB_LEGACY   // ios12 build: no TrollStore injector (jailbreak does it)
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         [TFInjector reinjectAllIfNeeded];
     });
+#endif
     return YES;
 }
 

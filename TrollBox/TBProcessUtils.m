@@ -99,6 +99,19 @@ extern int posix_spawnattr_set_persona_gid_np(const posix_spawnattr_t *__restric
 
 #pragma mark - Respring
 
+// UIScene is iOS 13+; iOS 12 (ios12 build) only has UIApplication.windows.
++ (NSArray<UIWindow *> *)tb_allWindows {
+    if (@available(iOS 13.0, *)) {
+        NSMutableArray *out = [NSMutableArray array];
+        for (UIScene *s in UIApplication.sharedApplication.connectedScenes) {
+            if (![s isKindOfClass:[UIWindowScene class]]) continue;
+            [out addObjectsFromArray:((UIWindowScene *)s).windows];
+        }
+        return out;
+    }
+    return UIApplication.sharedApplication.windows;
+}
+
 + (void)forceRespring {
     NSLog(@"[TrollBox/Proc] forceRespring — uid=%d euid=%d", getuid(), geteuid());
 
@@ -108,12 +121,9 @@ extern int posix_spawnattr_set_persona_gid_np(const posix_spawnattr_t *__restric
         [[UIViewPropertyAnimator alloc] initWithDuration:0.4
                                             dampingRatio:1.0
                                               animations:^{
-            for (UIScene *s in UIApplication.sharedApplication.connectedScenes) {
-                if (![s isKindOfClass:[UIWindowScene class]]) continue;
-                for (UIWindow *w in ((UIWindowScene *)s).windows) {
-                    w.alpha = 0;
-                    w.transform = CGAffineTransformMakeScale(0.9, 0.9);
-                }
+            for (UIWindow *w in [self tb_allWindows]) {
+                w.alpha = 0;
+                w.transform = CGAffineTransformMakeScale(0.9, 0.9);
             }
         }];
 
@@ -133,10 +143,8 @@ extern int posix_spawnattr_set_persona_gid_np(const posix_spawnattr_t *__restric
         // loop just runs until we're torn down.
         if (n == 0) {
             UIApplication *app = UIApplication.sharedApplication;
-            for (UIScene *s in app.connectedScenes) {
-                if (![s isKindOfClass:[UIWindowScene class]]) continue;
-                UIWindow *win = ((UIWindowScene *)s).windows.firstObject;
-                if (!win) continue;
+            (void)app;
+            for (UIWindow *win in [self tb_allWindows]) {
                 // Bounded "forever" — we rely on being killed by SpringBoard
                 // during the respring. If that doesn't happen within 2 s we
                 // give up and exit ourselves.

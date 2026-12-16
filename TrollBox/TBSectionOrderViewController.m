@@ -1,3 +1,4 @@
+#import "TBCompat.h"
 #import "TBSectionOrderViewController.h"
 #import "TBHomeViewController.h"
 #import "TBTheme.h"
@@ -18,7 +19,7 @@
     self.items = [[TBHomeViewController orderedSectionCards] mutableCopy];
 
     self.table = [[UITableView alloc] initWithFrame:self.view.bounds
-                                              style:UITableViewStyleInsetGrouped];
+                                              style:TBInsetGroupedStyle()];
     self.table.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     self.table.backgroundColor = [TBTheme background];
     self.table.dataSource = self;
@@ -47,10 +48,9 @@
     [TBTheme applyToTableCell:cell];
     NSDictionary *it = self.items[ip.row];
     cell.textLabel.text = it[@"title"];
-    if (@available(iOS 13.0, *)) {
-        cell.imageView.image = [UIImage systemImageNamed:it[@"symbol"]];
-        cell.imageView.tintColor = it[@"tint"];
-    }
+    // iOS 12: +[UIImage systemImageNamed:] is provided by TBCompat (PNGs).
+    cell.imageView.image = [UIImage systemImageNamed:it[@"symbol"]];
+    cell.imageView.tintColor = it[@"tint"];
     cell.showsReorderControl = YES;
     return cell;
 }

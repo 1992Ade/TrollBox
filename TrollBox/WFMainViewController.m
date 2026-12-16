@@ -1,3 +1,4 @@
+#import "TBCompat.h"
 #import "WFMainViewController.h"
 #import "TBTheme.h"
 #import "TBL10n.h"
@@ -132,7 +133,7 @@ static BOOL TBWiFiForgetNetworkNamed(NSString *ssid) {
 
 @implementation WFDetailViewController
 
-- (instancetype)init { return [super initWithStyle:UITableViewStyleInsetGrouped]; }
+- (instancetype)init { return [super initWithStyle:TBInsetGroupedStyle()]; }
 
 - (BOOL)isEAP { return [self.network.type isEqualToString:@"EAP"]; }
 

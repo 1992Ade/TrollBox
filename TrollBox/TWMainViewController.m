@@ -1,3 +1,4 @@
+#import "TBCompat.h"
 #import "TWMainViewController.h"
 #import "TBTheme.h"
 #import "TBL10n.h"
@@ -33,7 +34,7 @@
 @implementation TWAppDetailViewController
 
 - (instancetype)init {
-    if ((self = [super initWithStyle:UITableViewStyleInsetGrouped])) {}
+    if ((self = [super initWithStyle:TBInsetGroupedStyle()])) {}
     return self;
 }
 
@@ -233,7 +234,7 @@
 @implementation TWMainViewController
 
 - (instancetype)init {
-    if ((self = [super initWithStyle:UITableViewStyleInsetGrouped])) {}
+    if ((self = [super initWithStyle:TBInsetGroupedStyle()])) {}
     return self;
 }
 

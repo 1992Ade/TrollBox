@@ -174,10 +174,12 @@
     row.titleLabel.font = [UIFont systemFontOfSize:17];
     row.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
     row.contentEdgeInsets = UIEdgeInsetsMake(0, 16, 0, 40);
-    if (@available(iOS 13.0, *)) {
+    {
+        // iOS 12: +[UIImage systemImageNamed:] is provided by TBCompat (PNGs).
         UIImageView *chev = [[UIImageView alloc] initWithImage:
             [UIImage systemImageNamed:@"chevron.right"]];
-        chev.tintColor = [UIColor tertiaryLabelColor];
+        if (@available(iOS 13.0, *)) chev.tintColor = [UIColor tertiaryLabelColor];
+        else chev.tintColor = [TBTheme secondaryText];
         chev.frame = CGRectMake(w - 32 - 28, 17, 10, 16);
         chev.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
         [row addSubview:chev];

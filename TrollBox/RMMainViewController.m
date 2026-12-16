@@ -1,3 +1,4 @@
+#import "TBCompat.h"
 #import "RMMainViewController.h"
 #import "TBTheme.h"
 #import "TBProcessUtils.h"
@@ -58,7 +59,7 @@
 @implementation RMMainViewController
 
 - (instancetype)init {
-    if ((self = [super initWithStyle:UITableViewStyleInsetGrouped])) {
+    if ((self = [super initWithStyle:TBInsetGroupedStyle()])) {
     }
     return self;
 }
@@ -216,7 +217,11 @@
 
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
     if (s == 0) {
+#if TB_LEGACY
+        return TBL(@"iOS 12 has no Home Screen widgets. Clear All closes every app (TrollBox and its local Ad Blocking server excepted), empties the app switcher and restarts SpringBoard — system services are never touched.");
+#else
         return TBL(@"The widget puts Kill All and Clean up on your Home Screen. Clear All closes every app (TrollBox and its local Ad Blocking server excepted), empties the app switcher and restarts SpringBoard — system services are never touched.");
+#endif
     }
     if (s == 1) {
         return TBL(@"iOS 14+ clears many of its own caches on demand — most "
@@ -242,8 +247,13 @@
     cell.detailTextLabel.textColor = [TBTheme secondaryText];
 
     if (ip.section == 0 && ip.row == 0) {
+#if TB_LEGACY
+        cell.textLabel.text = TBL(@"Kill All in the app switcher");
+        cell.detailTextLabel.text = TBL(@"Jailbreak tweak to install (iOS 12).");
+#else
         cell.textLabel.text = TBL(@"Add the widget");
         cell.detailTextLabel.text = TBL(@"Kill All + Clean up from the Home Screen.");
+#endif
         cell.textLabel.textColor = [UIColor systemBlueColor];
         cell.textLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
@@ -301,11 +311,45 @@
 
 - (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
     [tv deselectRowAtIndexPath:ip animated:YES];
+#if TB_LEGACY
+    if (ip.section == 0 && ip.row == 0) [self showKillAllTweakHelp];
+#else
     if (ip.section == 0 && ip.row == 0) [self showAddWidgetHelp];
+#endif
     else if (ip.section == 0 && ip.row == 1) [self confirmKillAllApps];
     else if (ip.section == 1) [self doScan];
     else if (ip.section == 3 && self.scanned) [self doReclaim];
 }
+
+#pragma mark - Kill All tweak (ios12 build)
+
+#if TB_LEGACY
+// iOS 12 has no WidgetKit: point to a free jailbreak tweak that adds a
+// kill-all action to the native app switcher instead.
+- (void)showKillAllTweakHelp {
+    UIAlertController *ac = [UIAlertController
+        alertControllerWithTitle:TBL(@"Kill All in the app switcher")
+                         message:TBL(@"iOS 12 has no widgets. To close every app from the app switcher, install the free jailbreak tweak XSwitcher (CUNSTUCK, BigBoss repo, iOS 11–12):\n\n1. Open Sileo, Zebra or Cydia.\n2. Search for XSwitcher and install it (BigBoss is a default repo).\n3. Open the app switcher and swipe down on any card: tap Kill All.\n\nThe Close all apps button below works without any tweak.")
+                  preferredStyle:UIAlertControllerStyleAlert];
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Open the package manager")
+                                           style:UIAlertActionStyleDefault
+                                         handler:^(UIAlertAction *a) {
+        [self openFirstPackageManager:@[ @"sileo://", @"zbra://", @"cydia://" ]];
+    }]];
+    [ac addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:ac animated:YES completion:nil];
+}
+
+- (void)openFirstPackageManager:(NSArray<NSString *> *)urls {
+    if (urls.count == 0) return;
+    NSArray *rest = [urls subarrayWithRange:NSMakeRange(1, urls.count - 1)];
+    [[UIApplication sharedApplication] openURL:[NSURL URLWithString:urls.firstObject]
+                                       options:@{}
+                             completionHandler:^(BOOL ok) {
+        if (!ok) dispatch_async(dispatch_get_main_queue(), ^{ [self openFirstPackageManager:rest]; });
+    }];
+}
+#endif
 
 #pragma mark - Add widget
 
