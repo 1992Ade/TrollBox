@@ -19,7 +19,7 @@
 
 ### iOS 12–13 (jailbreak + AppSync)
 - The iOS 12 version moved to its own repository:
-  [Versions for iOS 12–13 (Jailbreak + AppSync)](https://github.com/1992Ade/Versions_for_iOS12-13_Jailbreak_and_AppSync).
+  [Versions for iOS 12 (Jailbreak + AppSync)](https://github.com/1992Ade/Versions_for_iOS12_Jailbreak_and_AppSync).
 
 ### Badge Color — Cowabunga's shape method, over the whole slider
 - Back to Cowabunga's `circle(radius:)`: the slider value is the size of the

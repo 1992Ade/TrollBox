@@ -4,10 +4,10 @@
 
 # TrollBox
 
-> **On iOS 12–13 (jailbroken + AppSync)?** This repository covers the
+> **On iOS 12 (jailbroken + AppSync)?** This repository covers the
 > TrollStore version only. The iOS 12 version, with its install tutorial
 > and limitations, is in
-> **[Versions for iOS 12–13 (Jailbreak + AppSync)](https://github.com/1992Ade/Versions_for_iOS12-13_Jailbreak_and_AppSync)**.
+> **[Versions for iOS 12 (Jailbreak + AppSync)](https://github.com/1992Ade/Versions_for_iOS12_Jailbreak_and_AppSync)**.
 
 > *A single-icon re-bundle of iOS 14-16 TrollStore utilities I use daily.*
 
