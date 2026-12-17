@@ -1,5 +1,8 @@
 **TrollBox for iOS 12 — test build (branch `ios12`)**
 
+Tutorial, limitations and every file in one place:
+**[Versions for iOS 12–13 (Jailbreak + AppSync)](https://github.com/1992Ade/Versions_for_iOS12-13_Jailbreak_and_AppSync)**.
+
 Jailbroken iOS 12 only (tested on iPhone 5s, iOS 12.5.8, Amethyst). Not for
 TrollStore: the regular iOS 14+ build stays on the
 [latest release](https://github.com/__REPO__/releases/latest).
