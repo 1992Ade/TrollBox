@@ -1,669 +1,797 @@
 #import "TBCompat.h"
 #import "LSMainViewController.h"
-#import "TBL10n.h"
 #import "LSManager.h"
+#import "TBL10n.h"
 #import "TBTheme.h"
 #import <MapKit/MapKit.h>
 #import <CoreLocation/CoreLocation.h>
+#import <sys/sysctl.h>
 
 // ============================================================================
-// LocSim — simplified rewrite.
-//
-// Previous TrollBox builds added a FloatingQuickMenu with a joystick, a
-// timer that bounced between favorites, altitude input, GPX import, and
-// per-app profiles. None of those are in Andromeda, so they've been
-// removed. What remains, mirroring Andromeda's own LocSim surface:
-//
-//   - Full-screen MKMapView with showsUserLocation ON (blue dot)
-//   - Search bar for named places (MKLocalSearch)
-//   - Long-press on the map to drop a pin
-//   - Favorites list (saved map pins)
-//   - Bookmarks list (named saved locations, same storage model)
-//   - Paths list (ordered waypoint lists simulated as linear routes)
-//   - Coordinate entry (manual lat/long input)
-//   - Simulation toggle (one switch — ON starts, OFF stops)
-//   - Recenter button (our own addition: zoom on real position)
-//   - "Stop multiple times" setting mirrored from Andromeda
-//
-// NSUserDefaults keys:
-//   TBLocSimFavorites     — [{name,lat,lng}]
-//   TBLocSimBookmarks     — [{name,lat,lng}]
-//   TBLocSimPaths         — [{name, waypoints:[{lat,lng}]}]
-//   TBLocSimStopAttempts  — integer, default 1
+// UIKit replica of Andromeda's LocSim screen (as trimmed by TrollBox) — see
+// LocSimUI/Andromeda/*.swift for the original. Section by section:
+//   LocSimView.swift      → LSMainViewController
+//   CustomMapView.swift   → map + tap / long-press + pin sync
+//   FavoritesView.swift   → LSFavoritesViewController / LSAddFavoriteViewController
+//   BookMarkHelper.swift  → LSBookmark* (same key, same dictionaries)
+//   CoordTransform.swift  → LSWgsToGcj / LSGcjToWgs
+//   LocSimPersistedState  → LSState* (same keys, same boot-time check)
 // ============================================================================
 
-static NSString * const kFavoritesKey = @"TBLocSimFavorites";
-static NSString * const kBookmarksKey = @"TBLocSimBookmarks";
-static NSString * const kPathsKey     = @"TBLocSimPaths";
-static NSString * const kStopAttemptsKey = @"TBLocSimStopAttempts";
-// Set of bundle IDs the user wants to see the fake location.
-// Persisted; see +targetedBundleIDs / +setTargetedBundleIDs: for the
-// current limits (system-wide simulation).
-static NSString * const kTargetedAppsKey = @"TBLocSimTargetedApps";
+#pragma mark - CoordTransform (WGS-84 ↔ GCJ-02, mainland China only)
 
-@interface LSSavedPoint : NSObject
-@property (copy) NSString *name;
-@property (assign) double lat;
-@property (assign) double lng;
-+ (instancetype)with:(NSDictionary *)d;
-- (NSDictionary *)toDict;
-@end
-@implementation LSSavedPoint
-+ (instancetype)with:(NSDictionary *)d {
-    LSSavedPoint *p = [self new];
-    p.name = d[@"name"];
-    p.lat  = [d[@"lat"] doubleValue];
-    p.lng  = [d[@"lng"] doubleValue];
-    return p;
+static const double kKrasovskyA = 6378245.0;
+static const double kWgs84EE    = 0.00669342162296594323;
+
+static BOOL LSOutOfChina(CLLocationCoordinate2D c) {
+    return c.longitude < 72.004 || c.longitude > 137.847 ||
+           c.latitude < 0.8293  || c.latitude > 55.8271;
 }
-- (NSDictionary *)toDict {
-    return @{@"name": self.name ?: @"", @"lat": @(self.lat), @"lng": @(self.lng)};
+static double LSTransformLat(double x, double y) {
+    double lat = -100.0 + 2.0 * x + 3.0 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * sqrt(fabs(x));
+    lat += (20.0 * sin(6.0 * x * M_PI) + 20.0 * sin(2.0 * x * M_PI)) * 2.0 / 3.0;
+    lat += (20.0 * sin(y * M_PI) + 40.0 * sin(y / 3.0 * M_PI)) * 2.0 / 3.0;
+    lat += (160.0 * sin(y / 12.0 * M_PI) + 320 * sin(y * M_PI / 30.0)) * 2.0 / 3.0;
+    return lat;
+}
+static double LSTransformLon(double x, double y) {
+    double lon = 300.0 + x + 2.0 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * sqrt(fabs(x));
+    lon += (20.0 * sin(6.0 * x * M_PI) + 20.0 * sin(2.0 * x * M_PI)) * 2.0 / 3.0;
+    lon += (20.0 * sin(x * M_PI) + 40.0 * sin(x / 3.0 * M_PI)) * 2.0 / 3.0;
+    lon += (150.0 * sin(x / 12.0 * M_PI) + 300.0 * sin(x / 30.0 * M_PI)) * 2.0 / 3.0;
+    return lon;
+}
+static CLLocationCoordinate2D LSGeocode(CLLocationCoordinate2D w) {
+    double dLat = LSTransformLat(w.longitude - 105.0, w.latitude - 35.0);
+    double dLon = LSTransformLon(w.longitude - 105.0, w.latitude - 35.0);
+    double radLat = w.latitude / 180.0 * M_PI;
+    double magic = sin(radLat);
+    magic = 1 - kWgs84EE * magic * magic;
+    double sqrtMagic = sqrt(magic);
+    dLat = (dLat * 180.0) / ((kKrasovskyA * (1 - kWgs84EE)) / (magic * sqrtMagic) * M_PI);
+    dLon = (dLon * 180.0) / (kKrasovskyA / sqrtMagic * cos(radLat) * M_PI);
+    return CLLocationCoordinate2DMake(w.latitude + dLat, w.longitude + dLon);
+}
+static CLLocationCoordinate2D LSWgsToGcj(CLLocationCoordinate2D w) {
+    return LSOutOfChina(w) ? w : LSGeocode(w);
+}
+static CLLocationCoordinate2D LSGcjToWgs(CLLocationCoordinate2D g) {
+    if (LSOutOfChina(g)) return g;
+    CLLocationCoordinate2D e = LSGeocode(g);
+    return CLLocationCoordinate2DMake(g.latitude - (e.latitude - g.latitude),
+                                      g.longitude - (e.longitude - g.longitude));
+}
+
+#pragma mark - Bookmarks (BookMarkHelper.swift — same key and dictionaries)
+
+static NSString * const kLSBookmarkKey = @"TBLocSimBookmarks";
+
+static NSArray<NSDictionary *> *LSBookmarkRetrieve(void) {
+    NSArray *a = [[NSUserDefaults standardUserDefaults] arrayForKey:kLSBookmarkKey];
+    return [a isKindOfClass:[NSArray class]] ? a : @[];
+}
+static double LSBookmarkLong(NSDictionary *b) {
+    // "long" (Andromeda); older TrollBox LocSim builds wrote "lng".
+    id v = b[@"long"] ?: b[@"lng"];
+    return [v doubleValue];
+}
+static void LSSuccessVibrate(void) {
+    [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
+}
+static void LSBookmarkSave(double lat, double lon, NSString *name) {
+    NSMutableArray *a = [LSBookmarkRetrieve() mutableCopy];
+    [a addObject:@{ @"name": name ?: @"", @"lat": @(lat), @"long": @(lon) }];
+    [[NSUserDefaults standardUserDefaults] setObject:a forKey:kLSBookmarkKey];
+    LSSuccessVibrate();
+}
+static void LSBookmarkDeleteAt(NSInteger i) {
+    NSMutableArray *a = [LSBookmarkRetrieve() mutableCopy];
+    if (i < 0 || i >= (NSInteger)a.count) return;
+    [a removeObjectAtIndex:i];
+    [[NSUserDefaults standardUserDefaults] setObject:a forKey:kLSBookmarkKey];
+}
+
+#pragma mark - Persisted state (LocSimPersistedState — same keys)
+
+static NSString * const kLSActiveKey = @"TBLocSimActive";
+static NSString * const kLSLatKey    = @"TBLocSimLat";
+static NSString * const kLSLongKey   = @"TBLocSimLong";
+static NSString * const kLSBootKey   = @"TBLocSimBootTime";
+static NSString * const kLSPinLatKey  = @"TBLocSimPinLat";
+static NSString * const kLSPinLongKey = @"TBLocSimPinLong";
+static NSString * const kLSPinSetKey  = @"TBLocSimPinSet";
+
+static NSInteger LSBootTime(void) {
+    struct timeval tv; size_t size = sizeof(tv);
+    int mib[2] = { CTL_KERN, KERN_BOOTTIME };
+    if (sysctl(mib, 2, &tv, &size, NULL, 0) != 0) return 0;
+    return (NSInteger)tv.tv_sec;
+}
+static void LSStateSavePin(CLLocationCoordinate2D w) {
+    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+    [d setBool:YES forKey:kLSPinSetKey];
+    [d setDouble:w.latitude forKey:kLSPinLatKey];
+    [d setDouble:w.longitude forKey:kLSPinLongKey];
+}
+static void LSStateClearPin(void) {
+    [[NSUserDefaults standardUserDefaults] setBool:NO forKey:kLSPinSetKey];
+}
+static BOOL LSStateLastPin(CLLocationCoordinate2D *out) {
+    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+    if (![d boolForKey:kLSPinSetKey]) return NO;
+    *out = CLLocationCoordinate2DMake([d doubleForKey:kLSPinLatKey], [d doubleForKey:kLSPinLongKey]);
+    return YES;
+}
+static void LSStateSave(CLLocationCoordinate2D w) {
+    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+    [d setBool:YES forKey:kLSActiveKey];
+    [d setDouble:w.latitude forKey:kLSLatKey];
+    [d setDouble:w.longitude forKey:kLSLongKey];
+    [d setInteger:LSBootTime() forKey:kLSBootKey];
+}
+static void LSStateClear(void) {
+    [[NSUserDefaults standardUserDefaults] setBool:NO forKey:kLSActiveKey];
+}
+// A reboot ends the simulation: a state saved before the last boot is stale.
+static BOOL LSStateActive(CLLocationCoordinate2D *out) {
+    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+    if (![d boolForKey:kLSActiveKey]) return NO;
+    if ([d integerForKey:kLSBootKey] != LSBootTime()) { LSStateClear(); return NO; }
+    *out = CLLocationCoordinate2DMake([d doubleForKey:kLSLatKey], [d doubleForKey:kLSLongKey]);
+    return YES;
+}
+
+#pragma mark - Small UI helpers
+
+static UIColor *LSIndigo(void) { return [UIColor systemIndigoColor]; }   // shimmed on iOS 12
+
+static UIColor *LSSecondaryText(void) {
+    if (@available(iOS 13.0, *)) return [UIColor secondaryLabelColor];
+    return [TBTheme secondaryText];
+}
+
+// SF Symbol at a given point size / weight (iOS 13+), or the bundled PNG
+// template (iOS 12, TBCompat) — callers size the image view.
+static UIImage *LSSymbol(NSString *name, CGFloat pointSize, UIFontWeight weight) {
+    if (@available(iOS 13.0, *)) {
+        UIImageSymbolWeight w = weight >= UIFontWeightBold ? UIImageSymbolWeightBold
+                              : weight >= UIFontWeightSemibold ? UIImageSymbolWeightSemibold
+                              : UIImageSymbolWeightRegular;
+        UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:pointSize weight:w];
+        return [UIImage systemImageNamed:name withConfiguration:cfg];
+    }
+    return [UIImage systemImageNamed:name];
+}
+
+// UIImageView showing a symbol, centred in a box; iOS 12's PNGs are scaled
+// to roughly the SF Symbol's visual size.
+static UIImageView *LSSymbolView(NSString *name, CGFloat pointSize, UIFontWeight weight, UIColor *tint) {
+    UIImageView *iv = [[UIImageView alloc] initWithImage:LSSymbol(name, pointSize, weight)];
+    iv.tintColor = tint;
+    iv.contentMode = UIViewContentModeCenter;
+    if (@available(iOS 13.0, *)) {} else {
+        iv.contentMode = UIViewContentModeScaleAspectFit;
+        CGFloat s = pointSize * 1.25;
+        iv.frame = CGRectMake(0, 0, s, s);
+        iv.translatesAutoresizingMaskIntoConstraints = NO;
+        [iv.widthAnchor constraintEqualToConstant:s].active = YES;
+        [iv.heightAnchor constraintEqualToConstant:s].active = YES;
+    }
+    iv.userInteractionEnabled = NO;
+    return iv;
+}
+
+static UIViewController *LSTopController(void) {
+    UIViewController *top = nil;
+    for (UIWindow *w in UIApplication.sharedApplication.windows) {
+        if (w.isKeyWindow) { top = w.rootViewController; break; }
+    }
+    if (!top) top = UIApplication.sharedApplication.windows.firstObject.rootViewController;
+    while (top.presentedViewController) top = top.presentedViewController;
+    return top;
+}
+
+// UIApplication.alert (AndromedaSupport.swift): title/body localised, one OK.
+static void LSAlert(NSString *title, NSString *body) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIAlertController *ac = [UIAlertController alertControllerWithTitle:TBL(title)
+                                                                    message:TBL(body)
+                                                             preferredStyle:UIAlertControllerStyleAlert];
+        [ac addAction:[UIAlertAction actionWithTitle:TBL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
+        [LSTopController() presentViewController:ac animated:YES completion:nil];
+    });
+}
+
+#pragma mark - Round control ("pastille")
+
+@interface LSRoundButton : UIButton
+@property (strong, nonatomic) UIImageView *icon;
+@property (assign, nonatomic) CGFloat side;
+@end
+@implementation LSRoundButton
++ (instancetype)withSymbol:(NSString *)symbol color:(UIColor *)color size:(CGFloat)size
+                  iconSize:(CGFloat)iconSize shadow:(CGFloat)shadowOpacity radius:(CGFloat)radius
+                         y:(CGFloat)y border:(CGFloat)border alpha:(CGFloat)bgAlpha {
+    LSRoundButton *b = [LSRoundButton buttonWithType:UIButtonTypeCustom];
+    b.side = size;
+    b.translatesAutoresizingMaskIntoConstraints = NO;
+    [b.widthAnchor constraintEqualToConstant:size].active = YES;
+    [b.heightAnchor constraintEqualToConstant:size].active = YES;
+    b.layer.cornerRadius = size / 2;
+    b.layer.borderWidth = 1;
+    b.layer.borderColor = [UIColor colorWithWhite:1 alpha:border].CGColor;
+    b.layer.shadowOffset = CGSizeMake(0, y);
+    b.layer.shadowRadius = radius;
+    b.layer.shadowOpacity = (float)shadowOpacity;
+    [b applyColor:color alpha:bgAlpha];
+    b.icon = LSSymbolView(symbol, iconSize, UIFontWeightBold, [UIColor whiteColor]);
+    b.icon.translatesAutoresizingMaskIntoConstraints = NO;
+    [b addSubview:b.icon];
+    [b.icon.centerXAnchor constraintEqualToAnchor:b.centerXAnchor].active = YES;
+    [b.icon.centerYAnchor constraintEqualToAnchor:b.centerYAnchor].active = YES;
+    return b;
+}
+- (void)applyColor:(UIColor *)color alpha:(CGFloat)bgAlpha {
+    self.backgroundColor = [color colorWithAlphaComponent:bgAlpha];
+    self.layer.shadowColor = color.CGColor;
+}
+- (void)setHighlighted:(BOOL)h {
+    [super setHighlighted:h];
+    self.alpha = h ? 0.6 : 1.0;
 }
 @end
 
-// ============================================================================
-// LSAppsToSpoofViewController — per-app bundle ID selection screen.
-//
-// Lists every installed user app via LSApplicationWorkspace, with a
-// UISwitch per row that toggles membership in the TBLocSimTargetedApps
-// persisted set.
-//
-// Limitation: CLSimulationManager is system-wide. Today the selection
-// is persisted but every running app sees the simulation when it's ON.
-// The screen is here so the storage + UI exist by the time a per-app
-// injection path (via Bootstrap) lands.
-// ============================================================================
+#pragma mark - Add favourite sheet (FavoritesView.addFavoriteSheet)
 
-@interface LSApplicationProxy : NSObject
-@property (readonly) NSString *localizedName;
-@property (readonly) NSString *applicationIdentifier;
-@property (readonly) NSString *applicationType;
-@end
-@interface LSApplicationWorkspace : NSObject
-+ (id)defaultWorkspace;
-- (NSArray *)allInstalledApplications;
+@interface LSAddFavoriteViewController : UITableViewController <UITextFieldDelegate>
+@property (assign, nonatomic) double lat, lon;
+@property (copy, nonatomic) void (^onSaved)(void);
+@property (strong, nonatomic) UITextField *nameField;
 @end
 
-static NSString * const kTBLocSimTargetedAppsKey = @"TBLocSimTargetedApps";
-
-@interface LSAppsToSpoofViewController : UITableViewController
-@property (strong) NSArray *userApps;
-@property (strong) NSMutableSet<NSString *> *targeted;
-@end
-
-@implementation LSAppsToSpoofViewController
-
-- (instancetype)init {
-    if ((self = [super initWithStyle:TBInsetGroupedStyle()])) {}
-    return self;
+@implementation LSAddFavoriteViewController
+- (instancetype)init { return [super initWithStyle:UITableViewStyleGrouped]; }
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    [TBTheme applyToViewController:self];
+    self.title = TBL(@"Add Favorite");
+    self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:TBL(@"Cancel")
+        style:UIBarButtonItemStylePlain target:self action:@selector(cancel)];
+    self.nameField = [[UITextField alloc] init];
+    self.nameField.placeholder = TBL(@"e.g. Home, Work, Park...");
+    self.nameField.clearButtonMode = UITextFieldViewModeWhileEditing;
+    self.nameField.textColor = [TBTheme primaryText];
+    [self.nameField addTarget:self action:@selector(nameChanged) forControlEvents:UIControlEventEditingChanged];
 }
+- (void)cancel { [self dismissViewControllerAnimated:YES completion:nil]; }
+- (void)nameChanged {
+    [self.tableView reloadRowsAtIndexPaths:@[ [NSIndexPath indexPathForRow:0 inSection:2] ]
+                          withRowAnimation:UITableViewRowAnimationNone];
+}
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 3; }
+- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return 1; }
+- (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {
+    if (s == 0) return TBL(@"Location Name");
+    if (s == 1) return TBL(@"Current Location");
+    return nil;
+}
+- (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
+    return s == 1 ? TBL(@"Your current simulated coordinates will be saved automatically.") : nil;
+}
+- (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
+    UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+    [TBTheme applyToTableCell:c];
+    c.selectionStyle = UITableViewCellSelectionStyleNone;
+    if (ip.section == 0) {
+        self.nameField.translatesAutoresizingMaskIntoConstraints = NO;
+        [c.contentView addSubview:self.nameField];
+        [NSLayoutConstraint activateConstraints:@[
+            [self.nameField.leadingAnchor constraintEqualToAnchor:c.contentView.layoutMarginsGuide.leadingAnchor],
+            [self.nameField.trailingAnchor constraintEqualToAnchor:c.contentView.layoutMarginsGuide.trailingAnchor],
+            [self.nameField.topAnchor constraintEqualToAnchor:c.contentView.topAnchor],
+            [self.nameField.bottomAnchor constraintEqualToAnchor:c.contentView.bottomAnchor],
+            [self.nameField.heightAnchor constraintGreaterThanOrEqualToConstant:44],
+        ]];
+    } else if (ip.section == 1) {
+        c.imageView.image = LSSymbol(@"mappin.circle.fill", 17, UIFontWeightRegular);
+        c.imageView.tintColor = LSIndigo();
+        c.textLabel.text = [NSString stringWithFormat:@"%.6f, %.6f", self.lat, self.lon];
+        c.textLabel.font = [UIFont fontWithName:@"Menlo" size:14] ?: [UIFont systemFontOfSize:14];
+        c.textLabel.textColor = LSSecondaryText();
+    } else {
+        BOOL enabled = self.nameField.text.length > 0;
+        c.selectionStyle = enabled ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
+        c.imageView.image = LSSymbol(@"star.fill", 17, UIFontWeightRegular);
+        c.imageView.tintColor = LSIndigo();
+        c.textLabel.text = TBL(@"Save Current Location");
+        c.textLabel.textColor = LSIndigo();
+        c.contentView.alpha = enabled ? 1.0 : 0.4;
+    }
+    return c;
+}
+- (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
+    [tv deselectRowAtIndexPath:ip animated:YES];
+    if (ip.section != 2 || self.nameField.text.length == 0) return;
+    LSBookmarkSave(self.lat, self.lon, self.nameField.text);
+    void (^cb)(void) = self.onSaved;
+    [self dismissViewControllerAnimated:YES completion:^{ if (cb) cb(); }];
+}
+@end
+
+#pragma mark - Favourites (FavoritesView.swift)
+
+@interface LSFavoritesViewController : UITableViewController
+@property (assign, nonatomic) double currentLat, currentLong;
+@property (copy, nonatomic) void (^onSelect)(double lat, double lon, NSString *name);
+@property (strong, nonatomic) NSArray<NSDictionary *> *bookmarks;
+@end
+
+@implementation LSFavoritesViewController
+
+- (instancetype)init { return [super initWithStyle:TBInsetGroupedStyle()]; }
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = TBL(@"Apps to spoof");
     [TBTheme applyToViewController:self];
-    self.tableView.backgroundColor = [TBTheme background];
+    self.title = TBL(@"Favorites");
+    self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:TBL(@"Close")
+        style:UIBarButtonItemStylePlain target:self action:@selector(close)];
+    UIButton *plus = [UIButton buttonWithType:UIButtonTypeSystem];
+    [plus setImage:LSSymbol(@"plus.circle.fill", 20, UIFontWeightRegular) forState:UIControlStateNormal];
+    plus.tintColor = LSIndigo();
+    plus.frame = CGRectMake(0, 0, 32, 32);
+    if (@available(iOS 13.0, *)) {} else plus.imageView.contentMode = UIViewContentModeScaleAspectFit;
+    [plus addTarget:self action:@selector(showAdd) forControlEvents:UIControlEventTouchUpInside];
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithCustomView:plus];
 
-    // Load the persisted set.
-    NSArray *persisted = [[NSUserDefaults standardUserDefaults]
-                           arrayForKey:kTBLocSimTargetedAppsKey];
-    self.targeted = persisted ? [NSMutableSet setWithArray:persisted]
-                              : [NSMutableSet set];
-
-    // Enumerate installed user apps via LSApplicationWorkspace.
-    id ws = [NSClassFromString(@"LSApplicationWorkspace")
-             performSelector:@selector(defaultWorkspace)];
-    NSArray *all = [ws performSelector:@selector(allInstalledApplications)];
-    NSMutableArray *filtered = [NSMutableArray array];
-    for (LSApplicationProxy *p in all) {
-        if ([[p valueForKey:@"applicationType"] isEqualToString:@"User"]) {
-            [filtered addObject:p];
-        }
-    }
-    [filtered sortUsingComparator:^NSComparisonResult(id a, id b) {
-        NSString *na = [a valueForKey:@"localizedName"] ?: @"";
-        NSString *nb = [b valueForKey:@"localizedName"] ?: @"";
-        return [na caseInsensitiveCompare:nb];
-    }];
-    self.userApps = filtered;
+    // LinearGradient(indigo 0.08 → black 0.03)
+    UIView *bg = [[UIView alloc] init];
+    bg.backgroundColor = [TBTheme background];
+    CAGradientLayer *g = [CAGradientLayer layer];
+    g.colors = @[ (id)[LSIndigo() colorWithAlphaComponent:0.08].CGColor,
+                  (id)[[UIColor blackColor] colorWithAlphaComponent:0.03].CGColor ];
+    g.frame = CGRectMake(0, 0, 2000, 3000);
+    [bg.layer addSublayer:g];
+    self.tableView.backgroundView = bg;
+    self.tableView.rowHeight = UITableViewAutomaticDimension;
+    self.tableView.estimatedRowHeight = 60;
 }
 
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 1; }
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    [self reload];
+}
+
+- (void)reload {
+    self.bookmarks = LSBookmarkRetrieve();
+    [self.tableView reloadData];
+    [self updateEmptyState];
+}
+
+- (void)updateEmptyState {
+    UIView *bg = self.tableView.backgroundView;
+    [[bg viewWithTag:77] removeFromSuperview];
+    if (self.bookmarks.count) return;
+    UIStackView *st = [[UIStackView alloc] init];
+    st.tag = 77;
+    st.axis = UILayoutConstraintAxisVertical;
+    st.alignment = UIStackViewAlignmentCenter;
+    st.spacing = 16;
+    UIImageView *icon = LSSymbolView(@"star.slash", 50, UIFontWeightRegular,
+                                     [LSSecondaryText() colorWithAlphaComponent:0.5]);
+    UILabel *t = [UILabel new];
+    t.text = TBL(@"No Favorites Yet");
+    t.font = [UIFont systemFontOfSize:18 weight:UIFontWeightSemibold];
+    t.textColor = LSSecondaryText();
+    UILabel *s = [UILabel new];
+    s.text = TBL(@"Tap + to save your current location");
+    s.font = [UIFont preferredFontForTextStyle:UIFontTextStyleCaption1];
+    s.textColor = [LSSecondaryText() colorWithAlphaComponent:0.7];
+    s.numberOfLines = 0;
+    s.textAlignment = NSTextAlignmentCenter;
+    [st addArrangedSubview:icon];
+    [st addArrangedSubview:t];
+    [st addArrangedSubview:s];
+    st.translatesAutoresizingMaskIntoConstraints = NO;
+    [bg addSubview:st];
+    [st.centerXAnchor constraintEqualToAnchor:bg.centerXAnchor].active = YES;
+    [st.centerYAnchor constraintEqualToAnchor:bg.centerYAnchor].active = YES;
+    [st.widthAnchor constraintLessThanOrEqualToAnchor:bg.widthAnchor constant:-40].active = YES;
+}
+
+- (void)close { [self dismissViewControllerAnimated:YES completion:nil]; }
+
+- (void)showAdd {
+    LSAddFavoriteViewController *a = [LSAddFavoriteViewController new];
+    a.lat = self.currentLat;
+    a.lon = self.currentLong;
+    __weak typeof(self) ws = self;
+    a.onSaved = ^{ [ws reload]; };
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:a];
+    [self presentViewController:nav animated:YES completion:nil];
+}
+
+static UIColor *LSCategoryColor(NSString *name) {
+    NSString *n = name.lowercaseString;
+    if ([n containsString:@"home"])   return [UIColor systemGreenColor];
+    if ([n containsString:@"work"])   return [UIColor systemBlueColor];
+    if ([n containsString:@"gym"])    return [UIColor systemOrangeColor];
+    if ([n containsString:@"school"]) return [UIColor systemPurpleColor];
+    return LSIndigo();
+}
+static NSString *LSCategoryIcon(NSString *name) {
+    NSDictionary *m = @{ @"Home": @"house.fill", @"Work": @"briefcase.fill",
+                         @"Gym": @"figure.run", @"School": @"graduationcap.fill" };
+    return m[name] ?: @"mappin.circle.fill";
+}
 
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s {
-    return MAX((NSInteger)self.userApps.count, 1);
-}
-
-- (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
-    return TBL(@"Toggle the apps you want to see the fake location. Current "
-           @"TrollBox simulation is system-wide; per-app targeting will "
-           @"route via injection when a jailbreak is available.");
+    return (NSInteger)self.bookmarks.count;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
-    UITableViewCell *cell = [[UITableViewCell alloc]
-                              initWithStyle:UITableViewCellStyleSubtitle
-                             reuseIdentifier:nil];
-    [TBTheme applyToTableCell:cell];
-    cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+    [TBTheme applyToTableCell:c];
+    NSDictionary *b = self.bookmarks[ip.row];
+    NSString *name = [b[@"name"] isKindOfClass:[NSString class]] ? b[@"name"] : @"Unknown";
+    double lat = [b[@"lat"] doubleValue], lon = LSBookmarkLong(b);
+    UIColor *cc = LSCategoryColor(name);
 
-    if (self.userApps.count == 0) {
-        cell.textLabel.text = TBL(@"No user apps installed");
-        cell.textLabel.textColor = [TBTheme secondaryText];
-        return cell;
-    }
-    LSApplicationProxy *p = self.userApps[ip.row];
-    NSString *bid = [p valueForKey:@"applicationIdentifier"];
-    cell.textLabel.text = [p valueForKey:@"localizedName"];
-    cell.detailTextLabel.text = bid;
+    UIView *circle = [UIView new];
+    circle.backgroundColor = [cc colorWithAlphaComponent:0.15];
+    circle.layer.cornerRadius = 22;
+    circle.translatesAutoresizingMaskIntoConstraints = NO;
+    [circle.widthAnchor constraintEqualToConstant:44].active = YES;
+    [circle.heightAnchor constraintEqualToConstant:44].active = YES;
+    UIImageView *ci = LSSymbolView(LSCategoryIcon(name), 18, UIFontWeightRegular, cc);
+    ci.translatesAutoresizingMaskIntoConstraints = NO;
+    [circle addSubview:ci];
+    [ci.centerXAnchor constraintEqualToAnchor:circle.centerXAnchor].active = YES;
+    [ci.centerYAnchor constraintEqualToAnchor:circle.centerYAnchor].active = YES;
 
-    UISwitch *sw = [[UISwitch alloc] init];
-    sw.on = [self.targeted containsObject:bid];
-    sw.tag = ip.row;
-    [sw addTarget:self action:@selector(didToggleApp:)
-       forControlEvents:UIControlEventValueChanged];
-    cell.accessoryView = sw;
-    return cell;
+    UILabel *n = [UILabel new];
+    n.text = name;
+    n.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    n.textColor = [TBTheme primaryText];
+    UILabel *co = [UILabel new];
+    co.text = [NSString stringWithFormat:@"%.4f, %.4f", lat, lon];
+    co.font = [UIFont fontWithName:@"Menlo" size:11] ?: [UIFont systemFontOfSize:11];
+    co.textColor = LSSecondaryText();
+    UIStackView *texts = [[UIStackView alloc] initWithArrangedSubviews:@[ n, co ]];
+    texts.axis = UILayoutConstraintAxisVertical;
+    texts.spacing = 3;
+
+    UIView *chip = [UIView new];
+    chip.backgroundColor = [LSIndigo() colorWithAlphaComponent:0.1];
+    chip.layer.cornerRadius = 15;
+    chip.translatesAutoresizingMaskIntoConstraints = NO;
+    [chip.widthAnchor constraintEqualToConstant:30].active = YES;
+    [chip.heightAnchor constraintEqualToConstant:30].active = YES;
+    UIImageView *li = LSSymbolView(@"location.fill", 14, UIFontWeightRegular, LSIndigo());
+    li.translatesAutoresizingMaskIntoConstraints = NO;
+    [chip addSubview:li];
+    [li.centerXAnchor constraintEqualToAnchor:chip.centerXAnchor].active = YES;
+    [li.centerYAnchor constraintEqualToAnchor:chip.centerYAnchor].active = YES;
+
+    UIView *spacer = [UIView new];
+    [spacer setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[ circle, texts, spacer, chip ]];
+    row.axis = UILayoutConstraintAxisHorizontal;
+    row.alignment = UIStackViewAlignmentCenter;
+    row.spacing = 14;
+    row.translatesAutoresizingMaskIntoConstraints = NO;
+    [c.contentView addSubview:row];
+    UILayoutGuide *m = c.contentView.layoutMarginsGuide;
+    [NSLayoutConstraint activateConstraints:@[
+        [row.leadingAnchor constraintEqualToAnchor:m.leadingAnchor],
+        [row.trailingAnchor constraintEqualToAnchor:m.trailingAnchor],
+        [row.topAnchor constraintEqualToAnchor:c.contentView.topAnchor constant:8],
+        [row.bottomAnchor constraintEqualToAnchor:c.contentView.bottomAnchor constant:-8],
+    ]];
+    return c;
 }
 
-- (void)didToggleApp:(UISwitch *)sw {
-    LSApplicationProxy *p = self.userApps[sw.tag];
-    NSString *bid = [p valueForKey:@"applicationIdentifier"];
-    if (sw.on) [self.targeted addObject:bid];
-    else       [self.targeted removeObject:bid];
-    [[NSUserDefaults standardUserDefaults] setObject:[self.targeted allObjects]
-                                              forKey:kTBLocSimTargetedAppsKey];
-    [[NSUserDefaults standardUserDefaults] synchronize];
+- (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
+    [tv deselectRowAtIndexPath:ip animated:YES];
+    NSDictionary *b = self.bookmarks[ip.row];
+    NSString *name = [b[@"name"] isKindOfClass:[NSString class]] ? b[@"name"] : @"Unknown";
+    double lat = [b[@"lat"] doubleValue], lon = LSBookmarkLong(b);
+    void (^cb)(double, double, NSString *) = self.onSelect;
+    [self dismissViewControllerAnimated:YES completion:^{ if (cb) cb(lat, lon, name); }];
 }
 
+- (BOOL)tableView:(UITableView *)tv canEditRowAtIndexPath:(NSIndexPath *)ip { return YES; }
+
+- (void)tableView:(UITableView *)tv commitEditingStyle:(UITableViewCellEditingStyle)style
+forRowAtIndexPath:(NSIndexPath *)ip {
+    if (style != UITableViewCellEditingStyleDelete) return;
+    LSBookmarkDeleteAt(ip.row);
+    self.bookmarks = LSBookmarkRetrieve();
+    [tv deleteRowsAtIndexPaths:@[ ip ] withRowAnimation:UITableViewRowAnimationAutomatic];
+    [self updateEmptyState];
+}
 @end
 
-@interface LSMainViewController () <MKMapViewDelegate,
-                                     UISearchBarDelegate,
-                                     CLLocationManagerDelegate>
+#pragma mark - LocSim screen (LocSimView.swift + CustomMapView.swift)
+
+@interface LSMainViewController () <MKMapViewDelegate>
 @property (strong, nonatomic) MKMapView *mapView;
-@property (strong, nonatomic) UISearchBar *searchBar;
-@property (strong, nonatomic) UIView *controlCard;
-@property (strong, nonatomic) UISwitch *simSwitch;
-@property (strong, nonatomic) UIButton *favoritesBtn;
-@property (strong, nonatomic) UIButton *bookmarksBtn;
-@property (strong, nonatomic) UIButton *pathsBtn;
-@property (strong, nonatomic) UIButton *coordBtn;
-@property (strong, nonatomic) UIButton *recenterBtn;
-@property (strong, nonatomic) MKPointAnnotation *currentPin;
-@property (strong, nonatomic) CLLocationManager *locMgr;
-@property (strong, nonatomic) NSMutableArray<LSSavedPoint *> *favorites;
-@property (strong, nonatomic) NSMutableArray<LSSavedPoint *> *bookmarks;
-@property (strong, nonatomic) NSMutableArray<NSDictionary *>  *paths;   // {name, waypoints:[{lat,lng}]}
+@property (strong, nonatomic) CLLocationManager *realLocManager;
+@property (strong, nonatomic) MKPointAnnotation *droppedPin;
+@property (assign, nonatomic) BOOL hasPin;                       // tappedCoordinate != nil
+@property (assign, nonatomic) CLLocationCoordinate2D pin;        // map (GCJ) space
+@property (assign, nonatomic) BOOL isSpoofing;
+@property (assign, nonatomic) double lat, lon;                   // WGS84 — spoofed / saved
+@property (strong, nonatomic) LSRoundButton *pinSlashButton;
+@property (strong, nonatomic) LSRoundButton *playButton;
 @end
 
 @implementation LSMainViewController
 
 - (void)viewDidLoad {
     [super viewDidLoad];
+    self.title = @"LocSim";
     [TBTheme applyToViewController:self];
-    self.title = TBL(@"LocSim");
-    [self loadPersisted];
-    [self buildUI];
-}
+    self.view.backgroundColor = [TBTheme background];
 
-- (void)loadPersisted {
-    NSArray *fav = [[NSUserDefaults standardUserDefaults] arrayForKey:kFavoritesKey];
-    self.favorites = [NSMutableArray array];
-    for (NSDictionary *d in fav) [self.favorites addObject:[LSSavedPoint with:d]];
+    // ---- CustomMapView.makeUIView
+    MKMapView *map = [[MKMapView alloc] init];
+    map.delegate = self;
+    map.showsUserLocation = YES;
+    map.layer.cornerRadius = 15;
+    map.layer.masksToBounds = YES;
+    map.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:map];
+    // .ignoresSafeArea(.all, edges: [.top, .leading, .trailing])
+    [NSLayoutConstraint activateConstraints:@[
+        [map.topAnchor constraintEqualToAnchor:self.view.topAnchor],
+        [map.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [map.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [map.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor],
+    ]];
+    self.mapView = map;
 
-    NSArray *bm = [[NSUserDefaults standardUserDefaults] arrayForKey:kBookmarksKey];
-    self.bookmarks = [NSMutableArray array];
-    for (NSDictionary *d in bm) [self.bookmarks addObject:[LSSavedPoint with:d]];
+    UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(handleTap:)];
+    [map addGestureRecognizer:tap];
+    // TrollBox addition: long-press chooses the point (haptic).
+    UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(handleLongPress:)];
+    [map addGestureRecognizer:lp];
 
-    NSArray *ph = [[NSUserDefaults standardUserDefaults] arrayForKey:kPathsKey];
-    self.paths = ph ? [ph mutableCopy] : [NSMutableArray array];
-}
-
-- (void)persistFavorites {
-    NSMutableArray *a = [NSMutableArray array];
-    for (LSSavedPoint *p in self.favorites) [a addObject:[p toDict]];
-    [[NSUserDefaults standardUserDefaults] setObject:a forKey:kFavoritesKey];
-    [[NSUserDefaults standardUserDefaults] synchronize];
-}
-- (void)persistBookmarks {
-    NSMutableArray *a = [NSMutableArray array];
-    for (LSSavedPoint *p in self.bookmarks) [a addObject:[p toDict]];
-    [[NSUserDefaults standardUserDefaults] setObject:a forKey:kBookmarksKey];
-    [[NSUserDefaults standardUserDefaults] synchronize];
-}
-- (void)persistPaths {
-    [[NSUserDefaults standardUserDefaults] setObject:self.paths forKey:kPathsKey];
-    [[NSUserDefaults standardUserDefaults] synchronize];
-}
-
-#pragma mark - UI
-
-- (void)buildUI {
-    CGRect b = self.view.bounds;
-
-    // Full-screen map with showsUserLocation (blue dot).
-    self.mapView = [[MKMapView alloc] initWithFrame:b];
-    self.mapView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    self.mapView.delegate = self;
-    self.mapView.showsUserLocation = YES;
-    self.mapView.showsCompass = YES;
-    self.mapView.showsScale = YES;
-    [self.view addSubview:self.mapView];
-
-    UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc]
-                                         initWithTarget:self action:@selector(didLongPressMap:)];
-    [self.mapView addGestureRecognizer:lp];
-
-    // Search bar floating at the top.
-    self.searchBar = [[UISearchBar alloc] initWithFrame:
-                       CGRectMake(12, 56, b.size.width - 24, 44)];
-    self.searchBar.placeholder = TBL(@"Search a place…");
-    self.searchBar.delegate = self;
-    self.searchBar.searchBarStyle = UISearchBarStyleMinimal;
-    self.searchBar.backgroundColor = [[TBTheme cellBackground] colorWithAlphaComponent:0.9];
-    self.searchBar.layer.cornerRadius = 12;
-    self.searchBar.layer.masksToBounds = YES;
-    self.searchBar.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-    [self.view addSubview:self.searchBar];
-
-    // Recenter button — our own addition on top of Andromeda.
-    self.recenterBtn = [UIButton buttonWithType:UIButtonTypeSystem];
-    self.recenterBtn.frame = CGRectMake(b.size.width - 56, 112, 44, 44);
-    [self.recenterBtn setImage:[UIImage systemImageNamed:@"location.fill"]
-                      forState:UIControlStateNormal];
-    self.recenterBtn.backgroundColor = [[TBTheme cellBackground] colorWithAlphaComponent:0.9];
-    self.recenterBtn.layer.cornerRadius = 22;
-    self.recenterBtn.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
-    [self.recenterBtn addTarget:self action:@selector(didTapRecenter)
-                forControlEvents:UIControlEventTouchUpInside];
-    [self.view addSubview:self.recenterBtn];
-
-    // Bottom control card.
-    CGFloat cardH = 210;
-    self.controlCard = [[UIView alloc] initWithFrame:
-                        CGRectMake(12, b.size.height - cardH - 20,
-                                   b.size.width - 24, cardH)];
-    self.controlCard.autoresizingMask = UIViewAutoresizingFlexibleWidth |
-                                        UIViewAutoresizingFlexibleTopMargin;
-    self.controlCard.backgroundColor = [[TBTheme cellBackground] colorWithAlphaComponent:0.95];
-    self.controlCard.layer.cornerRadius = 16;
-    [self.view addSubview:self.controlCard];
-    [self buildControlCard];
-
-    // CoreLocation for the recenter button's real-position fetch.
-    self.locMgr = [[CLLocationManager alloc] init];
-    self.locMgr.delegate = self;
-    if ([self.locMgr respondsToSelector:@selector(requestWhenInUseAuthorization)]) {
-        [self.locMgr requestWhenInUseAuthorization];
-    }
-}
-
-- (void)buildControlCard {
-    CGFloat w = self.controlCard.bounds.size.width;
-
-    // Simulation toggle row.
-    UILabel *simLabel = [[UILabel alloc] initWithFrame:CGRectMake(14, 10, w - 100, 28)];
-    simLabel.text = TBL(@"Simulate location");
-    simLabel.textColor = [TBTheme primaryText];
-    simLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
-    [self.controlCard addSubview:simLabel];
-
-    self.simSwitch = [[UISwitch alloc] initWithFrame:CGRectMake(w - 65, 8, 50, 32)];
-    self.simSwitch.on = [LSManager isSimulating];
-    [self.simSwitch addTarget:self action:@selector(didToggleSim:)
-             forControlEvents:UIControlEventValueChanged];
-    [self.controlCard addSubview:self.simSwitch];
-
-    // Four action buttons: Favorites / Bookmarks / Paths / Coordinates.
-    CGFloat btnTop = 54;
-    CGFloat btnH = 44;
-    CGFloat gap = 8;
-    CGFloat btnW = (w - 14 * 2 - gap * 3) / 4;
-    NSArray *titles = @[TBL(@"Favorites"), TBL(@"Bookmarks"), TBL(@"Paths"), TBL(@"Enter coords")];
-    NSArray *selectors = @[
-        [NSValue valueWithPointer:@selector(didTapFavorites)],
-        [NSValue valueWithPointer:@selector(didTapBookmarks)],
-        [NSValue valueWithPointer:@selector(didTapPaths)],
-        [NSValue valueWithPointer:@selector(didTapEnterCoords)],
-    ];
-    for (NSInteger i = 0; i < 4; i++) {
-        UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
-        b.frame = CGRectMake(14 + i * (btnW + gap), btnTop, btnW, btnH);
-        [b setTitle:titles[i] forState:UIControlStateNormal];
-        [b setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
-        b.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
-        b.titleLabel.adjustsFontSizeToFitWidth = YES;
-        b.titleLabel.minimumScaleFactor = 0.7;
-        b.backgroundColor = [UIColor systemBlueColor];
-        b.layer.cornerRadius = 10;
-        [b addTarget:self action:[(NSValue *)selectors[i] pointerValue]
-         forControlEvents:UIControlEventTouchUpInside];
-        [self.controlCard addSubview:b];
+    // Ask for location permission as soon as LocSim opens (blue dot + recenter).
+    self.realLocManager = [[CLLocationManager alloc] init];
+    if ([CLLocationManager authorizationStatus] == kCLAuthorizationStatusNotDetermined) {
+        [self.realLocManager requestWhenInUseAuthorization];
     }
 
-    // "Save pin" + "Apps to spoof" row.
-    CGFloat row2Y = 110;
-    CGFloat row2H = 36;
-    CGFloat row2W = (w - 14 * 2 - gap) / 2;
-    UIButton *saveBtn = [UIButton buttonWithType:UIButtonTypeSystem];
-    saveBtn.frame = CGRectMake(14, row2Y, row2W, row2H);
-    [saveBtn setTitle:TBL(@"Save pin as…") forState:UIControlStateNormal];
-    [saveBtn setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
-    saveBtn.backgroundColor = [UIColor colorWithWhite:0.3 alpha:1.0];
-    saveBtn.layer.cornerRadius = 8;
-    saveBtn.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
-    [saveBtn addTarget:self action:@selector(didTapSaveCurrentPin)
-      forControlEvents:UIControlEventTouchUpInside];
-    [self.controlCard addSubview:saveBtn];
+    // ---- Floating controls, bottom → top: recenter-real, play/stop,
+    // recenter-chosen, (pin slash), +, star. 16 pt from the right edge,
+    // 32 pt above the bottom, 14 pt apart.
+    UIColor *indigo = LSIndigo();
+    LSRoundButton *star  = [self pastille:@"star.fill" color:indigo size:52 icon:20 action:@selector(showFavorites)];
+    LSRoundButton *plus  = [self pastille:@"plus" color:indigo size:52 icon:20 action:@selector(addCurrentToFavorites)];
+    self.pinSlashButton  = [self pastille:@"mappin.slash" color:indigo size:52 icon:20 action:@selector(forgetPin)];
+    LSRoundButton *scope = [self pastille:@"scope" color:indigo size:52 icon:20 action:@selector(recenterChosen)];
+    self.playButton = [LSRoundButton withSymbol:@"play.fill" color:[UIColor systemGreenColor] size:60
+                                       iconSize:24 shadow:0.35 radius:8 y:4 border:0.25 alpha:1.0];
+    [self.playButton addTarget:self action:@selector(toggleSpoof) forControlEvents:UIControlEventTouchUpInside];
+    LSRoundButton *real  = [self pastille:@"location.fill" color:[UIColor systemBlueColor] size:60 icon:24
+                                   action:@selector(recenterReal)];
 
-    UIButton *appsBtn = [UIButton buttonWithType:UIButtonTypeSystem];
-    appsBtn.frame = CGRectMake(14 + row2W + gap, row2Y, row2W, row2H);
-    [appsBtn setTitle:TBL(@"Apps to spoof") forState:UIControlStateNormal];
-    [appsBtn setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
-    appsBtn.backgroundColor = [UIColor colorWithWhite:0.3 alpha:1.0];
-    appsBtn.layer.cornerRadius = 8;
-    appsBtn.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
-    [appsBtn addTarget:self action:@selector(didTapAppsToSpoof)
-       forControlEvents:UIControlEventTouchUpInside];
-    [self.controlCard addSubview:appsBtn];
-
-    UILabel *hint = [[UILabel alloc] initWithFrame:CGRectMake(14, 158, w - 28, 44)];
-    hint.text = TBL(@"Long-press the map to drop a pin. Toggle ON to simulate. "
-                @"Current sim is system-wide; per-app targeting shown as a "
-                @"toggle list, will route via per-app injection when a jailbreak "
-                @"is available.");
-    hint.textColor = [TBTheme secondaryText];
-    hint.font = [UIFont systemFontOfSize:10];
-    hint.numberOfLines = 4;
-    [self.controlCard addSubview:hint];
+    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:
+                          @[ star, plus, self.pinSlashButton, scope, self.playButton, real ]];
+    stack.axis = UILayoutConstraintAxisVertical;
+    stack.alignment = UIStackViewAlignmentCenter;
+    stack.spacing = 14;
+    stack.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:stack];
+    [NSLayoutConstraint activateConstraints:@[
+        [stack.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-16],
+        [stack.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-32],
+    ]];
+    [self refreshControls];
 }
 
-#pragma mark - Apps to spoof
-
-- (void)didTapAppsToSpoof {
-    LSAppsToSpoofViewController *vc = [[LSAppsToSpoofViewController alloc] init];
-    [self.navigationController pushViewController:vc animated:YES];
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    [self restoreSpoofState];   // .onAppear
 }
 
-#pragma mark - Map gestures
-
-- (void)didLongPressMap:(UILongPressGestureRecognizer *)g {
-    if (g.state != UIGestureRecognizerStateBegan) return;
-    CGPoint p = [g locationInView:self.mapView];
-    CLLocationCoordinate2D c = [self.mapView convertPoint:p toCoordinateFromView:self.mapView];
-    [self dropPinAt:c name:nil];
+- (LSRoundButton *)pastille:(NSString *)symbol color:(UIColor *)color size:(CGFloat)size
+                       icon:(CGFloat)iconSize action:(SEL)action {
+    LSRoundButton *b = [LSRoundButton withSymbol:symbol color:color size:size iconSize:iconSize
+                                          shadow:0.3 radius:6 y:3 border:0.2 alpha:0.9];
+    [b addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
+    return b;
 }
 
-- (void)dropPinAt:(CLLocationCoordinate2D)c name:(NSString *)name {
-    if (self.currentPin) [self.mapView removeAnnotation:self.currentPin];
-    self.currentPin = [[MKPointAnnotation alloc] init];
-    self.currentPin.coordinate = c;
-    self.currentPin.title = name ?: [NSString stringWithFormat:@"%.5f, %.5f",
-                                      c.latitude, c.longitude];
-    [self.mapView addAnnotation:self.currentPin];
-    MKCoordinateRegion r = MKCoordinateRegionMakeWithDistance(c, 1500, 1500);
-    [self.mapView setRegion:r animated:YES];
+// Play ▶ green ↔ stop ⏹ red; pin-slash only with a pin and no spoof.
+- (void)refreshControls {
+    UIColor *c = self.isSpoofing ? [UIColor systemRedColor] : [UIColor systemGreenColor];
+    [self.playButton applyColor:c alpha:1.0];
+    self.playButton.icon.image = LSSymbol(self.isSpoofing ? @"stop.fill" : @"play.fill", 24, UIFontWeightBold);
+    self.pinSlashButton.hidden = !(self.hasPin && !self.isSpoofing);
 }
 
-#pragma mark - Simulation toggle
+#pragma mark Pin (tappedCoordinate)
 
-- (void)didToggleSim:(UISwitch *)sw {
-    if (sw.on) {
-        if (!self.currentPin) {
-            sw.on = NO;
-            [self alert:TBL(@"Drop a pin first")
-                message:TBL(@"Long-press the map or pick a Favorite / Bookmark / Path first.")];
-            return;
-        }
-        [LSManager startSimulationAt:self.currentPin.coordinate altitude:0];
+- (void)setChosenPin:(CLLocationCoordinate2D)gcj {
+    self.hasPin = YES;
+    self.pin = gcj;
+    [self syncPin];
+    LSStateSavePin(LSGcjToWgs(gcj));   // .onChange(of: tappedCoordinate)
+    [self refreshControls];
+}
+
+- (void)forgetPin {
+    self.hasPin = NO;
+    [self syncPin];
+    LSStateClearPin();
+    [self refreshControls];
+}
+
+- (void)syncPin {
+    if (!self.hasPin) {
+        if (self.droppedPin) { [self.mapView removeAnnotation:self.droppedPin]; self.droppedPin = nil; }
+        return;
+    }
+    if (self.droppedPin) {
+        self.droppedPin.coordinate = self.pin;
     } else {
-        // Stop-multiple-times setting (Andromeda feature) — some apps hold
-        // the simulated fix after a single stop call, repeat N times.
-        NSInteger attempts = [[NSUserDefaults standardUserDefaults] integerForKey:kStopAttemptsKey];
-        if (attempts < 1) attempts = 1;
-        for (NSInteger i = 0; i < attempts; i++) {
-            [LSManager stopSimulation];
-        }
+        MKPointAnnotation *p = [MKPointAnnotation new];
+        p.coordinate = self.pin;
+        [self.mapView addAnnotation:p];
+        self.droppedPin = p;
     }
 }
 
-#pragma mark - Recenter
+- (void)handleTap:(UITapGestureRecognizer *)g {
+    CGPoint pt = [g locationInView:self.mapView];
+    [self setChosenPin:[self.mapView convertPoint:pt toCoordinateFromView:self.mapView]];
+}
 
-- (void)didTapRecenter {
-    CLLocation *loc = self.locMgr.location ?: self.mapView.userLocation.location;
+- (void)handleLongPress:(UILongPressGestureRecognizer *)g {
+    if (g.state != UIGestureRecognizerStateBegan) return;
+    CGPoint pt = [g locationInView:self.mapView];
+    [self setChosenPin:[self.mapView convertPoint:pt toCoordinateFromView:self.mapView]];
+    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium] impactOccurred];
+}
+
+- (void)moveTo:(CLLocationCoordinate2D)center span:(double)span {
+    [self.mapView setRegion:MKCoordinateRegionMake(center, MKCoordinateSpanMake(span, span)) animated:YES];
+}
+
+#pragma mark Recenter
+
+- (void)recenterReal {
+    CLLocation *loc = self.realLocManager.location;
     if (!loc) {
-        [self alert:TBL(@"No location")
-            message:TBL(@"CoreLocation hasn't produced a fix yet. Try again in a few seconds.")];
+        LSAlert(@"No location yet",
+                @"Your real position isn't available yet — make sure Location access is allowed.");
         return;
     }
-    MKCoordinateRegion r = MKCoordinateRegionMakeWithDistance(loc.coordinate, 500, 500);
-    [self.mapView setRegion:r animated:YES];
+    [self moveTo:LSWgsToGcj(loc.coordinate) span:0.005];
 }
 
-#pragma mark - Favorites
-
-- (void)didTapFavorites {
-    UIAlertController *ac = [UIAlertController
-        alertControllerWithTitle:TBL(@"Favorites")
-                         message:self.favorites.count ? nil : TBL(@"No favorites yet.")
-                  preferredStyle:UIAlertControllerStyleActionSheet];
-    for (LSSavedPoint *f in self.favorites) {
-        [ac addAction:[UIAlertAction
-            actionWithTitle:[NSString stringWithFormat:@"%@  (%.3f, %.3f)",
-                             f.name, f.lat, f.lng]
-                      style:UIAlertActionStyleDefault
-                    handler:^(UIAlertAction *a) {
-            [self dropPinAt:CLLocationCoordinate2DMake(f.lat, f.lng) name:f.name];
-        }]];
+- (void)recenterChosen {
+    BOOL have = self.hasPin;
+    CLLocationCoordinate2D c = self.pin;
+    if (!have && self.isSpoofing) {
+        c = LSWgsToGcj(CLLocationCoordinate2DMake(self.lat, self.lon));
+        have = YES;
     }
-    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Cancel")
-                                           style:UIAlertActionStyleCancel handler:nil]];
-    [self presentActionSheet:ac fromView:self.controlCard];
-}
-
-- (void)didTapBookmarks {
-    UIAlertController *ac = [UIAlertController
-        alertControllerWithTitle:TBL(@"Bookmarks")
-                         message:self.bookmarks.count ? nil : TBL(@"No bookmarks yet.")
-                  preferredStyle:UIAlertControllerStyleActionSheet];
-    for (LSSavedPoint *bm in self.bookmarks) {
-        [ac addAction:[UIAlertAction
-            actionWithTitle:[NSString stringWithFormat:@"%@  (%.3f, %.3f)",
-                             bm.name, bm.lat, bm.lng]
-                      style:UIAlertActionStyleDefault
-                    handler:^(UIAlertAction *a) {
-            [self dropPinAt:CLLocationCoordinate2DMake(bm.lat, bm.lng) name:bm.name];
-        }]];
-    }
-    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Cancel")
-                                           style:UIAlertActionStyleCancel handler:nil]];
-    [self presentActionSheet:ac fromView:self.controlCard];
-}
-
-- (void)didTapPaths {
-    if (self.paths.count == 0) {
-        [self alert:TBL(@"No paths")
-            message:TBL(@"Add favorites first, then build a path by picking them in order.")];
+    if (!have) {
+        LSAlert(@"No point chosen", @"Tap the map or pick a favourite first.");
         return;
     }
-    UIAlertController *ac = [UIAlertController
-        alertControllerWithTitle:TBL(@"Paths")
-                         message:nil
-                  preferredStyle:UIAlertControllerStyleActionSheet];
-    for (NSDictionary *p in self.paths) {
-        NSArray *wps = p[@"waypoints"] ?: @[];
-        [ac addAction:[UIAlertAction
-            actionWithTitle:TBLF(@"%@  (%lu points)",
-                             p[@"name") ?: TBL(@"Unnamed"),
-                             (unsigned long)wps.count]
-                      style:UIAlertActionStyleDefault
-                    handler:^(UIAlertAction *a) {
-            [self startPathSimulation:wps];
-        }]];
-    }
-    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Cancel")
-                                           style:UIAlertActionStyleCancel handler:nil]];
-    [self presentActionSheet:ac fromView:self.controlCard];
+    [self moveTo:c span:0.005];
 }
 
-// Simple path simulation: move between waypoints at a fixed walking speed
-// (1.4 m/s) using a timer that interpolates each second.
-- (void)startPathSimulation:(NSArray<NSDictionary *> *)waypoints {
-    if (waypoints.count < 2) {
-        [self alert:TBL(@"Path too short") message:TBL(@"A path needs at least two waypoints.")];
+#pragma mark Spoof control
+
+- (void)beginSpoofWGS:(CLLocationCoordinate2D)wgs {
+    self.lat = wgs.latitude;
+    self.lon = wgs.longitude;
+    CLLocation *location = [[CLLocation alloc] initWithCoordinate:wgs altitude:0
+                                               horizontalAccuracy:5 verticalAccuracy:5
+                                                        timestamp:[NSDate date]];
+    [LSManager startWithLocation:location];
+    self.isSpoofing = YES;
+    LSStateSave(wgs);
+    LSSuccessVibrate();
+    [self refreshControls];
+}
+
+- (void)toggleSpoof {
+    if (self.isSpoofing) {
+        [LSManager stopSimulation];
+        self.isSpoofing = NO;
+        LSStateClear();
+        // The pin stays (remembered); the "pin slash" button removes it.
+        LSSuccessVibrate();
+        [self refreshControls];
+    } else if (self.hasPin) {
+        [self beginSpoofWGS:LSGcjToWgs(self.pin)];
+    } else {
+        LSAlert(@"Pick a point", @"Tap or long-press the map to choose where to spoof.");
+    }
+}
+
+#pragma mark Persisted state
+
+// The simulation keeps running in locationd after this screen is left;
+// bring the pin, the map position and the red stop button back.
+- (void)restoreSpoofState {
+    if (self.isSpoofing) return;
+    CLLocationCoordinate2D wgs;
+    if (!LSStateActive(&wgs)) {
+        // No running spoof: bring back the last pin, if any.
+        CLLocationCoordinate2D p;
+        if (self.hasPin || !LSStateLastPin(&p)) return;
+        CLLocationCoordinate2D gcj = LSWgsToGcj(p);
+        self.hasPin = YES;
+        self.pin = gcj;
+        [self syncPin];
+        [self moveTo:gcj span:0.005];
+        [self refreshControls];
         return;
     }
-    CLLocationCoordinate2D start = CLLocationCoordinate2DMake(
-        [waypoints.firstObject[@"lat"] doubleValue],
-        [waypoints.firstObject[@"lng"] doubleValue]);
-    [LSManager startSimulationAt:start altitude:0];
-    __block NSInteger idx = 0;
-    __block CLLocationCoordinate2D here = start;
-    [NSTimer scheduledTimerWithTimeInterval:1.0 repeats:YES block:^(NSTimer *t) {
-        if (!self.simSwitch.on || idx + 1 >= (NSInteger)waypoints.count) {
-            [t invalidate];
-            return;
-        }
-        CLLocationCoordinate2D next = CLLocationCoordinate2DMake(
-            [waypoints[idx + 1][@"lat"] doubleValue],
-            [waypoints[idx + 1][@"lng"] doubleValue]);
-        CLLocation *a = [[CLLocation alloc] initWithLatitude:here.latitude longitude:here.longitude];
-        CLLocation *b = [[CLLocation alloc] initWithLatitude:next.latitude longitude:next.longitude];
-        double distance = [a distanceFromLocation:b];
-        double speedMps = 1.4;
-        if (distance < speedMps) {
-            here = next;
-            idx++;
-        } else {
-            double f = speedMps / distance;
-            here.latitude  += (next.latitude  - here.latitude)  * f;
-            here.longitude += (next.longitude - here.longitude) * f;
-        }
-        [LSManager setCoord:here altitude:0];
-    }];
-    self.simSwitch.on = YES;
+    self.lat = wgs.latitude;
+    self.lon = wgs.longitude;
+    self.isSpoofing = YES;
+    CLLocationCoordinate2D gcj = LSWgsToGcj(wgs);
+    self.hasPin = YES;
+    self.pin = gcj;
+    [self syncPin];
+    [self moveTo:gcj span:0.005];
+    [self refreshControls];
 }
 
-- (void)didTapEnterCoords {
+#pragma mark Favourites
+
+- (void)showFavorites {
+    LSFavoritesViewController *f = [LSFavoritesViewController new];
+    f.currentLat = self.lat;
+    f.currentLong = self.lon;
+    __weak typeof(self) ws = self;
+    // Choose the favourite (pin + center); the user presses play to spoof.
+    f.onSelect = ^(double favLat, double favLong, NSString *name) {
+        CLLocationCoordinate2D gcj = LSWgsToGcj(CLLocationCoordinate2DMake(favLat, favLong));
+        [ws setChosenPin:gcj];
+        [ws moveTo:gcj span:0.01];
+    };
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:f];
+    [self presentViewController:nav animated:YES completion:nil];
+}
+
+- (void)addCurrentToFavorites {
+    if (self.lat == 0 && self.lon == 0) {
+        LSAlert(@"No point chosen", @"Choose a point on the map (or start a spoof) first.");
+        return;
+    }
+    double lat = self.lat, lon = self.lon;
     UIAlertController *ac = [UIAlertController
-        alertControllerWithTitle:TBL(@"Enter coordinates")
-                         message:nil
+        alertControllerWithTitle:TBL(@"Save favourite")
+                         message:[NSString stringWithFormat:@"%.6f, %.6f", lat, lon]
                   preferredStyle:UIAlertControllerStyleAlert];
     [ac addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = TBL(@"Latitude (e.g. 48.8566)");
-        tf.keyboardType = UIKeyboardTypeNumbersAndPunctuation;
+        tf.placeholder = TBL(@"Name (e.g. Home, Work)");
     }];
-    [ac addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = TBL(@"Longitude (e.g. 2.3522)");
-        tf.keyboardType = UIKeyboardTypeNumbersAndPunctuation;
-    }];
-    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Cancel")
-                                           style:UIAlertActionStyleCancel handler:nil]];
-    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Drop pin")
-                                           style:UIAlertActionStyleDefault
+    __weak UIAlertController *wac = ac;
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"OK") style:UIAlertActionStyleDefault
                                          handler:^(UIAlertAction *a) {
-        double lat = ac.textFields[0].text.doubleValue;
-        double lng = ac.textFields[1].text.doubleValue;
-        if (fabs(lat) < 0.001 && fabs(lng) < 0.001) return;
-        [self dropPinAt:CLLocationCoordinate2DMake(lat, lng) name:nil];
+        NSString *name = [wac.textFields.firstObject.text
+                          stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+        if (name.length == 0) return;
+        LSBookmarkSave(lat, lon, wac.textFields.firstObject.text);
     }]];
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:ac animated:YES completion:nil];
 }
 
-- (void)didTapSaveCurrentPin {
-    if (!self.currentPin) {
-        [self alert:TBL(@"No pin") message:TBL(@"Long-press the map or enter coordinates first.")];
-        return;
-    }
-    UIAlertController *ac = [UIAlertController
-        alertControllerWithTitle:TBL(@"Save pin")
-                         message:TBL(@"Save to Favorites or Bookmarks?")
-                  preferredStyle:UIAlertControllerStyleActionSheet];
-    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Save to Favorites")
-                                           style:UIAlertActionStyleDefault
-                                         handler:^(UIAlertAction *a) {
-        [self promptName:^(NSString *name) {
-            LSSavedPoint *p = [LSSavedPoint new];
-            p.name = name;
-            p.lat  = self.currentPin.coordinate.latitude;
-            p.lng  = self.currentPin.coordinate.longitude;
-            [self.favorites addObject:p];
-            [self persistFavorites];
-        }];
-    }]];
-    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Save to Bookmarks")
-                                           style:UIAlertActionStyleDefault
-                                         handler:^(UIAlertAction *a) {
-        [self promptName:^(NSString *name) {
-            LSSavedPoint *p = [LSSavedPoint new];
-            p.name = name;
-            p.lat  = self.currentPin.coordinate.latitude;
-            p.lng  = self.currentPin.coordinate.longitude;
-            [self.bookmarks addObject:p];
-            [self persistBookmarks];
-        }];
-    }]];
-    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Cancel")
-                                           style:UIAlertActionStyleCancel handler:nil]];
-    [self presentActionSheet:ac fromView:self.controlCard];
+#pragma mark MKMapViewDelegate
+
+- (MKAnnotationView *)mapView:(MKMapView *)mv viewForAnnotation:(id<MKAnnotation>)annotation {
+    return nil;   // user location: system blue dot; chosen pin: default pin
 }
-
-- (void)promptName:(void (^)(NSString *name))onName {
-    UIAlertController *ac = [UIAlertController
-        alertControllerWithTitle:TBL(@"Name")
-                         message:nil
-                  preferredStyle:UIAlertControllerStyleAlert];
-    [ac addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = TBL(@"Name");
-    }];
-    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Cancel")
-                                           style:UIAlertActionStyleCancel handler:nil]];
-    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Save")
-                                           style:UIAlertActionStyleDefault
-                                         handler:^(UIAlertAction *a) {
-        NSString *n = ac.textFields.firstObject.text;
-        if (n.length == 0) n = TBL(@"Unnamed");
-        onName(n);
-    }]];
-    [self presentViewController:ac animated:YES completion:nil];
-}
-
-#pragma mark - Search
-
-- (void)searchBarSearchButtonClicked:(UISearchBar *)searchBar {
-    [searchBar resignFirstResponder];
-    NSString *q = searchBar.text;
-    if (!q.length) return;
-    MKLocalSearchRequest *req = [[MKLocalSearchRequest alloc] init];
-    req.naturalLanguageQuery = q;
-    MKLocalSearch *s = [[MKLocalSearch alloc] initWithRequest:req];
-    [s startWithCompletionHandler:^(MKLocalSearchResponse *resp, NSError *err) {
-        MKMapItem *item = resp.mapItems.firstObject;
-        if (!item) return;
-        dispatch_async(dispatch_get_main_queue(), ^{
-            [self dropPinAt:item.placemark.coordinate name:item.name];
-        });
-    }];
-}
-
-#pragma mark - Helpers
-
-- (void)presentActionSheet:(UIAlertController *)ac fromView:(UIView *)v {
-    ac.popoverPresentationController.sourceView = v;
-    ac.popoverPresentationController.sourceRect = v.bounds;
-    [self presentViewController:ac animated:YES completion:nil];
-}
-
-- (void)alert:(NSString *)title message:(NSString *)msg {
-    UIAlertController *ac = [UIAlertController alertControllerWithTitle:title
-                                                                message:msg
-                                                         preferredStyle:UIAlertControllerStyleAlert];
-    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"OK") style:UIAlertActionStyleDefault handler:nil]];
-    [self presentViewController:ac animated:YES completion:nil];
-}
-
-- (void)locationManager:(CLLocationManager *)m
-     didUpdateLocations:(NSArray<CLLocation *> *)locs {}
 
 @end

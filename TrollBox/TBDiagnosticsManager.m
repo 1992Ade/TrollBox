@@ -20,6 +20,9 @@ static NSString * const kTBDiagSpringBoardBundleID = @"com.apple.springboard";
 // Written by main() when setuid/setgid refuse — gives us the exact errno
 // in the header block instead of just "setuid(0) likely failed".
 extern int kTBSetuidErrno;
+#if TB_LEGACY
+extern int kTBJailbreakdFix;
+#endif
 extern int kTBSetgidErrno;
 
 @implementation TBDiagnosticsManager
@@ -74,6 +77,10 @@ extern int kTBSetgidErrno;
         [s appendString:@"   (not fatal — system writes go through rootSpawn; "
                         @"see rootSpawn liveness below)\n"];
     }
+#if TB_LEGACY
+    [s appendFormat:@"jailbreakd setuid fix (libjailbreak): %@\n",
+     kTBJailbreakdFix ? @"called" : @"libjailbreak.dylib not found"];
+#endif
     return s;
 }
 

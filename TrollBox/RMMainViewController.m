@@ -203,7 +203,11 @@
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 4; }
 
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s {
+#if TB_LEGACY
+    if (s == 0) return 1;   // ios12: CloseAll guide only (jailbreak tweak does it)
+#else
     if (s == 0) return 2;                              // Add widget + Clear All
+#endif
     if (s == 1) return 1;                              // Scan
     if (s == 2) return self.targets.count;             // Targets list
     return 1;                                           // Reclaim
@@ -218,7 +222,7 @@
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
     if (s == 0) {
 #if TB_LEGACY
-        return TBL(@"iOS 12 has no Home Screen widgets. Clear All closes every app (TrollBox and its local Ad Blocking server excepted), empties the app switcher and restarts SpringBoard — system services are never touched.");
+        return TBL(@"iOS 12 has no Home Screen widgets. On a jailbroken iOS 12, closing every app is done by the CloseAll tweak, right in the app switcher.");
 #else
         return TBL(@"The widget puts Kill All and Clean up on your Home Screen. Clear All closes every app (TrollBox and its local Ad Blocking server excepted), empties the app switcher and restarts SpringBoard — system services are never touched.");
 #endif
@@ -329,7 +333,7 @@
 - (void)showKillAllTweakHelp {
     UIAlertController *ac = [UIAlertController
         alertControllerWithTitle:TBL(@"Kill All in the app switcher")
-                         message:TBL(@"iOS 12 has no widgets. To close every app from the app switcher, install the free jailbreak tweak XSwitcher (CUNSTUCK, BigBoss repo, iOS 11–12):\n\n1. Open Sileo, Zebra or Cydia.\n2. Search for XSwitcher and install it (BigBoss is a default repo).\n3. Open the app switcher and swipe down on any card: tap Kill All.\n\nThe Close all apps button below works without any tweak.")
+                         message:TBL(@"iOS 12 has no widgets. To close every app from the app switcher, install the free jailbreak tweak CloseAll (ETHN, Havoc repo — a default repo of Sileo):\n\n1. Open Sileo (or Zebra / Cydia with the Havoc repo).\n2. Search for CloseAll and install it.\n3. Open the app switcher and tap its close-all button.\n\nCloseAll really closes the apps (SpringBoard's own swipe-away) without a respring.")
                   preferredStyle:UIAlertControllerStyleAlert];
     [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Open the package manager")
                                            style:UIAlertActionStyleDefault

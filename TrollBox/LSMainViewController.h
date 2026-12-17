@@ -1,11 +1,13 @@
 // ============================================================================
-// LSMainViewController — "LocSim" section.
+// LSMainViewController — "LocSim" section below iOS 15.
 //
-// Minimal first-pass UI: two coordinate text fields + preset buttons for
-// a few well-known places, Start / Stop, and a live "Currently simulating"
-// status card. Deliberately no map/joystick here — those are 2k+ lines of
-// Swift in Andromeda; we'll port them in a follow-up once the core
-// CLSimulationManager path is proven to work with our entitlements.
+// iOS 15+ shows Andromeda's SwiftUI LocSim screen (LocSimUI.dylib). SwiftUI
+// isn't there on iOS 12 and that screen needs iOS 15, so this is a UIKit
+// replica of the SAME screen (LocSimUI/Andromeda/LocSimView.swift +
+// CustomMapView.swift + FavoritesView.swift): same buttons in the same
+// order, same sizes and colours, same alerts, and the same UserDefaults
+// keys — the pin, the running spoof and the favourites survive exactly like
+// on iOS 15.
 // ============================================================================
 
 #import <UIKit/UIKit.h>

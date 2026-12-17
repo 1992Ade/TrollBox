@@ -113,8 +113,16 @@ static const double kFactorMax = 1.5;
 
 + (void)restartDisplayServices {
     NSString *killall = [[[NSBundle mainBundle] bundlePath] stringByAppendingPathComponent:@"killall"];
-    [TBProcessUtils rootSpawn:killall args:@[@"cfprefsd"] stdOut:NULL stdErr:NULL];
-    [TBProcessUtils rootSpawn:killall args:@[@"backboardd"] stdOut:NULL stdErr:NULL];
+    int a = [TBProcessUtils rootSpawn:killall args:@[@"cfprefsd"] stdOut:NULL stdErr:NULL];
+    int b = [TBProcessUtils rootSpawn:killall args:@[@"backboardd"] stdOut:NULL stdErr:NULL];
+#if TB_LEGACY
+    // iOS 12 (tested): if the bundled killall couldn't run, signal the two
+    // daemons from here so the new resolution still takes effect at once.
+    if (a != 0) [TBProcessUtils killAllProcessesNamed:@"cfprefsd"];
+    if (b != 0) [TBProcessUtils killAllProcessesNamed:@"backboardd"];
+#else
+    (void)a; (void)b;
+#endif
 }
 
 // haoict write: /var/tmp plist + symlink. Returns an error string or nil.

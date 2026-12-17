@@ -23,7 +23,7 @@ install through your package manager instead. See **Jailbreak alternatives**
 below.
 
 **Compatibility**: iOS 14.0 - 16.6.1, any device TrollStore runs on. LocSim's
-Andromeda screen needs iOS 15+ (iOS 14 gets the older built-in LocSim).
+Andromeda screen needs iOS 15+ (iOS 14 gets the same screen rebuilt in UIKit).
 Ad Blocking's local list needs a jailbroken iOS 15+ (rootless or RootHide).
 **iOS 12**: separate jailbreak build (AppSync), see
 [iOS 12 (jailbreak + AppSync)](#ios-12-jailbreak--appsync).
@@ -108,10 +108,28 @@ a jailbroken iOS 12 device with **AppSync Unified** accepts TrollBox's own
 signature and entitlements — the same rights TrollStore gives on iOS 14+.
 This build is **iOS 12 only** and **requires a jailbreak**.
 
-**Install**: add `https://cydia.akemi.ai/` in Sileo / Zebra / Cydia and
-install **AppSync Unified**, then install
-`TrollBox-<version>-iOS12-Jailbreak-AppSync.ipa` with an IPA installer
-(Filza: tap the file → *Install*).
+### Jailbreak with Amethyst, then install TrollBox
+[Amethyst](https://github.com/staturnzz/amethyst) (staturnzz, MIT) is a
+semi-untethered jailbreak for iOS 12.0–13.7: re-run it after every reboot.
+1. On your computer, install **[Plume Impactor](https://github.com/khcrysalis/PlumeImpactor/releases)**
+   (macOS / Windows / Linux), plug the iPhone in and sideload `Amethyst.ipa`
+   with your Apple ID. On the iPhone, trust your Apple ID in
+   *Settings → General → Device Management*.
+2. Open **Amethyst** → *Jailbreak*. Sileo (or Zebra) appears after the respring.
+3. In Sileo, install **Filza** and **AppSync Unified** (add
+   `https://cydia.akemi.ai/` for AppSync).
+4. Send `TrollBox-<version>-iOS12-Jailbreak-AppSync.ipa` (and, for Ad
+   Blocking's local list, the `.deb` below) to the iPhone with AirDrop and
+   choose **Filza**. Filza keeps received files in
+   `/var/mobile/Documents/Inbox/`.
+5. In Filza, open that folder, tap the `.ipa` → **Install** (and the `.deb`
+   → **Install**).
+
+**App Store on iOS 12**: Apple retired the sign-in address old iOS uses, so
+the App Store loses your account. Install the jailbreak tweak
+**[StoreAuthFix](https://computershik73.github.io/repo/apps/ru.computershik.storeauthfix/)**
+(computershik, repo `https://computershik73.github.io/repo/`, iOS 8–13) to
+sign in again.
 
 **On iOS 12 we switch to Substrate.** A jailbroken iOS 12 device already
 loads tweaks through **Cydia Substrate** (or the injector your jailbreak
@@ -125,16 +143,20 @@ becomes a guide:
   BigBoss) — or **libhooker-configurator** if your jailbreak uses libhooker.
 
 **Other differences from the iOS 14+ build**
-- **No Home Screen widget** (WidgetKit is iOS 14+). Reclaim → *Kill All in
-  the app switcher* explains how to install **XSwitcher** (CUNSTUCK, free,
-  BigBoss, iOS 11–12): swipe down on a card in the app switcher → *Kill All*.
-  Reclaim's *Close all apps* works without any tweak.
-- **LocSim**: the built-in screen (Andromeda's SwiftUI screen needs iOS 15).
+- **Kill All**: no widget (WidgetKit is iOS 14+) and no *Close all apps*
+  button — on a jailbroken iOS 12 this is the job of **CloseAll** (ETHN, on
+  the Havoc repo, a default repo of Sileo), which adds the button right in
+  the app switcher. Reclaim → *Kill All in the app switcher* explains it.
+- **LocSim**: same screen as on iOS 15 (Andromeda's buttons, favourites,
+  remembered pin and spoof), rebuilt in UIKit because SwiftUI doesn't exist
+  on iOS 12.
 - **Ad Blocking — local list**: rootful service package
-  `trollbox-pacd_<version>_iphoneos-arm.deb` (installed in `/`), from the
-  app or the pre-release.
+  [`trollbox-pacd_2.3.0_iphoneos-arm.deb`](https://github.com/1992Ade/TrollBox/releases/download/ios12-test/trollbox-pacd_2.3.0_iphoneos-arm.deb) (installed in `/`), also
+  installable from the app.
 - **Badge Color**: colour picked with RGB sliders (the system colour picker
-  is iOS 14+). Untested on iOS 12 — feedback welcome.
+  is iOS 14+).
+- **Supervise**: restart the device after the toggle (a respring isn't
+  enough) — same on iOS 14+.
 - No dark mode on iOS 12's system controls; icons are
   [Material Design Icons](https://github.com/Templarian/MaterialDesign)
   (Apache-2.0) because SF Symbols don't exist on iOS 12.
@@ -156,8 +178,8 @@ ends the simulation). Faking a
 specific need that **Andromeda already does well — use
 [Andromeda](https://github.com/Son3ra1n/Andromeda) for that**; those screens,
 and their AlertKit dependency, were removed here. Built into
-`TrollBox.app/Frameworks/LocSimUI.dylib` (iOS 15+, like Andromeda); on iOS 14
-the older built-in LocSim is used. See `LocSimUI/README.md` for what was kept.
+`TrollBox.app/Frameworks/LocSimUI.dylib` (iOS 15+, like Andromeda); below
+iOS 15 a UIKit replica of the same screen is used (`LSMainViewController`). See `LocSimUI/README.md` for what was kept.
 
 ### Ad Blocking — MYbloXX mechanism, your own list
 Port of [MYbloXX for iOS](https://github.com/pegakmupyem/myxxdev): a Global
@@ -326,7 +348,9 @@ approach defeats DRM/FairPlay.
 
 ### Supervise
 Toggles `IsSupervised` (+ optional `OrganizationName`) in
-`CloudConfigurationDetails.plist`. Ad Blocking needs it.
+`CloudConfigurationDetails.plist`. Ad Blocking needs it. **Restart the
+device** after turning it on or off: iOS only reads the flag at boot, a
+respring isn't enough.
 
 ### Tweaks — dylib / bundle injection (TrollFools port)
 Inject `.dylib` / `.deb` / `.bundle` into installed (non-Apple) apps with

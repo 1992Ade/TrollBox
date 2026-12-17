@@ -63,12 +63,14 @@
                @"and in Settings → General → VPN & Device Management.");
     }
     if (s == 2) {
-        return TBL(@"Spoofs the supervision flag iOS reads locally — iOS "
+        return [TBL(@"Spoofs the supervision flag iOS reads locally — iOS "
                @"treats this device as supervised in Settings, Lock "
                @"Screen, Global HTTP Proxy profile support (Ad Blocking "
                @"relies on this) and the 'Is Supervised' API. A real "
                @"MDM server would still see this device as unmanaged; "
-               @"the spoof is local only.");
+               @"the spoof is local only.")
+            stringByAppendingFormat:@" %@",
+            TBL(@"It takes effect after a restart of the device (a respring isn't enough).")];
     }
     return nil;
 }
@@ -150,19 +152,16 @@
         return;
     }
 
+    // Tested (iOS 12 and 15): the supervision flag is only re-read at boot —
+    // a respring isn't enough, the device has to be restarted.
     UIAlertController *ac = [UIAlertController
                               alertControllerWithTitle:TBL(@"Done")
                               message:sw.on
-                                ? TBL(@"Supervision spoofed. Respring to apply?")
-                                : TBL(@"Spoof removed. Respring to apply?")
+                                ? TBL(@"Supervision spoofed. Restart the device to apply it (a respring isn't enough).")
+                                : TBL(@"Spoof removed. Restart the device to apply it (a respring isn't enough).")
                               preferredStyle:UIAlertControllerStyleAlert];
-    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Later")
-                                           style:UIAlertActionStyleCancel handler:nil]];
-    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Respring now")
-                                           style:UIAlertActionStyleDefault
-                                         handler:^(UIAlertAction *a) {
-        [TBProcessUtils forceRespring];
-    }]];
+    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"OK")
+                                           style:UIAlertActionStyleDefault handler:nil]];
     [self presentViewController:ac animated:YES completion:nil];
     [self.table reloadSections:[NSIndexSet indexSetWithIndex:0]
               withRowAnimation:UITableViewRowAnimationAutomatic];

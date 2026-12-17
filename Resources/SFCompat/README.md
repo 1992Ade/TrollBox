@@ -9,7 +9,7 @@ Icons: [Material Design Icons](https://github.com/Templarian/MaterialDesign)
 
 | SF Symbol name | MDI icon |
 |---|---|
-| `location.fill` | `crosshairs-gps` |
+| `location.fill` | `near-me` |
 | `shield.lefthalf.filled` | `shield-half-full` |
 | `trash.fill` | `delete` |
 | `shippingbox.fill` | `package-variant-closed` |
@@ -22,3 +22,16 @@ Icons: [Material Design Icons](https://github.com/Templarian/MaterialDesign)
 | `info.circle.fill` | `information` |
 | `chevron.right` | `chevron-right` |
 | `square.fill` | `square` |
+| `star.fill` | `star` |
+| `plus` | `plus` |
+| `mappin.slash` | `map-marker-off` |
+| `scope` | `crosshairs` |
+| `play.fill` | `play` |
+| `stop.fill` | `stop` |
+| `plus.circle.fill` | `plus-circle` |
+| `star.slash` | `star-off` |
+| `mappin.circle.fill` | `map-marker-circle` |
+| `house.fill` | `home` |
+| `briefcase.fill` | `briefcase` |
+| `figure.run` | `run` |
+| `graduationcap.fill` | `school` |

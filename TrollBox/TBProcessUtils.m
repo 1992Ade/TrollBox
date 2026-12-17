@@ -89,6 +89,20 @@ extern int posix_spawnattr_set_persona_gid_np(const posix_spawnattr_t *__restric
                               name, pid, strerror(errno));
                     }
                 }
+            } else if (name.length <= MAXCOMLEN &&
+                       strcmp(info[i].kp_proc.p_comm, name.UTF8String) == 0) {
+                // KERN_PROCARGS2 is refused for other processes when we
+                // aren't root (seen on iOS 12 jailbreaks): fall back to the
+                // short process name, enough for SpringBoard / backboardd.
+                {
+                    if (kill(pid, SIGTERM) == 0) {
+                        NSLog(@"[TrollBox/Proc] SIGTERM → %@ (pid=%d) ok", name, pid);
+                        killed++;
+                    } else {
+                        NSLog(@"[TrollBox/Proc] SIGTERM → %@ (pid=%d) failed: %s",
+                              name, pid, strerror(errno));
+                    }
+                }
             }
             free(buf);
         }
@@ -227,6 +241,32 @@ extern int posix_spawnattr_set_persona_gid_np(const posix_spawnattr_t *__restric
     for (NSUInteger i = 0; i < argc; i++) free(argvC[i]);
     free(argvC);
 
+#if TB_LEGACY
+    // iOS 12 jailbreaks refuse the persona override (EPERM) — the app itself
+    // is root there (jailbreakd setuid fix in main.m), or at least mobile,
+    // which is enough for SpringBoard / backboardd / apps. Retry without it:
+    // the child simply inherits our uid.
+    if (spawnErr == EPERM) {
+        char **argvR = malloc((argc + 1) * sizeof(char *));
+        for (NSUInteger i = 0; i < argc; i++) argvR[i] = strdup([argv[i] UTF8String]);
+        argvR[argc] = NULL;
+        posix_spawn_file_actions_t action2;
+        posix_spawn_file_actions_init(&action2);
+        if (stdOut) {
+            posix_spawn_file_actions_adddup2(&action2, outPipe[1], STDOUT_FILENO);
+            posix_spawn_file_actions_addclose(&action2, outPipe[0]);
+        }
+        if (stdErr) {
+            posix_spawn_file_actions_adddup2(&action2, errPipe[1], STDERR_FILENO);
+            posix_spawn_file_actions_addclose(&action2, errPipe[0]);
+        }
+        spawnErr = posix_spawn(&childPid, [path UTF8String], &action2, NULL, argvR, NULL);
+        posix_spawn_file_actions_destroy(&action2);
+        for (NSUInteger i = 0; i < argc; i++) free(argvR[i]);
+        free(argvR);
+        NSLog(@"[TrollBox/Proc] persona spawn refused, plain spawn(%@) → %d", path, spawnErr);
+    }
+#endif
     if (spawnErr != 0) {
         NSLog(@"[TrollBox/Proc] posix_spawn(%@) failed: %s",
               path, strerror(spawnErr));

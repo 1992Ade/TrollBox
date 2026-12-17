@@ -19,5 +19,6 @@ The LocSim section is the LocSim screen of **Andromeda** by son3ra1n
   Objective-C app.
 
 Built by the Makefile into `TrollBox.app/Frameworks/LocSimUI.dylib`
-(iOS 15+, like Andromeda). On iOS 14 TrollBox falls back to its older
-built-in LocSim screen.
+(iOS 15+, like Andromeda). Below iOS 15 (iOS 14, and the iOS 12 build)
+TrollBox shows `TrollBox/LSMainViewController.m`, a UIKit replica of the same
+screen: same buttons, favourites and UserDefaults keys.

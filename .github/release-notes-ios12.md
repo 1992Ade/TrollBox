@@ -1,32 +1,30 @@
 **TrollBox for iOS 12 — test build (branch `ios12`)**
 
-Jailbroken iOS 12 only (tested target: iPhone 5s, Amethyst). Not for
+Jailbroken iOS 12 only (tested on iPhone 5s, iOS 12.5.8, Amethyst). Not for
 TrollStore: the regular iOS 14+ build stays on the
 [latest release](https://github.com/__REPO__/releases/latest).
 
-**Install**
-1. In Sileo / Zebra / Cydia, add Karen's repo `https://cydia.akemi.ai/` and
-   install **AppSync Unified**.
-2. Download `__TIPA__` below and install it with an IPA installer
-   (e.g. **Filza**: tap the file → *Install*).
+**Install (Amethyst)**
+1. Sideload **Amethyst** (github.com/staturnzz/amethyst) with
+   **Plume Impactor** (github.com/khcrysalis/PlumeImpactor) and jailbreak.
+2. In Sileo, install **Filza** and **AppSync Unified** (repo
+   `https://cydia.akemi.ai/`).
+3. AirDrop `__TIPA__` (and the `.deb` below for Ad Blocking's local list)
+   to the iPhone → open with **Filza** → it lands in
+   `/var/mobile/Documents/Inbox/` → tap it → **Install**.
 
-AppSync lets iOS accept TrollBox's own signature and entitlements, which the
-jailbreak then honours — the same rights TrollStore gives on iOS 14+.
+**App Store**: iOS 12 loses the App Store sign-in (Apple retired the old
+address). Install the tweak **StoreAuthFix**
+(https://computershik73.github.io/repo/apps/ru.computershik.storeauthfix/).
 
-**What differs from the iOS 14+ build**
-- **Tweaks** → guide only: on a jailbroken iOS 12 device tweaks are loaded
-  by Cydia Substrate (or your jailbreak's injector); use your package
-  manager, `/Library/MobileSubstrate/DynamicLibraries` and Choicy.
-- **No Home Screen widget** (iOS 14+). Reclaim → *Kill All in the app
-  switcher* explains how to install the free tweak **XSwitcher**; *Close all
-  apps* still works without it.
-- **LocSim** uses the built-in screen (Andromeda's needs iOS 15).
-- **Ad Blocking — local list**: install
-  `trollbox-pacd_<version>_iphoneos-arm.deb` (rootful) with Sileo / Zebra /
-  Cydia, or from TrollBox → Ad Blocking.
-- No dark mode on iOS 12's system controls; icons are Material Design
-  fallbacks (no SF Symbols on iOS 12).
-
-**To test**: everything — first open **About Device** and check the
-diagnostics (root helper, writable paths), then each section. Badge Color in
-particular is untested on iOS 12.
+**Differences from the iOS 14+ build**
+- **Tweaks** → guide: on iOS 12 we switch to Substrate (package manager,
+  `/Library/MobileSubstrate/DynamicLibraries`, Choicy).
+- **Kill All** → no widget and no *Close all apps* button: install
+  **CloseAll** (ETHN, Havoc repo) for a button in the app switcher.
+- **LocSim**: same screen as on iOS 15, rebuilt in UIKit.
+- **Ad Blocking — local list**: `trollbox-pacd_<version>_iphoneos-arm.deb`
+  (rootful), below or from the app.
+- **Supervise**: restart the device after the toggle (a respring isn't
+  enough).
+- Material Design icons (no SF Symbols on iOS 12).

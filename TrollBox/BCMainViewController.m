@@ -469,6 +469,19 @@ static UIColor *BCHexToColor(NSString *hex) {
         return;
     }
     [circle writeToCPBitmapFile:kBadgeBitmapPath flags:1];
+#if TB_LEGACY
+    // iOS 12: the badge cache may carry another size in its name — rewrite
+    // every BadgeBackground bitmap SpringBoard already left in the folder.
+    NSString *dir = [kBadgeBitmapPath stringByDeletingLastPathComponent];
+    for (NSString *n in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir error:nil]) {
+        if (![n containsString:@"BadgeBackground"] || ![n hasSuffix:@".cpbitmap"]) continue;
+        NSString *p = [dir stringByAppendingPathComponent:n];
+        if ([p isEqualToString:kBadgeBitmapPath]) continue;
+        [[NSFileManager defaultManager] removeItemAtPath:p error:nil];
+        [circle writeToCPBitmapFile:p flags:1];
+        NSLog(@"[TrollBox/Badge] iOS 12: also wrote %@", n);
+    }
+#endif
 
     BOOL wrote = [[NSFileManager defaultManager] fileExistsAtPath:kBadgeBitmapPath];
     [self refreshStatus];

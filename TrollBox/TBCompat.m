@@ -30,6 +30,7 @@ static UIImage *TBCompatSystemImageNamed(id self, SEL _cmd, NSString *name) {
 static UIColor *TBCompatBrown(id self, SEL _cmd) { return [UIColor colorWithRed:0.635 green:0.518 blue:0.369 alpha:1]; }
 static UIColor *TBCompatMint(id self, SEL _cmd)  { return [UIColor colorWithRed:0.000 green:0.780 blue:0.745 alpha:1]; }
 static UIColor *TBCompatCyan(id self, SEL _cmd)  { return [UIColor colorWithRed:0.196 green:0.678 blue:0.902 alpha:1]; }
+static UIColor *TBCompatIndigo(id self, SEL _cmd) { return [UIColor colorWithRed:0.345 green:0.337 blue:0.839 alpha:1]; }
 
 static void TBAddClassMethodIfMissing(Class cls, SEL sel, IMP imp, const char *types) {
     Class meta = object_getClass(cls);
@@ -38,11 +39,18 @@ static void TBAddClassMethodIfMissing(Class cls, SEL sel, IMP imp, const char *t
 }
 
 __attribute__((constructor)) static void TBCompatInstall(void) {
-    TBAddClassMethodIfMissing([UIImage class], @selector(systemImageNamed:),
-                              (IMP)TBCompatSystemImageNamed, "@@:@");
+    // Before iOS 13, ALWAYS install ours: iOS 12's UIKit already answers
+    // +systemImageNamed: privately (returning nil), so an "if missing" check
+    // skipped the shim and the app had no icons at all (tested on iOS 12.5.8).
+    if (![[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:
+          (NSOperatingSystemVersion){13, 0, 0}]) {
+        class_replaceMethod(object_getClass([UIImage class]), @selector(systemImageNamed:),
+                            (IMP)TBCompatSystemImageNamed, "@@:@");
+    }
     TBAddClassMethodIfMissing([UIColor class], @selector(systemBrownColor), (IMP)TBCompatBrown, "@@:");
     TBAddClassMethodIfMissing([UIColor class], @selector(systemMintColor),  (IMP)TBCompatMint,  "@@:");
     TBAddClassMethodIfMissing([UIColor class], @selector(systemCyanColor),  (IMP)TBCompatCyan,  "@@:");
+    TBAddClassMethodIfMissing([UIColor class], @selector(systemIndigoColor), (IMP)TBCompatIndigo, "@@:");
 }
 
 #pragma mark - TBLegacyColorPicker
