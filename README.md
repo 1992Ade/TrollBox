@@ -28,7 +28,7 @@ install through your package manager instead. See **Jailbreak alternatives**
 below.
 
 **Compatibility**: iOS 14.0 - 16.6.1, any device TrollStore runs on. LocSim's
-Andromeda screen needs iOS 15+ (iOS 14 gets the older built-in LocSim).
+Andromeda screen is built for iOS 14+ too.
 Ad Blocking's local list needs a jailbroken iOS 15+ (rootless or RootHide).
 
 **Latest release**: [github.com/1992Ade/TrollBox/releases/latest](https://github.com/1992Ade/TrollBox/releases/latest)
@@ -118,8 +118,9 @@ ends the simulation). Faking a
 specific need that **Andromeda already does well — use
 [Andromeda](https://github.com/Son3ra1n/Andromeda) for that**; those screens,
 and their AlertKit dependency, were removed here. Built into
-`TrollBox.app/Frameworks/LocSimUI.dylib` (iOS 15+, like Andromeda); on iOS 14
-the older built-in LocSim is used. See `LocSimUI/README.md` for what was kept.
+`TrollBox.app/Frameworks/LocSimUI.dylib`, built for iOS 14+ (Andromeda targets
+iOS 15; its only iOS 15 APIs, `Color.indigo` and `LinearGradient(colors:)`,
+are replaced by their iOS 14 equivalents). See `LocSimUI/README.md` for what was kept.
 
 ### Ad Blocking — MYbloXX mechanism, your own list
 Port of [MYbloXX for iOS](https://github.com/pegakmupyem/myxxdev): a Global
@@ -288,7 +289,9 @@ approach defeats DRM/FairPlay.
 
 ### Supervise
 Toggles `IsSupervised` (+ optional `OrganizationName`) in
-`CloudConfigurationDetails.plist`. Ad Blocking needs it.
+`CloudConfigurationDetails.plist`. Ad Blocking needs it. **Restart the
+device** after turning it on or off: iOS only reads the flag at boot, a
+respring isn't enough.
 
 ### Tweaks — dylib / bundle injection (TrollFools port)
 Inject `.dylib` / `.deb` / `.bundle` into installed (non-Apple) apps with

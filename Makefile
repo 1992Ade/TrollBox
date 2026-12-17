@@ -197,13 +197,13 @@ after-stage::
 	fi
 	@# --- 4d) 2.1.0 — LocSimUI.dylib: Andromeda's SwiftUI LocSim (+ AlertKit)
 	@# compiled with the Xcode iOS toolchain into a dylib that TrollBox
-	@# dlopen()s on iOS 15+ (see LocSimUI/README.md). Any failure stops the
+	@# dlopen()s on iOS 14+ (see LocSimUI/README.md). Any failure stops the
 	@# build — no silent skip.
 	@if [ "$(HAS_WIDGET_TOOLCHAIN)" = "yes" ]; then \
 	  echo "========== LocSimUI build =========="; \
 	  mkdir -p $(APP_BUNDLE)/Frameworks; \
 	  xcrun -sdk iphoneos swiftc \
-	    -target arm64-apple-ios15.0 \
+	    -target arm64-apple-ios14.0 \
 	    -emit-library \
 	    -parse-as-library \
 	    -module-name LocSimUI \

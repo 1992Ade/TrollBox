@@ -77,4 +77,14 @@ static NSString * const kTBThemeModeKey = @"TBThemeMode";
     cell.detailTextLabel.textColor = [self secondaryText];
 }
 
++ (UIColor *)mint {
+    if (@available(iOS 15.0, *)) return [UIColor systemMintColor];
+    return [UIColor colorWithRed:0.000 green:0.780 blue:0.745 alpha:1];
+}
+
++ (UIColor *)cyan {
+    if (@available(iOS 15.0, *)) return [UIColor systemCyanColor];
+    return [UIColor colorWithRed:0.196 green:0.678 blue:0.902 alpha:1];
+}
+
 @end

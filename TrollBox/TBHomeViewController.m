@@ -39,11 +39,12 @@ typedef UIViewController *(^TBSectionFactory)(void);
 @implementation TBHomeViewController
 
 // LocSim = Andromeda's SwiftUI screen, built into
-// TrollBox.app/Frameworks/LocSimUI.dylib (iOS 15+, like Andromeda).
-// On iOS 14, or if the dylib can't be loaded, the older built-in LocSim
-// screen is used instead.
+// TrollBox.app/Frameworks/LocSimUI.dylib, built for iOS 14+ (Andromeda
+// targets iOS 15; its only iOS 15 APIs — Color.indigo and
+// LinearGradient(colors:) — have iOS 14 equivalents). If the dylib can't be
+// loaded, the older built-in LocSim screen is used instead.
 + (UIViewController *)locSimViewController {
-    if (@available(iOS 15.0, *)) {
+    if (@available(iOS 14.0, *)) {
         static void *handle = NULL;
         if (!handle) {
             NSString *path = [[[NSBundle mainBundle] bundlePath]
@@ -152,7 +153,7 @@ typedef UIViewController *(^TBSectionFactory)(void);
     [s addObject:[self section:TBL(@"AppRepack")
                       subtitle:TBL(@"Install older or newer app versions")
                         symbol:@"shippingbox.fill"
-                          tint:[UIColor systemMintColor]
+                          tint:[TBTheme mint]
                        factory:^UIViewController *{ return [[ARMainViewController alloc] init]; }]];
 
     [s addObject:[self section:TBL(@"Badge Color")
@@ -183,7 +184,7 @@ typedef UIViewController *(^TBSectionFactory)(void);
     [s addObject:[self section:TBL(@"Saved WiFi")
                       subtitle:TBL(@"View, reveal password, forget networks")
                         symbol:@"wifi"
-                          tint:[UIColor systemCyanColor]
+                          tint:[TBTheme cyan]
                        factory:^UIViewController *{ return [[WFMainViewController alloc] init]; }]];
 
     [s addObject:[self section:TBL(@"About Device")

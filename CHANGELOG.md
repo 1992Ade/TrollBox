@@ -2,6 +2,25 @@
 
 ## v2.3
 
+### iOS 14 — same LocSim screen as iOS 15, no more crash at launch
+- LocSim's Andromeda screen (`LocSimUI.dylib`) is now built for iOS 14 too:
+  its only iOS 15 APIs (`Color.indigo`, `LinearGradient(colors:)`) are
+  replaced by their iOS 14 equivalents. iOS 14 gets the same buttons,
+  favourites and remembered pin / spoof as iOS 15 (it used to get the old
+  built-in screen).
+- The Home grid (LocSim / Saved WiFi tiles) and App Repack used
+  `systemMintColor` / `systemCyanColor`, which only exist on iOS 15: on
+  iOS 14 the app could crash. Same colours, iOS 14-safe.
+
+### Supervise — restart the device
+- The section and its alert now say it: iOS only reads the supervision flag
+  at boot, so the device has to be **restarted** (a respring isn't enough —
+  tested on iOS 12 and 15). The *Respring now* button is gone.
+
+### iOS 12–13 (jailbreak + AppSync)
+- The iOS 12 version moved to its own repository:
+  [Versions for iOS 12–13 (Jailbreak + AppSync)](https://github.com/1992Ade/Versions_for_iOS12-13_Jailbreak_and_AppSync).
+
 ### Badge Color — Cowabunga's shape method, over the whole slider
 - Back to Cowabunga's `circle(radius:)`: the slider value is the size of the
   drawn ellipse, which SpringBoard stretches — the only method that gives a

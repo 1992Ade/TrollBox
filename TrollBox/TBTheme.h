@@ -49,6 +49,11 @@ extern NSString * const TBThemeDidChangeNotification;
 + (void)applyToViewController:(UIViewController *)vc;
 + (void)applyToTableCell:(UITableViewCell *)cell;
 
+// systemMintColor / systemCyanColor are iOS 15+: calling them on iOS 14
+// throws (unrecognized selector) — these return the same colours there.
++ (UIColor *)mint;
++ (UIColor *)cyan;
+
 @end
 
 NS_ASSUME_NONNULL_END

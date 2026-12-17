@@ -28,7 +28,7 @@ struct FavoritesView: View {
     var body: some View {
         NavigationView {
             ZStack {
-                LinearGradient(colors: [Color.indigo.opacity(0.08), Color.black.opacity(0.03)], startPoint: .top, endPoint: .bottom)
+                LinearGradient(gradient: Gradient(colors: [Color.tbIndigo.opacity(0.08), Color.black.opacity(0.03)]), startPoint: .top, endPoint: .bottom)
                     .ignoresSafeArea()
                 
                 if bookmarks.isEmpty {
@@ -76,9 +76,9 @@ struct FavoritesView: View {
                                     
                                     Image(systemName: "location.fill")
                                         .font(.system(size: 14))
-                                        .foregroundColor(.indigo)
+                                        .foregroundColor(.tbIndigo)
                                         .padding(8)
-                                        .background(Color.indigo.opacity(0.1))
+                                        .background(Color.tbIndigo.opacity(0.1))
                                         .clipShape(Circle())
                                 }
                                 .padding(.vertical, 4)
@@ -100,7 +100,7 @@ struct FavoritesView: View {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button(action: { showAddSheet = true }) {
                         Image(systemName: "plus.circle.fill")
-                            .foregroundColor(.indigo)
+                            .foregroundColor(.tbIndigo)
                     }
                 }
             }
@@ -123,7 +123,7 @@ struct FavoritesView: View {
                 Section(header: Text(tbl("Current Location")), footer: Text(tbl("Your current simulated coordinates will be saved automatically."))) {
                     HStack {
                         Image(systemName: "mappin.circle.fill")
-                            .foregroundColor(.indigo)
+                            .foregroundColor(.tbIndigo)
                         Text("\(String(format: "%.6f", currentLat)), \(String(format: "%.6f", currentLong))")
                             .font(.system(size: 14, design: .monospaced))
                             .foregroundColor(.secondary)
@@ -135,7 +135,7 @@ struct FavoritesView: View {
                             Image(systemName: "star.fill")
                             Text(tbl("Save Current Location"))
                         }
-                        .foregroundColor(.indigo)
+                        .foregroundColor(.tbIndigo)
                     }
                     .disabled(newName.isEmpty)
                 }
@@ -168,7 +168,7 @@ struct FavoritesView: View {
         case let n where n.contains("work"): return .blue
         case let n where n.contains("gym"): return .orange
         case let n where n.contains("school"): return .purple
-        default: return .indigo
+        default: return .tbIndigo
         }
     }
 }

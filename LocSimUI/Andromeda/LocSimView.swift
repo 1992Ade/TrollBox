@@ -85,7 +85,7 @@ struct LocSimView: View {
 
     // Uniform round control; default indigo, overridable (blue for recenter-real).
     // TrollBox: 52 pt (was 44 — too easy to miss).
-    private func pastille(system: String, color: Color = .indigo, size: CGFloat = 52,
+    private func pastille(system: String, color: Color = .tbIndigo, size: CGFloat = 52,
                           iconSize: CGFloat = 20, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: system)

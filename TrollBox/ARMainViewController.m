@@ -212,7 +212,7 @@
     }
     if (ip.section == 3) {
         cell.textLabel.text = TBL(@"Pick .ipa from Files…");
-        cell.textLabel.textColor = [UIColor systemMintColor];
+        cell.textLabel.textColor = [TBTheme mint];
         cell.textLabel.textAlignment = NSTextAlignmentCenter;
         return cell;
     }

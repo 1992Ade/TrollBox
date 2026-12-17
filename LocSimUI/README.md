@@ -19,5 +19,5 @@ The LocSim section is the LocSim screen of **Andromeda** by son3ra1n
   Objective-C app.
 
 Built by the Makefile into `TrollBox.app/Frameworks/LocSimUI.dylib`
-(iOS 15+, like Andromeda). On iOS 14 TrollBox falls back to its older
-built-in LocSim screen.
+(built for iOS 14+; Andromeda targets iOS 15 — `Color.indigo` and
+`LinearGradient(colors:)` are replaced by iOS 14 equivalents).

@@ -23,6 +23,12 @@ func tbl(_ key: String) -> String {
     return fn(cls, sel, key as NSString).takeUnretainedValue() as String
 }
 
+// TrollBox: LocSimUI is built for iOS 14 too, and Color.indigo is iOS 15+.
+// Same colour from UIKit's systemIndigo (iOS 13+).
+extension Color {
+    static let tbIndigo = Color(UIColor.systemIndigo)
+}
+
 class AppSettings: ObservableObject {
     @AppStorage("TSBypass") var tsBypass: Bool = false
     @AppStorage("UPDBypass") var updBypass: Bool = false
