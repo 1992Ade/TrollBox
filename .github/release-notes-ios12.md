@@ -21,7 +21,7 @@ address). Install the tweak **StoreAuthFix**
 - **Tweaks** → guide: on iOS 12 we switch to Substrate (package manager,
   `/Library/MobileSubstrate/DynamicLibraries`, Choicy).
 - **Kill All** → no widget and no *Close all apps* button: install
-  **CloseAll** (ETHN, Havoc repo) for a button in the app switcher.
+  **XSwitcher** (CUNSTUCK, BigBoss) — swipe down on a card → *Kill All*.
 - **LocSim**: same screen as on iOS 15, rebuilt in UIKit.
 - **Ad Blocking — local list**: `trollbox-pacd_<version>_iphoneos-arm.deb`
   (rootful), below or from the app.

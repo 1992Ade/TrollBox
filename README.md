@@ -144,9 +144,10 @@ becomes a guide:
 
 **Other differences from the iOS 14+ build**
 - **Kill All**: no widget (WidgetKit is iOS 14+) and no *Close all apps*
-  button — on a jailbroken iOS 12 this is the job of **CloseAll** (ETHN, on
-  the Havoc repo, a default repo of Sileo), which adds the button right in
-  the app switcher. Reclaim → *Kill All in the app switcher* explains it.
+  button — on a jailbroken iOS 12 this is the job of **XSwitcher**
+  (CUNSTUCK, free, BigBoss, iOS 11–12): swipe down on a card in the app
+  switcher → *Kill All*. Reclaim → *Kill All in the app switcher* explains it.
+  (CloseAll, cited for iOS 15, doesn't work on iOS 12.)
 - **LocSim**: same screen as on iOS 15 (Andromeda's buttons, favourites,
   remembered pin and spoof), rebuilt in UIKit because SwiftUI doesn't exist
   on iOS 12.
