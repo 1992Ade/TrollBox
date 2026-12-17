@@ -204,7 +204,7 @@
 
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s {
 #if TB_LEGACY
-    if (s == 0) return 1;   // ios12: CloseAll guide only (jailbreak tweak does it)
+    if (s == 0) return 1;   // ios12: XSwitcher guide only (jailbreak tweak does it)
 #else
     if (s == 0) return 2;                              // Add widget + Clear All
 #endif
