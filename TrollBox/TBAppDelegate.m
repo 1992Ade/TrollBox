@@ -1,6 +1,7 @@
 #import "TBAppDelegate.h"
 #import "TBHomeViewController.h"
 #import "TBURLHandler.h"
+#import "TBPACServer.h"
 #import "TBTheme.h"
 #import "TBL10n.h"
 #import "TBAboutViewController.h"
@@ -39,6 +40,11 @@
     // the toggle is off.
     [TBURLHandler donateSiriShortcutsIfEnabled];
 
+    // v2.4 — Ad Blocking local list without a jailbreak: TrollBox's own
+    // server doesn't survive a reboot, so (re)start it on every launch while
+    // the local source is on. No-op when the jailbreak service answers.
+    [self ensureLocalPACServer];
+
     // 2.1.0 — ResSetter: re-apply the chosen resolution after a reboot
     // (it is only ever written to /var/tmp, which iOS wipes at boot).
     [RSMainViewController reapplyResolutionAtLaunchIfNeeded];
@@ -50,6 +56,20 @@
         [TFInjector reinjectAllIfNeeded];
     });
     return YES;
+}
+
+- (void)ensureLocalPACServer {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ [TBPACServer removeLegacyLists]; });
+    if (![[NSUserDefaults standardUserDefaults] boolForKey:@"TBABSourceLocal"]) return;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        [TBPACServer ensureRunning];
+    });
+}
+
+// v2.4 — also restart it whenever TrollBox comes back to the foreground.
+- (void)applicationWillEnterForeground:(UIApplication *)application {
+    [self ensureLocalPACServer];
 }
 
 - (void)applyThemeToWindow {

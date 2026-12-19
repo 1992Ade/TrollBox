@@ -19,9 +19,10 @@
     <integer>1</integer>
     <key>ProxyCaptiveLoginAllowed</key>
     <true/>
-    <!-- 2.1.0: if the PAC can't be fetched (TrollBox local server not
-         running, GitHub unreachable) iOS connects DIRECT instead of
-         blocking all traffic. -->
+    <!-- If the PAC can't be loaded, iOS connects DIRECT instead of cutting
+         the network. v2.4: kept for the local source only — the GitHub
+         profiles drop it (generate-mobileconfigs.py / ABMainViewController),
+         like the original MYbloXX profile. -->
     <key>ProxyPACFallbackAllowed</key>
     <true/>
     <key>ProxyPACURL</key>

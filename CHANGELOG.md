@@ -1,5 +1,44 @@
 # Changelog
 
+## v2.4
+
+### Ad Blocking — back to a PAC iOS can load
+- **Why nothing was blocked in v2.3**: the PACs were 3.1 MB (Standard) and
+  5.4 MB (No temptation), 50 to 80 times the original MYbloXX list (65 KB),
+  which works fine. iOS most likely couldn't load them, and with
+  `ProxyPACFallbackAllowed` it then connected direct without a word — same
+  result with the GitHub and the local source, which serve the same PAC.
+- **Two levels**:
+  - **MYbloXX** (default) — the original MYbloXX "noFB" list, byte for byte
+    (Facebook/Instagram login allowed).
+  - **StevenBlack** — the same + StevenBlack `master/hosts`, **deduplicated**:
+    the PAC also matches a host's base domain, so subdomains of a listed
+    domain are dropped. Same blocking (checked on 562,912 URLs), 1.4 MB
+    instead of 2.5 MB.
+  - "No temptation" is gone (its 5.4 MB list was the biggest).
+  - New file names, `MYbloXXOriginal.pac` / `MYbloXXStevenBlack.pac`, so no
+    v2.3 list can be picked up by mistake; the v2.3 refreshed lists are
+    deleted at launch. Reinstall the profile.
+- **GitHub URL**: profiles now point at the asset by its tag,
+  `…/releases/download/latest/<file>`, instead of
+  `…/releases/latest/download/<file>` (which first looked up the release
+  flagged "Latest", then redirected).
+- **GitHub profiles have no direct fallback any more**, like the original
+  MYbloXX profile: if iOS can't load the list, it shows (no network) instead
+  of silently blocking nothing. The local profiles keep it.
+- **Local list without a jailbreak is back** (removed in v2.3): TrollBox runs
+  its own server again (`--pac-server`, critical jetsam band), restarted at
+  every launch and return to the foreground — to re-test whether it survives
+  now that the lists are small. The jailbreak service still takes over when
+  installed. The status line says which server answers.
+- **Allowlist fixed**: MYbloXX ships its allowlist switched off
+  (`good_da_host_exact_flag=!1`) and checks it after its wildcard rules, so
+  allowed domains were never actually allowed. The local PAC now checks it
+  first.
+- **CI**: only `main` updates the rolling `latest` release, and it is updated
+  **in place** (tag moved, assets replaced one by one) instead of deleted and
+  recreated — the PAC addresses never disappear for minutes.
+
 ## v2.3
 
 ### iOS 14 — same LocSim screen as iOS 15, no more crash at launch

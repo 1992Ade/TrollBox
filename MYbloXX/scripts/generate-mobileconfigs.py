@@ -8,13 +8,15 @@ Mirrors the MYbloXX layout verified to install on iOS 15.8.8:
     at install time ("invalid value"). We point at TrollBox's own list:
     the GitHub release asset or the on-device local server. Never at
     MYbloXX's github.io.
-  - ProxyPACFallbackAllowed (in the template) keeps the network working
-    if the PAC can't be fetched.
+  - v2.4: ProxyPACFallbackAllowed (in the template) is kept for the local
+    source only (TrollBox's own server can be stopped by iOS). The GitHub
+    profiles drop it, like the original MYbloXX profile: a PAC iOS can't
+    load then shows (no internet) instead of silently blocking nothing.
   - PayloadScope = System (missing from earlier builds, crucial for
     system-wide proxy).
 
-Two profiles, no OTA/tvos payload, no noFB variant (FB/IG login is always
-allowed inside the PAC itself). 2 PACs × 2 sources = 4 mobileconfigs.
+Two levels, no OTA/tvos payload (FB/IG login is always allowed inside the
+PAC itself). 2 PACs × 2 sources = 4 mobileconfigs.
 """
 import argparse
 import plistlib
@@ -24,21 +26,23 @@ from pathlib import Path
 
 # Where iOS fetches the blocklist (PAC) from. Two sources, chosen in the
 # app with the "Blocklist source" toggle:
-#   github — the 2 merged PACs uploaded as assets of the rolling "latest"
-#            release by build.yml.
+#   github — the 2 PACs uploaded as assets of the rolling release by
+#            build.yml. v2.4: /releases/download/<tag "latest">/<file> is the
+#            asset itself; the old /releases/latest/download/<file> first
+#            looked up "the release flagged Latest" and redirected there.
 #   local  — TrollBox's own server on the device (127.0.0.1). Must match
 #            kABLocalPACPort in TrollBox/TBPACServer.h.
 PAC_SOURCES = {
-    "github": "https://github.com/1992Ade/TrollBox/releases/latest/download",
+    "github": "https://github.com/1992Ade/TrollBox/releases/download/latest",
     "local":  "http://127.0.0.1:47321",
 }
 
-# The two strength profiles. "Standard" = ads/trackers/malware; "NoTemptation"
-# = that plus StevenBlack fake-news/gambling/porn/social (a wellbeing / reduce-
-# temptation profile, explained in the README and the app).
+# The two levels (v2.4). "MYbloXX" = the original MYbloXX list (FB/IG login
+# allowed); "StevenBlack" = that + StevenBlack master/hosts, deduplicated.
+# Names must match pickedPACBaseName / pickedFlavor in ABMainViewController.m.
 PAC_MAP = {
-    "Standard":     "MYbloXX.pac",
-    "NoTemptation": "MYbloXXMax.pac",
+    "MYbloXX":     "MYbloXXOriginal.pac",
+    "StevenBlack": "MYbloXXStevenBlack.pac",
 }
 
 
@@ -47,9 +51,11 @@ def load_template(path):
         return plistlib.load(fh)
 
 
-def build_mobileconfig(proxy_tpl, pac_url, label):
+def build_mobileconfig(proxy_tpl, pac_url, label, source):
     proxy = dict(proxy_tpl)
     proxy["ProxyPACURL"] = pac_url
+    if source != "local":
+        proxy.pop("ProxyPACFallbackAllowed", None)
     proxy["PayloadUUID"] = str(uuid.uuid4())
 
     content = [proxy]
@@ -84,7 +90,7 @@ def main():
     for source, base in PAC_SOURCES.items():
       for label, pac_name in PAC_MAP.items():
         pac_url = f"{base}/{pac_name}"
-        cfg = build_mobileconfig(proxy_tpl, pac_url, f"{label}, {source}")
+        cfg = build_mobileconfig(proxy_tpl, pac_url, f"{label}, {source}", source)
         name = f"TrollBoxAdBlock-{label}-{source}.mobileconfig"
         dst  = out_dir / name
         raw = plistlib.dumps(cfg, fmt=plistlib.FMT_XML)

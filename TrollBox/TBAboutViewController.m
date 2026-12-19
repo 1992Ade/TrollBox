@@ -48,7 +48,7 @@
     y += 30;
 
     UILabel *blurb = [[UILabel alloc] initWithFrame:CGRectMake(20, y, w - 40, 120)];
-    blurb.text = TBL(@"TrollBox is a re-bundle of various TrollStore utilities that work on iOS 14 to 16 and that I use daily on an iPhone SE 1st-gen. Other similar tools exist; these are the ones I use and judge useful and functional. Everything runs with TrollStore alone, with one optional exception: Ad Blocking's local list needs a jailbreak (iOS 15 or later) and TrollBox's jailbreak service — without a jailbreak, Ad Blocking uses the GitHub list.");
+    blurb.text = TBL(@"TrollBox is a re-bundle of various TrollStore utilities that work on iOS 14 to 16 and that I use daily on an iPhone SE 1st-gen. Other similar tools exist; these are the ones I use and judge useful and functional. Everything runs with TrollStore alone; an optional jailbreak service (iOS 15 or later) keeps Ad Blocking's local list running even when TrollBox is closed.");
     blurb.textColor = [TBTheme secondaryText];
     blurb.font = [UIFont systemFontOfSize:14];
     blurb.numberOfLines = 0;

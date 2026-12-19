@@ -1,41 +1,53 @@
 #!/usr/bin/env python3
 """
-merge-stevenblack.py — builds the two TrollBox AdBlock PACs from a single
-MYbloXX base template and fresh StevenBlack host lists.
+merge-stevenblack.py — builds the two TrollBox Ad Blocking PACs (v2.4).
 
-Two profiles (see README / the in-app explanation):
-  - MYbloXX.pac     "Standard"       = base template + StevenBlack master/hosts
-                                       (ads, trackers, malware, miners)
-  - MYbloXXMax.pac  "No temptation"  = base template + StevenBlack
-                                       alternates/fakenews-gambling-porn-social
-                                       (adds fake news, gambling, adult, social)
+  - MYbloXXOriginal.pac     "MYbloXX"     = the original MYbloXX noFB list,
+                                            unchanged (65 KB — the version
+                                            known to work on iOS).
+  - MYbloXXStevenBlack.pac  "StevenBlack" = the same + StevenBlack
+                                            master/hosts, deduplicated.
 
-Facebook/Instagram login is ALWAYS kept working: graph.facebook.com and
-graph.instagram.com are stripped from the block list and added to the PAC's
-own good_da_host_JSON allowlist in BOTH profiles. There is no "noFB" variant
-any more, and no OTA/tvos payload.
+Why v2.4 changed this: v2.3 shipped 3.1 MB (Standard) and 5.4 MB (No
+temptation) PACs — 50 to 80 times the original — and iOS most likely failed
+to load them; with ProxyPACFallbackAllowed it then connected DIRECT without
+a word, so nothing was blocked.
 
-Usage (from the GitHub Actions workflow, after curl-fetching both lists):
+Deduplication is lossless. MYbloXX's PAC looks a host up twice in
+bad_da_host_JSON: as is, and as its base domain (domainpart_RegExp, roughly
+the last two labels). An entry whose base domain is listed too can never
+change the result, so it is dropped. Only ASCII hosts are deduplicated, so
+Python's regex behaves exactly like the PAC's JavaScript one.
 
-    python3 MYbloXX/scripts/merge-stevenblack.py \\
-      --pac-template   MYbloXX/PAC/MYbloXX.pac \\
+Facebook/Instagram login stays allowed in both: graph.facebook.com and
+graph.instagram.com are never in the block list (the original noFB list
+already leaves them out).
+
+Usage (from the GitHub Actions workflow):
+
+    python3 -I MYbloXX/scripts/merge-stevenblack.py \\
+      --pac-template   MYbloXX/PAC/MYbloXXOriginal.pac \\
       --hosts-standard /tmp/sb.hosts \\
-      --hosts-max      /tmp/sb-max.hosts \\
       --output-dir     Resources/AdBlock/PAC/
-
-Runs with -I so a planted json.py in cwd can't shadow stdlib.
 """
 import argparse
 import json
 import re
+import shutil
 import sys
 from pathlib import Path
 
 
-# Facebook/Instagram login SDK endpoints — always allowed so third-party
-# app logins keep working, even in the No-temptation profile (which blocks
-# facebook.com / instagram.com browsing via the social list, but not login).
 FB_ALLOW = ["graph.facebook.com", "graph.instagram.com"]
+
+# Same pattern as the PAC's domainpart_RegExp, with ASCII classes
+# (JavaScript's \w is ASCII-only).
+DOMAINPART = re.compile(r"^(?:[\w-]+\.)*((?:[\w-]+\.)[a-zA-Z0-9-]{2,24})\.?",
+                        re.IGNORECASE | re.ASCII)
+ASCII_HOST = re.compile(r"^[a-z0-9._-]+$")
+
+ORIGINAL = "MYbloXXOriginal.pac"
+STEVENBLACK = "MYbloXXStevenBlack.pac"
 
 
 def parse_stevenblack(path):
@@ -75,44 +87,52 @@ def extract_json_block(text, var_name):
     return None
 
 
-def replace_json_block(text, var_name, new_dict):
-    """Serialise new_dict back into var_name={...}; no-op if block absent."""
+def replace_json_block(text, var_name, keys):
     r = extract_json_block(text, var_name)
     if not r:
         return text
     start, end, _ = r
-    pairs = [f'"{k}":null' for k in sorted(new_dict.keys())]
-    return text[:start] + "{" + ",".join(pairs) + "}" + text[end:]
+    body = ",".join(json.dumps(k) + ":null" for k in sorted(keys))
+    return text[:start] + "{" + body + "}" + text[end:]
 
 
-def build_pac(template_text, fresh_domains):
-    """Merge fresh_domains into bad_da_host_JSON, keep FB login allowed."""
-    # Block list: existing base block list ∪ fresh StevenBlack domains,
-    # minus the FB/IG login endpoints.
+def base_domain(host):
+    """JS: host.replace(domainpart_RegExp, "$1")."""
+    m = DOMAINPART.match(host)
+    if not m:
+        return host
+    return m.group(1) + host[m.end():]
+
+
+def deduplicate(hosts):
+    hosts = set(hosts)
+    keep = []
+    for h in hosts:
+        if ASCII_HOST.match(h):
+            b = base_domain(h)
+            if b != h and b in hosts:
+                continue
+        keep.append(h)
+    return keep
+
+
+def build_stevenblack(template_text, fresh_domains):
     r = extract_json_block(template_text, "bad_da_host_JSON")
-    blocked = dict(r[2]) if (r and r[2]) else {}
-    for d in fresh_domains:
-        blocked[d] = None
-    for d in FB_ALLOW:
-        blocked.pop(d, None)
-    text = replace_json_block(template_text, "bad_da_host_JSON", blocked)
-
-    # Allow list: make sure the FB/IG login endpoints are explicitly allowed
-    # (good_da_host_JSON returns DIRECT), so a wildcard rule can't catch them.
-    ra = extract_json_block(text, "good_da_host_JSON")
-    if ra:
-        allowed = dict(ra[2]) if ra[2] else {}
-        for d in FB_ALLOW:
-            allowed[d] = None
-        text = replace_json_block(text, "good_da_host_JSON", allowed)
-    return text
+    if not r or r[2] is None:
+        sys.exit("[!] bad_da_host_JSON not found in the template")
+    blocked = set(r[2]) | set(fresh_domains)
+    blocked -= set(FB_ALLOW)
+    kept = deduplicate(blocked)
+    print(f"[+] StevenBlack: {len(blocked):,} domains → {len(kept):,} after deduplication")
+    text = replace_json_block(template_text, "bad_da_host_JSON", kept)
+    return text.replace("// MYbloXX Custom Profile (NoFB)",
+                        "// MYbloXX + StevenBlack (TrollBox), Facebook/Instagram login allowed", 1)
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--pac-template",   required=True, help="Base MYbloXX.pac template")
-    ap.add_argument("--hosts-standard", required=True, help="StevenBlack master/hosts")
-    ap.add_argument("--hosts-max",      required=False, help="StevenBlack alternates combo hosts")
+    ap.add_argument("--pac-template",   required=True, help="MYbloXX/PAC/MYbloXXOriginal.pac")
+    ap.add_argument("--hosts-standard", required=False, help="StevenBlack master/hosts (missing/empty → StevenBlack = original)")
     ap.add_argument("--output-dir",     required=True, help="Where to write the PACs")
     args = ap.parse_args()
 
@@ -120,31 +140,22 @@ def main():
     out_dir = Path(args.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     if not tpl.exists():
-        print(f"[!] template {tpl} missing", file=sys.stderr)
-        sys.exit(1)
+        sys.exit(f"[!] template {tpl} missing")
     template_text = tpl.read_text(encoding="utf-8")
 
-    # Standard profile.
-    std = parse_stevenblack(args.hosts_standard)
-    print(f"[+] Standard: {len(std):,} StevenBlack domains")
-    (out_dir / "MYbloXX.pac").write_text(build_pac(template_text, std),
-                                         encoding="utf-8")
-    print(f"[+] MYbloXX.pac: {(out_dir / 'MYbloXX.pac').stat().st_size:,} bytes")
+    shutil.copyfile(tpl, out_dir / ORIGINAL)
+    print(f"[+] {ORIGINAL}: {(out_dir / ORIGINAL).stat().st_size:,} bytes (original, unchanged)")
 
-    # No-temptation profile (base + fakenews+gambling+porn+social).
-    if args.hosts_max and Path(args.hosts_max).exists():
-        mx = parse_stevenblack(args.hosts_max)
-        print(f"[+] No-temptation: {len(mx):,} StevenBlack domains")
-        (out_dir / "MYbloXXMax.pac").write_text(build_pac(template_text, mx),
-                                                encoding="utf-8")
-        print(f"[+] MYbloXXMax.pac: {(out_dir / 'MYbloXXMax.pac').stat().st_size:,} bytes")
+    sb_path = Path(args.hosts_standard) if args.hosts_standard else None
+    if sb_path and sb_path.exists() and sb_path.stat().st_size > 0:
+        sb = parse_stevenblack(sb_path)
+        print(f"[+] StevenBlack master/hosts: {len(sb):,} domains")
+        (out_dir / STEVENBLACK).write_text(build_stevenblack(template_text, sb), encoding="utf-8")
     else:
-        # No max list fetched: fall back to the standard build so the asset
-        # still exists (the profile then blocks the same as Standard until
-        # the next successful refresh).
-        (out_dir / "MYbloXXMax.pac").write_text(build_pac(template_text, std),
-                                                encoding="utf-8")
-        print("[!] hosts-max missing — MYbloXXMax.pac falls back to Standard")
+        # Fetch failed: the asset must still exist, so it equals the original.
+        shutil.copyfile(tpl, out_dir / STEVENBLACK)
+        print(f"[!] no StevenBlack list — {STEVENBLACK} falls back to the original")
+    print(f"[+] {STEVENBLACK}: {(out_dir / STEVENBLACK).stat().st_size:,} bytes")
 
 
 if __name__ == "__main__":

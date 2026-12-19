@@ -18,9 +18,11 @@
 @end
 
 // NSUserDefaults keys.
-// Strength mode: 0 = Standard (ads/trackers/malware), 1 = No temptation
-// (adds StevenBlack fake-news / gambling / porn / social). A wellbeing
-// profile, not a lock — see the section footers.
+// Level (v2.4): 0 = MYbloXX (the original MYbloXX list, Facebook/Instagram
+// login allowed — 65 KB, the version known to work), 1 = StevenBlack
+// (MYbloXX + StevenBlack master/hosts, deduplicated). v2.3's "No temptation"
+// level is gone: its 5.4 MB PAC (and the 3.1 MB Standard one) were most
+// likely too big for iOS, which then silently connected DIRECT.
 static NSString * const kABModeKey          = @"TBABStrengthMode";
 // User-maintained allow / block lists (arrays of host strings). Local mode
 // only — a GitHub pre-built PAC can't carry per-user domains.
@@ -30,11 +32,16 @@ static NSString * const kABLastRefreshDate  = @"TBABLastStevenBlackRefresh";
 
 // Strength modes.
 typedef NS_ENUM(NSInteger, ABStrengthMode) {
-    ABModeStandard     = 0,
-    ABModeNoTemptation = 1,
+    ABModeMYbloXX     = 0,
+    ABModeStevenBlack = 1,
 };
 // 2.1.0 — blocklist source: YES = local server on the iPhone, NO = GitHub.
 NSString * const kABSourceLocalKey = @"TBABSourceLocal";
+// v2.4: assets of the rolling release, by its tag name ("latest") —
+// /releases/download/latest/<file> is the asset itself. The previous
+// /releases/latest/download/<file> asked GitHub for "the release flagged
+// Latest" first and redirected there. Keep in sync with generate-mobileconfigs.py.
+#define kABReleaseDownloadFormat @"https://github.com/1992Ade/TrollBox/releases/download/latest/%@"
 
 // Must match generate-mobileconfigs.py. The pre-2.1.0 in-app builder used
 // com.trollbox.adblock — still recognised for status / removal.
@@ -55,8 +62,10 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
 @property (strong, nonatomic) NSMutableArray<NSString *> *allowList;
 @property (strong, nonatomic) NSMutableArray<NSString *> *blockList;
 @property (strong, nonatomic) UIDocumentInteractionController *debHandoff;
-// Last /ping result of the jailbreak service (probed off the main thread).
-@property (assign, nonatomic) BOOL serviceUp;
+// Last /ping result (probed off the main thread): 0 = nothing answers,
+// 1 = TrollBox's own server, 2 = the jailbreak service.
+@property (assign, nonatomic) NSInteger serverState;
+@property (readonly, nonatomic) BOOL serviceUp;
 @end
 
 @implementation ABMainViewController
@@ -94,8 +103,6 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
     self.localSourceSwitch = [self switchOn:[d boolForKey:kABSourceLocalKey]];
     [self.localSourceSwitch addTarget:self action:@selector(didToggleSource:)
                      forControlEvents:UIControlEventValueChanged];
-    // v2.3: local = jailbreak service only (iOS 15+).
-    self.localSourceSwitch.enabled = [TBPACServer serviceSupported] || self.localSourceSwitch.on;
     [self.superviseSwitch addTarget:self action:@selector(didToggleSupervise:)
                    forControlEvents:UIControlEventValueChanged];
 }
@@ -118,39 +125,22 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
     [self probeService:nil];
 }
 
-// Pings the jailbreak service off the main thread, then refreshes the table.
+- (BOOL)serviceUp { return self.serverState == 2; }
+
+// Pings the local list server off the main thread, then refreshes the table.
+// v2.4: in local mode, (re)starts TrollBox's own server first when nothing
+// answers (no jailbreak needed).
 - (void)probeService:(void (^)(BOOL up))done {
+    BOOL local = [self isLocalSource];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        BOOL up = [TBPACServer isServiceRunning];
+        if (local) [TBPACServer ensureRunning];
+        NSInteger st = [TBPACServer serverState];
         dispatch_async(dispatch_get_main_queue(), ^{
-            self.serviceUp = up;
+            self.serverState = st;
             [self.tableView reloadData];
-            if (done) done(up);
+            if (done) done(st != 0);
         });
     });
-}
-
-// Local needs the jailbreak service: explain, offer to install it. Detection
-// can be wrong, so it never hard-blocks: "Continue anyway" runs `proceed`.
-- (void)presentServiceRequired { [self presentServiceRequiredThen:nil]; }
-
-- (void)presentServiceRequiredThen:(void (^)(void))proceed {
-    UIAlertController *ac = [UIAlertController
-        alertControllerWithTitle:TBL(@"Jailbreak service required")
-                         message:TBL(@"The local list only works with TrollBox's jailbreak service (iOS 15 or later), which keeps it running when TrollBox is closed. Install the service, then turn Local on. Without a jailbreak, use GitHub.")
-                  preferredStyle:UIAlertControllerStyleAlert];
-    [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
-    if ([TBPACServer serviceSupported]) {
-        [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Install the service")
-                                               style:UIAlertActionStyleDefault
-                                             handler:^(UIAlertAction *a) { [self offerJailbreakService:nil]; }]];
-    }
-    if (proceed) {
-        [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Service is installed — continue")
-                                               style:UIAlertActionStyleDefault
-                                             handler:^(UIAlertAction *a) { proceed(); }]];
-    }
-    [self presentViewController:ac animated:YES completion:nil];
 }
 
 - (BOOL)isLocalSource {
@@ -229,10 +219,10 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
 
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
     if (s == ABSecStatus) {
-        return TBL(@"Blocks ads, trackers, crypto-miners and anti-revoke endpoints system-wide with a Global HTTP Proxy profile (MYbloXX mechanism) using the MYbloXX + StevenBlack lists. The filtering decision is made on the iPhone: no MITM, no HTTPS decryption, no third-party server sees which sites you visit. Facebook/Instagram login always works. Apps that ignore the system proxy are not filtered.");
+        return TBL(@"Blocks ads, trackers, crypto-miners and anti-revoke endpoints system-wide with a Global HTTP Proxy profile (MYbloXX mechanism) using the MYbloXX list (optionally + StevenBlack). The filtering decision is made on the iPhone: no MITM, no HTTPS decryption, no third-party server sees which sites you visit. Facebook/Instagram login always works. Apps that ignore the system proxy are not filtered.");
     }
     if (s == ABSecMode) {
-        return TBL(@"• Standard: ads, trackers, crypto-miners, anti-revoke.\n• No temptation: the same, plus fake news, gambling, adult content and social networks (StevenBlack lists).\n\nNo temptation is a wellbeing aid, not a parental lock: the profile can be removed in Settings in seconds, with no passcode. It works as self-imposed friction (making a visit deliberate rather than automatic), not as enforcement. For a real lock, use Apple's Screen Time content restrictions with a Screen Time passcode.");
+        return TBL(@"• MYbloXX: the original MYbloXX list (ads, trackers, crypto-miners, anti-revoke), Facebook/Instagram login allowed. Small and proven.\n• StevenBlack: MYbloXX plus the StevenBlack list (about 90,000 more domains: malware, phishing, lesser-known trackers). Much bigger list — if ads stop being blocked with it, go back to MYbloXX.");
     }
     if (s == ABSecAllow) {
         return TBL(@"Domains here are never blocked (the PAC returns them directly) — use it to un-break a site caught by a filter, e.g. a bank or a payment page. Local mode only: a GitHub pre-built list can't carry your own domains. Reinstall the profile after editing.");
@@ -241,13 +231,13 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
         return TBL(@"Domains here are always blocked, on top of the chosen level. Local mode only. Reinstall the profile after editing.");
     }
     if (s == ABSecSource) {
-        return TBL(@"The profile only stores the address of the blocklist (a PAC — a small proxy auto-config script iOS re-reads periodically); the list itself lives at that address.\n\nOFF — GitHub (default): iOS reads the PAC straight from TrollBox's GitHub release. Works without a jailbreak, whether TrollBox is open or not; the list is as fresh as the last release. GitHub only sees your IP when iOS fetches the list, never the sites you visit.\n\nON — Local: the list is served from this iPhone (127.0.0.1); you keep it current with Refresh below and can add your own allowed / blocked domains. To keep working when TrollBox is closed, local needs a jailbreak (iOS 15 or later): install the jailbreak service above with Sileo or Zebra. Local can't be turned on without it — without a jailbreak, use GitHub.\n\nChanging the source (or the level) re-reads a different address, so it requires reinstalling the profile.");
+        return TBL(@"The profile only stores the address of the blocklist (a PAC — a small proxy auto-config script iOS re-reads periodically); the list itself lives at that address.\n\nOFF — GitHub (default): iOS reads the PAC straight from TrollBox's GitHub release. Works without a jailbreak, whether TrollBox is open or not; the list is as fresh as the last release. GitHub only sees your IP when iOS fetches the list, never the sites you visit.\n\nON — Local: the list is served from this iPhone (127.0.0.1); you keep it current with Refresh below and can add your own allowed / blocked domains. Without a jailbreak, TrollBox serves it itself; iOS may stop that server once you leave TrollBox (reopen TrollBox to restart it). With a jailbreak (iOS 15 or later), the jailbreak service above keeps it running permanently.\n\nChanging the source (or the level) re-reads a different address, so it requires reinstalling the profile.");
     }
     if (s == ABSecSupervise) {
         return TBL(@"iOS only accepts the Global HTTP Proxy payload on a supervised device. TrollBox spoofs supervision (same mechanism as the Supervise section).");
     }
     if (s == ABSecProfile) {
-        return TBL(@"Installing or removing the profile only takes effect after you restart your iPhone (same as MYbloXX). In local mode, the jailbreak service starts again on its own once you re-jailbreak after the restart.");
+        return TBL(@"Installing or removing the profile only takes effect after you restart your iPhone (same as MYbloXX). In local mode, open TrollBox once after the restart (or re-jailbreak, with the jailbreak service) so the local list is served again.");
     }
     if (s == ABSecMaint) {
         return TBL(@"Refresh is manual: it downloads the latest StevenBlack list and rebuilds the local list, used right away in local mode. Installing the profile also tries a refresh first. A refresh every week or two keeps the list fresh; even months-old lists still block the vast majority. If the download fails, the last list stays in use.");
@@ -267,9 +257,9 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
         cell.textLabel.text = installed ? TBL(@"✅ Profile installed") : TBL(@"❌ No profile installed");
         NSString *listLine = TBLF(@"List from %@", [self effectiveListDate]);
         if (installed && [self isLocalSource]) {
-            NSString *srv = self.serviceUp
-                ? TBL(@"Local list: jailbreak service running (always on)")
-                : TBL(@"⚠️ Local list inactive: the jailbreak service isn't running. Install it below (iOS 15+ jailbreak) or switch to GitHub.");
+            NSString *srv = self.serverState == 2 ? TBL(@"Local list: jailbreak service running (always on)")
+                          : self.serverState == 1 ? TBL(@"Local list: TrollBox's own server running (no jailbreak). iOS may stop it once you leave TrollBox.")
+                                                  : TBL(@"⚠️ Local list server stopped — reopen this screen to restart it");
             cell.detailTextLabel.text = [NSString stringWithFormat:@"%@\n%@\n%@", [self currentConfigurationSummary], listLine, srv];
         } else if (installed) {
             cell.detailTextLabel.text = [NSString stringWithFormat:@"%@\n%@", [self currentConfigurationSummary], listLine];
@@ -280,15 +270,15 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
 
     } else if (ip.section == ABSecMode) {
         ABStrengthMode mode = [self currentMode];
-        if (ip.row == ABModeStandard) {
-            cell.textLabel.text = TBL(@"Standard");
-            cell.detailTextLabel.text = TBL(@"Ads, trackers, miners, anti-revoke");
-            cell.accessoryType = (mode == ABModeStandard)
+        if (ip.row == ABModeMYbloXX) {
+            cell.textLabel.text = @"MYbloXX";
+            cell.detailTextLabel.text = TBL(@"Original MYbloXX list, Facebook/Instagram login allowed");
+            cell.accessoryType = (mode == ABModeMYbloXX)
                 ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
         } else {
-            cell.textLabel.text = TBL(@"No temptation");
-            cell.detailTextLabel.text = TBL(@"+ fake news, gambling, adult, social");
-            cell.accessoryType = (mode == ABModeNoTemptation)
+            cell.textLabel.text = @"StevenBlack";
+            cell.detailTextLabel.text = TBL(@"MYbloXX + StevenBlack (much bigger list)");
+            cell.accessoryType = (mode == ABModeStevenBlack)
                 ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
         }
 
@@ -320,7 +310,7 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
         cell.textLabel.textColor = ios15 ? [UIColor systemBlueColor] : [UIColor systemGrayColor];
         cell.detailTextLabel.text = !ios15 ? TBL(@"iOS 15 or later required.")
             : self.serviceUp ? TBL(@"✅ Installed and running.")
-                             : TBL(@"Required for the local list: keeps it running when TrollBox is closed.");
+                             : TBL(@"Optional: keeps the local list running when TrollBox is closed.");
         cell.selectionStyle = ios15 ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
 
     } else if (ip.section == ABSecSource) {
@@ -540,28 +530,11 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
 - (void)didToggleSource:(UISwitch *)sw {
     [[NSUserDefaults standardUserDefaults] setBool:sw.on forKey:kABSourceLocalKey];
     [[NSUserDefaults standardUserDefaults] synchronize];
+    // v2.4: local works without a jailbreak again (TrollBox's own server).
     if (sw.on) {
-        // v2.3: no local list without the jailbreak service.
-        [[NSUserDefaults standardUserDefaults] setBool:NO forKey:kABSourceLocalKey];
-        sw.on = NO;
-        if (![TBPACServer serviceSupported]) {
-            [self alert:TBL(@"Jailbreak service required") message:TBL(@"iOS 15 or later required.")];
-            return;
-        }
-        void (^enable)(void) = ^{
-            sw.on = YES;
-            [[NSUserDefaults standardUserDefaults] setBool:YES forKey:kABSourceLocalKey];
-            [self.tableView reloadData];
-            if ([self isProfileInstalled]) {
-                [self alert:TBL(@"Re-install the profile")
-                    message:TBL(@"The installed profile still points to the previous source. Tap Install profile to switch.")];
-            }
-        };
-        [self probeService:^(BOOL up) {
-            if (!up) { [self presentServiceRequiredThen:enable]; return; }
-            enable();
-        }];
-        return;
+        [self probeService:nil];
+    } else {
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ [TBPACServer stop]; });
     }
     [self.tableView reloadData];
     if ([self isProfileInstalled]) {
@@ -598,16 +571,19 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
 #pragma mark - PAC selection
 
 - (NSString *)pickedPACBaseName {
-    return ([self currentMode] == ABModeNoTemptation)
-        ? @"MYbloXXMax.pac" : @"MYbloXX.pac";
+    return ([self currentMode] == ABModeStevenBlack)
+        ? @"MYbloXXStevenBlack.pac" : @"MYbloXXOriginal.pac";
 }
 
 // Maps the strength mode → the matching pre-signed .mobileconfig name on
-// GitHub Releases. 2 profiles × 2 sources = 4 mobileconfigs, same set the
+// GitHub Releases. 2 levels × 2 sources = 4 mobileconfigs, same set the
 // Python generator builds. No OTA, no noFB (FB login is always allowed).
+- (NSString *)pickedFlavor {
+    return ([self currentMode] == ABModeStevenBlack) ? @"StevenBlack" : @"MYbloXX";
+}
+
 - (NSString *)pickedReleaseMobileconfigName {
-    NSString *flavor = ([self currentMode] == ABModeNoTemptation)
-        ? @"NoTemptation" : @"Standard";
+    NSString *flavor = [self pickedFlavor];
     NSString *source = [self isLocalSource] ? @"local" : @"github";
     return [NSString stringWithFormat:@"TrollBoxAdBlock-%@-%@.mobileconfig",
             flavor, source];
@@ -616,7 +592,7 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
 - (NSURL *)pickedReleaseMobileconfigURL {
     NSString *name = [self pickedReleaseMobileconfigName];
     NSString *urlStr = [NSString stringWithFormat:
-        @"https://github.com/1992Ade/TrollBox/releases/latest/download/%@", name];
+        kABReleaseDownloadFormat, name];
     return [NSURL URLWithString:urlStr];
 }
 
@@ -642,8 +618,7 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
 
 - (NSString *)currentConfigurationSummary {
     NSMutableArray *bits = [NSMutableArray array];
-    [bits addObject:([self currentMode] == ABModeNoTemptation)
-        ? TBL(@"No temptation") : TBL(@"Standard")];
+    [bits addObject:[self pickedFlavor]];
     if (self.allowList.count) [bits addObject:TBLF(@"%lu allowed", (unsigned long)self.allowList.count)];
     if (self.blockList.count) [bits addObject:TBLF(@"%lu blocked", (unsigned long)self.blockList.count)];
     return [bits componentsJoinedByString:@" · "];
@@ -749,15 +724,17 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
 // Local source: refresh the list first; if that fails, offer the built-in
 // list (with its build date). Then make sure the local server is up.
 - (void)prepareLocalThenInstall {
-    [self probeService:^(BOOL up) {
-        if (!up) { [self presentServiceRequiredThen:^{ [self refreshThenInstallLocal]; }]; return; }
-        [self refreshThenInstallLocal];
-    }];
-}
-
-- (void)refreshThenInstallLocal {
     [self doRefreshStevenBlackThen:^(BOOL ok) {
-        void (^go)(void) = ^{ [self chooseInstallRoute]; };
+        void (^go)(void) = ^{
+            [self probeService:^(BOOL up) {
+                if (!up) {
+                    [self alert:TBL(@"Local server failed")
+                        message:TBL(@"TrollBox couldn't start its local list server. Switch the blocklist source to GitHub, or try again.")];
+                    return;
+                }
+                [self chooseInstallRoute];
+            }];
+        };
         if (ok) { go(); return; }
         UIAlertController *ac = [UIAlertController
             alertControllerWithTitle:TBL(@"Couldn't refresh the list")
@@ -774,7 +751,7 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
 // it isn't, offer the local source with the built-in list.
 - (void)prepareGitHubThenInstall {
     NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:
-        @"https://github.com/1992Ade/TrollBox/releases/latest/download/%@", [self pickedPACBaseName]]];
+        kABReleaseDownloadFormat, [self pickedPACBaseName]]];
     NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:url];
     req.HTTPMethod = @"HEAD";
     req.timeoutInterval = 15;
@@ -783,12 +760,6 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
         NSInteger code = [r isKindOfClass:[NSHTTPURLResponse class]] ? ((NSHTTPURLResponse *)r).statusCode : 0;
         dispatch_async(dispatch_get_main_queue(), ^{
             if (code >= 200 && code < 400) { [self chooseInstallRoute]; return; }
-            if (!self.serviceUp) {
-                // No jailbreak service → no local fallback.
-                [self alert:TBL(@"GitHub list unreachable")
-                    message:TBL(@"The list on GitHub can't be reached right now. Check your connection and try again.")];
-                return;
-            }
             UIAlertController *ac = [UIAlertController
                 alertControllerWithTitle:TBL(@"GitHub list unreachable")
                                  message:TBLF(@"Use the local list instead (built-in list from %@, refreshed if possible)?", [self bundledListDate])
@@ -892,8 +863,7 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
 //     don't inline the PAC as a data: URL because iOS 14+ rejects
 //     those for ProxyPACURL.
 - (NSString *)pickedProfileFileName {
-    NSString *flavor = ([self currentMode] == ABModeNoTemptation)
-        ? @"NoTemptation" : @"Standard";
+    NSString *flavor = [self pickedFlavor];
     return [NSString stringWithFormat:@"TrollBoxAdBlock-%@-%@.mobileconfig", flavor,
             [self isLocalSource] ? @"local" : @"github"];
 }
@@ -912,10 +882,10 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
 }
 
 - (NSData *)buildUnsignedProfileData {
-    NSString *pacName = [self pickedPACBaseName];   // e.g. MYbloXX.pac
+    NSString *pacName = [self pickedPACBaseName];   // e.g. MYbloXXOriginal.pac
     NSString *pacURL = [self isLocalSource]
         ? [NSString stringWithFormat:@"http://127.0.0.1:%u/%@", kABLocalPACPort, pacName]
-        : [NSString stringWithFormat:@"https://github.com/1992Ade/TrollBox/releases/latest/download/%@", pacName];
+        : [NSString stringWithFormat:kABReleaseDownloadFormat, pacName];
 
     NSString *proxyTplPath = [self templatePath:@"proxy-payload.plist"];
     NSMutableDictionary *proxyPayload = [[NSMutableDictionary alloc]
@@ -927,6 +897,11 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
         return nil;
     }
     proxyPayload[@"ProxyPACURL"] = pacURL;
+    // v2.4: like the original MYbloXX profile, the GitHub source has no
+    // direct-connection fallback — a PAC iOS can't load must show (no
+    // internet) instead of silently letting everything through. Local keeps
+    // it: TrollBox's own server can be stopped by iOS at any time.
+    if (![self isLocalSource]) [proxyPayload removeObjectForKey:@"ProxyPACFallbackAllowed"];
     proxyPayload[@"PayloadUUID"] = [[NSUUID UUID] UUIDString];
 
     NSMutableArray *payloads = [NSMutableArray arrayWithObject:proxyPayload];
@@ -1094,6 +1069,7 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
         return;
     }
 
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ [TBPACServer stop]; });
     [self alert:TBL(@"Removed") message:TBL(@"Ad Blocking profile removed. Restart your iPhone for ad blocking to stop completely.")];
     [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:0]
                   withRowAnimation:UITableViewRowAnimationAutomatic];
@@ -1144,20 +1120,22 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
 #pragma mark - StevenBlack refresh
 
 - (void)doRefreshStevenBlackThen:(void (^_Nullable)(BOOL ok))done {
+    // v2.4: the MYbloXX level is the original list, which StevenBlack doesn't
+    // change — only rebuild it with the user's own allow / block lists.
+    if ([self currentMode] == ABModeMYbloXX) {
+        BOOL ok = [self writeLocalPACWithFreshDomains:[NSSet set]];
+        if (done) { done(ok); return; }
+        [self alert:TBL(@"Nothing to download")
+            message:TBL(@"The MYbloXX level uses the original MYbloXX list, which doesn't change. Your allowed / blocked domains were applied. Choose the StevenBlack level to download StevenBlack.")];
+        return;
+    }
     UIAlertController *progress = [UIAlertController
         alertControllerWithTitle:TBL(@"Refreshing")
                          message:TBL(@"Downloading StevenBlack hosts…")
                   preferredStyle:UIAlertControllerStyleAlert];
     [self presentViewController:progress animated:YES completion:nil];
 
-    // The URL depends on the strength mode: Standard pulls the unified
-    // master/hosts; No temptation pulls the StevenBlack alternates combo
-    // (base + fake-news + gambling + porn + social). Folder names are the
-    // extensions in alphabetical order, hyphen-joined.
-    NSString *urlStr = ([self currentMode] == ABModeNoTemptation)
-        ? @"https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/fakenews-gambling-porn-social/hosts"
-        : @"https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts";
-    NSURL *url = [NSURL URLWithString:urlStr];
+    NSURL *url = [NSURL URLWithString:@"https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"];
     NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:url];
     req.timeoutInterval = 30;
     NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithRequest:req
@@ -1201,41 +1179,7 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
         }
     }];
 
-    // Build the single PAC for the active mode from the base template.
-    // Block list  = base ∪ fresh StevenBlack ∪ user blocklist − FB/IG login.
-    // Allow list  = base ∪ FB/IG login ∪ user allowlist.
-    NSString *name = [self pickedPACBaseName];          // MYbloXX.pac / MYbloXXMax.pac
-    NSString *src = [[NSBundle mainBundle] pathForResource:
-                     [name stringByDeletingPathExtension]
-                                                    ofType:@"pac"
-                                               inDirectory:@"AdBlock/PAC"];
-    if (!src) {
-        src = [[[NSBundle mainBundle] bundlePath]
-               stringByAppendingPathComponent:
-               [NSString stringWithFormat:@"AdBlock/PAC/%@", name]];
-    }
-    // The base template is always the Standard PAC — the No-temptation list
-    // comes entirely from the fetched StevenBlack combo, so re-reading the
-    // clean base each time means toggling the mode never accumulates stale
-    // adult/social domains.
-    NSString *basePac = [[NSBundle mainBundle] pathForResource:@"MYbloXX"
-                                                        ofType:@"pac"
-                                                   inDirectory:@"AdBlock/PAC"];
-    if (!basePac) {
-        basePac = [[[NSBundle mainBundle] bundlePath]
-                   stringByAppendingPathComponent:@"AdBlock/PAC/MYbloXX.pac"];
-    }
-    NSString *pac = [NSString stringWithContentsOfFile:basePac
-                                             encoding:NSUTF8StringEncoding error:nil];
-    if (!pac) {
-        if (!quiet) [self alert:TBL(@"Build failed") message:TBL(@"Base PAC template is missing from the app bundle.")];
-        return NO;
-    }
-
-    NSString *merged = [self buildPAC:pac blockedDomains:domains];
-    NSString *dst = ABSandboxPACPath(name);
-    BOOL ok = [merged writeToFile:dst atomically:YES
-                         encoding:NSUTF8StringEncoding error:nil];
+    BOOL ok = [self writeLocalPACWithFreshDomains:domains];
 
     [[NSUserDefaults standardUserDefaults] setObject:[NSDate date] forKey:kABLastRefreshDate];
     [[NSUserDefaults standardUserDefaults] synchronize];
@@ -1244,10 +1188,58 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
     if (!quiet) {
         [self alert:TBL(@"Refreshed")
             message:TBLF(@"Rebuilt the %@ list with %lu domains from StevenBlack. The local list uses it right away.",
-                         ([self currentMode] == ABModeNoTemptation) ? TBL(@"No temptation") : TBL(@"Standard"),
-                         (unsigned long)domains.count)];
+                         [self pickedFlavor], (unsigned long)domains.count)];
     }
     return ok;
+}
+
+// Builds the local PAC for the active level from the bundled original MYbloXX
+// list + `fresh` (StevenBlack, empty for the MYbloXX level) + the user lists,
+// and writes it where both local servers read it (Updated_<name>).
+- (BOOL)writeLocalPACWithFreshDomains:(NSSet *)fresh {
+    NSString *basePac = [[TBPACServer bundledPACDirectory] stringByAppendingPathComponent:@"MYbloXXOriginal.pac"];
+    NSString *pac = [NSString stringWithContentsOfFile:basePac encoding:NSUTF8StringEncoding error:nil];
+    if (!pac) {
+        [self alert:TBL(@"Build failed") message:TBL(@"Base PAC template is missing from the app bundle.")];
+        return NO;
+    }
+    NSString *merged = [self buildPAC:pac blockedDomains:fresh];
+    return [merged writeToFile:ABSandboxPACPath([self pickedPACBaseName]) atomically:YES
+                      encoding:NSUTF8StringEncoding error:nil];
+}
+
+// The PAC looks a host up twice: as is, and as its base domain (the last two
+// labels, its domainpart_RegExp). So an entry whose base domain is listed too
+// is never needed — dropping those keeps the exact same blocking with a much
+// smaller file (v2.4; same rule as merge-stevenblack.py). ASCII hosts only,
+// so the match is identical to the PAC's JavaScript regex.
+static NSString *ABBaseDomain(NSString *h) {
+    static NSRegularExpression *re;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        re = [NSRegularExpression regularExpressionWithPattern:
+              @"^(?:[A-Za-z0-9_-]+\\.)*((?:[A-Za-z0-9_-]+\\.)[a-zA-Z0-9-]{2,24})\\.?"
+                                                       options:0 error:nil];
+    });
+    NSTextCheckingResult *m = [re firstMatchInString:h options:0 range:NSMakeRange(0, h.length)];
+    if (!m || [m rangeAtIndex:1].location == NSNotFound) return h;
+    // JS replace(re, "$1"): matched prefix → group 1, the rest kept.
+    return [[h substringWithRange:[m rangeAtIndex:1]]
+            stringByAppendingString:[h substringFromIndex:NSMaxRange(m.range)]];
+}
+
+static NSArray<NSString *> *ABDeduplicatedHosts(NSSet<NSString *> *hosts) {
+    NSCharacterSet *bad = [[NSCharacterSet characterSetWithCharactersInString:
+                            @"abcdefghijklmnopqrstuvwxyz0123456789._-"] invertedSet];
+    NSMutableArray *out = [NSMutableArray arrayWithCapacity:hosts.count];
+    for (NSString *h in hosts) {
+        if ([h rangeOfCharacterFromSet:bad].location == NSNotFound) {
+            NSString *base = ABBaseDomain(h);
+            if (![base isEqualToString:h] && [hosts containsObject:base]) continue;
+        }
+        [out addObject:h];
+    }
+    return out;
 }
 
 // Replace var_name={...} in the PAC with the sorted key set, deterministically.
@@ -1309,7 +1301,7 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
     [blocked unionSet:fresh];
     for (NSString *h in self.blockList) [blocked addObject:h];
     for (NSString *h in fbAllow) [blocked removeObject:h];
-    pac = [self replaceJSONVar:@"bad_da_host_JSON" inPAC:pac withKeys:blocked.allObjects];
+    pac = [self replaceJSONVar:@"bad_da_host_JSON" inPAC:pac withKeys:ABDeduplicatedHosts(blocked)];
 
     // Allow list (good_da_host_JSON returns DIRECT).
     NSMutableSet *allowed = [NSMutableSet setWithArray:
@@ -1318,6 +1310,14 @@ enum { ABSecStatus = 0, ABSecMode, ABSecAllow, ABSecBlock, ABSecSource,
     for (NSString *h in self.allowList) [allowed addObject:h];
     pac = [self replaceJSONVar:@"good_da_host_JSON" inPAC:pac withKeys:allowed.allObjects];
 
+    // v2.4: the allowlist never worked — MYbloXX ships it switched off
+    // (good_da_host_exact_flag=!1) and checks it only after its wildcard
+    // rules. Switch it on and check it first, so an allowed domain (or any
+    // subdomain of an allowed base domain) really always goes DIRECT.
+    pac = [pac stringByReplacingOccurrencesOfString:@"good_da_host_exact_flag=!1"
+                                         withString:@"good_da_host_exact_flag=!0"];
+    pac = [pac stringByReplacingOccurrencesOfString:@"function FindProxyForURL(l,n){"
+        withString:@"function FindProxyForURL(l,n){if(hasOwnProperty(good_da_host_JSON,n)||hasOwnProperty(good_da_host_JSON,n.replace(domainpart_RegExp,\"$1\")))return\"DIRECT\";"];
     return pac;
 }
 
