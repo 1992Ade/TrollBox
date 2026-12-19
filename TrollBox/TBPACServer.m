@@ -3,33 +3,6 @@
 #import <netinet/in.h>
 #import <arpa/inet.h>
 #import <unistd.h>
-#import <spawn.h>
-#import <signal.h>
-#import <fcntl.h>
-#import <errno.h>
-
-// Private XNU memorystatus API (sys/kern_memorystatus.h is not in the public
-// iOS SDK). Values copied from the header TrollSpeed ships
-// (Lessica/TrollSpeed headers/kern_memorystatus.h).
-extern int memorystatus_control(uint32_t command, int32_t pid, uint32_t flags,
-                                void *buffer, size_t buffersize);
-extern int proc_track_dirty(pid_t pid, uint32_t flags);
-#define TB_MEMORYSTATUS_CMD_SET_PRIORITY_PROPERTIES    2
-#define TB_MEMORYSTATUS_CMD_SET_JETSAM_HIGH_WATER_MARK 5
-#define TB_MEMORYSTATUS_CMD_SET_JETSAM_TASK_LIMIT      6
-#define TB_MEMORYSTATUS_CMD_SET_PROCESS_IS_MANAGED     16
-#define TB_MEMORYSTATUS_CMD_SET_PROCESS_IS_FREEZABLE   18
-#define TB_JETSAM_PRIORITY_CRITICAL                    19
-typedef struct { int32_t priority; uint64_t user_data; } tb_memorystatus_priority_properties_t;
-
-
-extern char **environ;
-// Private persona spawn attributes (same as TBProcessUtils rootSpawn).
-#define POSIX_SPAWN_PERSONA_FLAGS_OVERRIDE 1
-extern int posix_spawnattr_set_persona_np(const posix_spawnattr_t *__restrict, uid_t, uint32_t);
-extern int posix_spawnattr_set_persona_uid_np(const posix_spawnattr_t *__restrict, uid_t);
-extern int posix_spawnattr_set_persona_gid_np(const posix_spawnattr_t *__restrict, uid_t);
-
 
 const uint16_t kABLocalPACPort = 47321;
 
@@ -88,20 +61,6 @@ const uint16_t kABLocalPACPort = 47321;
         ?: [[NSString alloc] initWithBytes:buf length:got encoding:NSISOLatin1StringEncoding];
 }
 
-// v2.4: either server answers /ping. The in-app one says "trollbox-pac",
-// the jailbreak service "trollbox-pacd".
-+ (BOOL)isRunning {
-    NSString *resp = [self request:@"/ping"];
-    return [resp containsString:@"200"] && [resp containsString:@"trollbox-pac"];
-}
-
-+ (NSInteger)serverState {
-    NSString *resp = [self request:@"/ping"];
-    if (![resp containsString:@"200"]) return 0;
-    if ([resp containsString:@"trollbox-pacd"]) return 2;
-    return [resp containsString:@"trollbox-pac"] ? 1 : 0;
-}
-
 + (BOOL)isServiceRunning {
     // Up to 3 tries: a busy daemon or a slow first connection must not
     // read as "service missing".
@@ -125,154 +84,6 @@ const uint16_t kABLocalPACPort = 47321;
             return [dir stringByAppendingPathComponent:f];
     }
     return nil;
-}
-
-+ (void)stop {
-    [self request:@"/quit"];
-}
-
-+ (BOOL)ensureRunning {
-    if ([self isRunning]) return YES;
-    NSString *exe = [[NSBundle mainBundle] executablePath];
-    const char *argv[] = {
-        exe.lastPathComponent.UTF8String, "--pac-server",
-        [self updatedPACDirectory].fileSystemRepresentation,
-        [self bundledPACDirectory].fileSystemRepresentation,
-        NULL
-    };
-    posix_spawnattr_t attr;
-    posix_spawnattr_init(&attr);
-    // Own process group, like TrollSpeed's HUD spawn.
-    posix_spawnattr_setpgroup(&attr, 0);
-    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);
-    posix_spawnattr_set_persona_np(&attr, 99, POSIX_SPAWN_PERSONA_FLAGS_OVERRIDE);
-    posix_spawnattr_set_persona_uid_np(&attr, 0);
-    posix_spawnattr_set_persona_gid_np(&attr, 0);
-    pid_t pid = 0;
-    int rc = posix_spawn(&pid, exe.fileSystemRepresentation, NULL, &attr,
-                         (char *const *)argv, environ);
-    posix_spawnattr_destroy(&attr);
-    if (rc != 0) {
-        NSLog(@"[TrollBox/PAC] spawn failed: %s", strerror(rc));
-        return NO;
-    }
-    // Give it a moment to bind.
-    for (int i = 0; i < 20; i++) {
-        usleep(100 * 1000);
-        if ([self isRunning]) return YES;
-    }
-    return NO;
-}
-
-#pragma mark - Server side
-
-static void tb_send_all(int fd, const void *buf, size_t len) {
-    const char *p = buf;
-    while (len) {
-        ssize_t s = send(fd, p, len, 0);
-        if (s <= 0) return;
-        p += s; len -= (size_t)s;
-    }
-}
-
-static void tb_respond(int fd, NSString *status, NSString *type, NSData *body) {
-    NSString *hdr = [NSString stringWithFormat:
-        @"HTTP/1.0 %@\r\nContent-Type: %@\r\nContent-Length: %lu\r\n"
-        @"Cache-Control: no-cache\r\nConnection: close\r\n\r\n",
-        status, type, (unsigned long)body.length];
-    NSData *h = [hdr dataUsingEncoding:NSUTF8StringEncoding];
-    tb_send_all(fd, h.bytes, h.length);
-    if (body.length) tb_send_all(fd, body.bytes, body.length);
-}
-
-// The server is spawned by TrollBox itself, outside launchd/RunningBoard, so
-// the kernel files it in the lowest jetsam band: the first process killed when
-// memory gets tight (opening MapKit in LocSim on a 2 GB device was enough).
-// It runs as root, which is all memorystatus_control needs to raise its own
-// band and drop its memory limit — same trick as TrollSpeed's HUD process.
-static void tb_protect_from_jetsam(void) {
-    // Same sequence as TrollSpeed's BypassJetsamByProcess() (its HUD is spawned
-    // from the app exactly like this server and survives app switches).
-    pid_t me = getpid();
-    tb_memorystatus_priority_properties_t props = { TB_JETSAM_PRIORITY_CRITICAL, 0 };
-    int rc[6];
-    rc[0] = memorystatus_control(TB_MEMORYSTATUS_CMD_SET_PRIORITY_PROPERTIES, me, 0, &props, sizeof(props));
-    rc[1] = memorystatus_control(TB_MEMORYSTATUS_CMD_SET_JETSAM_HIGH_WATER_MARK, me, -1, NULL, 0);
-    rc[2] = memorystatus_control(TB_MEMORYSTATUS_CMD_SET_JETSAM_TASK_LIMIT, me, 0, NULL, 0);
-    // Unmanaged = RunningBoard/assertiond no longer re-bands (or freezes) it
-    // along with the app that spawned it.
-    rc[3] = memorystatus_control(TB_MEMORYSTATUS_CMD_SET_PROCESS_IS_MANAGED, me, 0, NULL, 0);
-    rc[4] = memorystatus_control(TB_MEMORYSTATUS_CMD_SET_PROCESS_IS_FREEZABLE, me, 0, NULL, 0);
-    rc[5] = proc_track_dirty(me, 0);
-    NSLog(@"[TrollBox/PAC] jetsam setup rc=%d %d %d %d %d %d",
-          rc[0], rc[1], rc[2], rc[3], rc[4], rc[5]);
-}
-
-// One request on its own connection. Runs on a concurrent queue so a client
-// that opens a socket and sends nothing (Safari preconnects) can no longer
-// stall /ping and the PAC fetches behind it.
-static void tb_handle_client(int c, NSString *updatedDir, NSString *bundledDir) {
-    @autoreleasepool {
-        struct timeval tv = { .tv_sec = 2, .tv_usec = 0 };
-        setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-        setsockopt(c, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-        int one = 1;
-        setsockopt(c, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
-        char buf[2048];
-        ssize_t n = recv(c, buf, sizeof(buf) - 1, 0);
-        if (n <= 0) { close(c); return; }
-        buf[n] = 0;
-        NSString *req = [NSString stringWithUTF8String:buf] ?: @"";
-        NSString *line = [req componentsSeparatedByString:@"\r\n"].firstObject ?: @"";
-        NSArray *parts = [line componentsSeparatedByString:@" "];
-        NSString *path = parts.count > 1 ? parts[1] : @"/";
-        NSRange q = [path rangeOfString:@"?"];
-        if (q.location != NSNotFound) path = [path substringToIndex:q.location];
-
-        if ([path isEqualToString:@"/ping"]) {
-            tb_respond(c, @"200 OK", @"text/plain", [@"trollbox-pac" dataUsingEncoding:NSUTF8StringEncoding]);
-        } else if ([path isEqualToString:@"/quit"]) {
-            tb_respond(c, @"200 OK", @"text/plain", [@"bye" dataUsingEncoding:NSUTF8StringEncoding]);
-            close(c);
-            exit(0);
-        } else {
-            NSString *name = path.lastPathComponent;
-            NSData *body = nil;
-            if ([name hasPrefix:@"MYbloXX"] && [name hasSuffix:@".pac"] && ![name containsString:@".."]) {
-                NSString *upd = [updatedDir stringByAppendingPathComponent:
-                                 [@"Updated_" stringByAppendingString:name]];
-                body = [NSData dataWithContentsOfFile:upd]
-                    ?: [NSData dataWithContentsOfFile:[bundledDir stringByAppendingPathComponent:name]];
-            }
-            if (body) tb_respond(c, @"200 OK", @"application/x-ns-proxy-autoconfig", body);
-            else      tb_respond(c, @"404 Not Found", @"text/plain", [NSData data]);
-        }
-        close(c);
-    }
-}
-
-+ (void)runServerWithUpdatedDir:(NSString *)updatedDir bundledDir:(NSString *)bundledDir {
-    signal(SIGPIPE, SIG_IGN);
-    tb_protect_from_jetsam();
-    int fd = socket(AF_INET, SOCK_STREAM, 0);
-    if (fd < 0) exit(1);
-    int yes = 1;
-    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
-    struct sockaddr_in addr = {0};
-    addr.sin_family = AF_INET;
-    addr.sin_port = htons(kABLocalPACPort);
-    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);   // never reachable from the network
-    if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) != 0 || listen(fd, 16) != 0) {
-        // Another instance already owns the port.
-        exit(0);
-    }
-    NSLog(@"[TrollBox/PAC] serving on 127.0.0.1:%u", kABLocalPACPort);
-    dispatch_queue_t q = dispatch_queue_create("trollbox.pac.clients", DISPATCH_QUEUE_CONCURRENT);
-    for (;;) {
-        int c = accept(fd, NULL, NULL);
-        if (c < 0) { if (errno == EINTR) continue; usleep(100000); continue; }
-        dispatch_async(q, ^{ tb_handle_client(c, updatedDir, bundledDir); });
-    }
 }
 
 @end

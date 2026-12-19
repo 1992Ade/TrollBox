@@ -9,28 +9,29 @@ Blocking** section in the app reads them to build the user's chosen
 The PAC filter format and base blocklist come from **[MYbloXX for iOS](https://github.com/pegakmupyem/myxxdev)**
 by pegakmupyem. `PAC/MYbloXXOriginal.pac` is that project's
 `MYbloXX/MYbloXXnoFB.pac`, byte for byte (Facebook/Instagram login allowed).
-The StevenBlack level adds **[StevenBlack/hosts](https://github.com/StevenBlack/hosts)**
-`master/hosts` at build time.
+The StevenBlack level is **[StevenBlack/hosts](https://github.com/StevenBlack/hosts)**
+`master/hosts` alone, fetched at build time.
 
 ## Contents
 
 ```
 PAC/
   MYbloXXOriginal.pac          The original MYbloXX noFB list (65 KB). Shipped
-                               unchanged as the "MYbloXX" level, and the
-                               template of the "StevenBlack" level.
+                               unchanged as the "MYbloXX" level.
 
 Templates/                   ← mobileconfig payload skeletons
   proxy-payload.plist          Global HTTP Proxy payload (ProxyPACURL filled
                                by the generator; ProxyPACFallbackAllowed kept
                                for the local profiles only)
+  stevenblack-pac.js           Template of the pure StevenBlack PAC (CI and
+                               TrollBox's Refresh fill in the lists)
   tvos-beta-payload.plist      Legacy "block iOS updates" payload — no longer
                                used by the generator (kept for reference)
 
 scripts/
   merge-stevenblack.py         Builds MYbloXXOriginal.pac (copy) and
-                               MYbloXXStevenBlack.pac (original + StevenBlack,
-                               deduplicated without changing what's blocked).
+                               MYbloXXStevenBlack.pac (StevenBlack alone, from
+                               Templates/stevenblack-pac.js).
                                Run by the GitHub Actions workflow.
   generate-mobileconfigs.py    Builds the 4 .mobileconfig files (2 levels x
                                GitHub/local source); CI signs them, embeds
@@ -57,7 +58,7 @@ Automated at build time via `.github/workflows/build.yml`:
 ```sh
 curl -sfL https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts -o /tmp/sb.hosts
 python3 -I MYbloXX/scripts/merge-stevenblack.py --pac-template MYbloXX/PAC/MYbloXXOriginal.pac \
-  --hosts-standard /tmp/sb.hosts --output-dir Resources/AdBlock/PAC
+  --sb-template MYbloXX/Templates/stevenblack-pac.js --hosts-standard /tmp/sb.hosts --output-dir Resources/AdBlock/PAC
 python3 -I MYbloXX/scripts/generate-mobileconfigs.py --pac-dir Resources/AdBlock/PAC \
   --templates MYbloXX/Templates --output-dir dist/mobileconfigs
 ```

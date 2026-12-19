@@ -1,4 +1,5 @@
 #import "TBLocalHTTPServer.h"
+#import <UIKit/UIKit.h>
 #import <sys/socket.h>
 #import <netinet/in.h>
 #import <arpa/inet.h>
@@ -10,6 +11,7 @@ static NSString  *sContentType    = nil;
 static NSString  *sPath           = nil;
 static dispatch_source_t sSource  = nil;
 static dispatch_source_t sTimeout = nil;
+static UIBackgroundTaskIdentifier sBgTask = 0;   // UIBackgroundTaskInvalid
 
 @implementation TBLocalHTTPServer
 
@@ -59,22 +61,46 @@ static dispatch_source_t sTimeout = nil;
     sSource = dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, fd, 0,
                                       dispatch_get_global_queue(
                                         QOS_CLASS_USER_INITIATED, 0));
+    // v2.4: each connection on its own, with a read timeout. Safari often
+    // opens a speculative connection first and sends nothing on it; handled
+    // inline with a blocking recv(), that socket stalled the server and the
+    // real request was never answered — the page didn't load the first
+    // time (worked on the second try). Same fix as TBPACServer in v2.2.
+    NSData *payload = sPayload;
+    NSString *type = sContentType, *servedPath = sPath;
+    dispatch_queue_t clients = dispatch_queue_create("trollbox.profile.clients", DISPATCH_QUEUE_CONCURRENT);
     dispatch_source_set_event_handler(sSource, ^{
         struct sockaddr_in peer = {0};
         socklen_t plen = sizeof(peer);
         int client = accept(fd, (struct sockaddr *)&peer, &plen);
         if (client < 0) return;
-        [self handleClient:client];
-        close(client);
+        struct timeval tv = { .tv_sec = 5, .tv_usec = 0 };
+        setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+        setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+        int one = 1;
+        setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
+        dispatch_async(clients, ^{
+            [self handleClient:client payload:payload contentType:type path:servedPath];
+            close(client);
+        });
     });
     dispatch_resume(sSource);
 
-    // Auto-stop after 30 s so an abandoned install doesn't leave the
+    // v2.4: Safari comes to the front right away and TrollBox would be
+    // suspended within seconds — ask iOS for background time so the server
+    // still answers while Safari (cold-launched the first time) loads.
+    if (sBgTask == UIBackgroundTaskInvalid) {
+        sBgTask = [[UIApplication sharedApplication]
+                   beginBackgroundTaskWithName:@"TrollBoxProfileServer"
+                             expirationHandler:^{ [self stop]; }];
+    }
+
+    // Auto-stop after 60 s so an abandoned install doesn't leave the
     // socket bound forever.
     sTimeout = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0,
                                        dispatch_get_main_queue());
     dispatch_source_set_timer(sTimeout,
-        dispatch_time(DISPATCH_TIME_NOW, (int64_t)(30 * NSEC_PER_SEC)),
+        dispatch_time(DISPATCH_TIME_NOW, (int64_t)(60 * NSEC_PER_SEC)),
         DISPATCH_TIME_FOREVER, (uint64_t)(1 * NSEC_PER_SEC));
     dispatch_source_set_event_handler(sTimeout, ^{ [self stop]; });
     dispatch_resume(sTimeout);
@@ -87,7 +113,8 @@ static dispatch_source_t sTimeout = nil;
 // Minimal request parser — we only care that the client issued GET
 // against our path, then we blast the response and close. No keep-
 // alive, no Range, no HEAD.
-+ (void)handleClient:(int)fd {
++ (void)handleClient:(int)fd payload:(NSData *)payload
+          contentType:(NSString *)contentType path:(NSString *)servedPath {
     char buf[1024];
     ssize_t n = recv(fd, buf, sizeof(buf) - 1, 0);
     if (n <= 0) return;
@@ -99,10 +126,10 @@ static dispatch_source_t sTimeout = nil;
     // then self-stops. So serve it for our path — and if the request can't be
     // decoded, still serve it (a delivered config beats a failed install). We
     // only 404 when the request decodes AND clearly targets a different path.
-    BOOL targetOK = (req == nil) || [req rangeOfString:sPath].location != NSNotFound;
+    BOOL targetOK = (req == nil) || [req rangeOfString:servedPath].location != NSNotFound;
 
     NSString *status = targetOK ? @"200 OK" : @"404 Not Found";
-    NSData   *body   = targetOK ? sPayload : [NSData data];
+    NSData   *body   = targetOK ? payload : [NSData data];
 
     NSString *header = [NSString stringWithFormat:
         @"HTTP/1.0 %@\r\n"
@@ -111,7 +138,7 @@ static dispatch_source_t sTimeout = nil;
         @"Content-Disposition: attachment; filename=\"TrollBox.mobileconfig\"\r\n"
         @"Connection: close\r\n"
         @"\r\n",
-        status, sContentType, (unsigned long)body.length];
+        status, contentType, (unsigned long)body.length];
     NSData *headerData = [header dataUsingEncoding:NSUTF8StringEncoding];
 
     const char *hp = headerData.bytes;
@@ -132,6 +159,13 @@ static dispatch_source_t sTimeout = nil;
 }
 
 + (void)stop {
+    if (sBgTask != UIBackgroundTaskInvalid) {
+        UIBackgroundTaskIdentifier t = sBgTask;
+        sBgTask = UIBackgroundTaskInvalid;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [[UIApplication sharedApplication] endBackgroundTask:t];
+        });
+    }
     if (sSource)  { dispatch_source_cancel(sSource);  sSource  = nil; }
     if (sTimeout) { dispatch_source_cancel(sTimeout); sTimeout = nil; }
     if (sListenFd >= 0) { close(sListenFd); sListenFd = -1; }

@@ -105,6 +105,8 @@ after-stage::
 	@mkdir -p $(APP_BUNDLE)/AdBlock/Templates
 	@cp -f MYbloXX/PAC/*.pac           $(APP_BUNDLE)/AdBlock/PAC/   2>/dev/null || echo "WARN: MYbloXX/PAC/ missing"
 	@cp -f MYbloXX/Templates/*.plist   $(APP_BUNDLE)/AdBlock/Templates/ 2>/dev/null || echo "WARN: MYbloXX/Templates/ missing"
+	@# v2.4 — template of the pure StevenBlack PAC (rebuilt by Refresh).
+	@cp -f MYbloXX/Templates/*.js      $(APP_BUNDLE)/AdBlock/Templates/ 2>/dev/null || echo "WARN: MYbloXX/Templates/*.js missing"
 	@# 2.1.0 — pre-signed profiles (16 variants, built + CMS-signed by CI)
 	@# and the build date of the bundled blocklist.
 	@mkdir -p $(APP_BUNDLE)/AdBlock/Profiles

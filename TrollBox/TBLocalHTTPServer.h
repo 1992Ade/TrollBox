@@ -27,8 +27,8 @@ NS_ASSUME_NONNULL_BEGIN
                    contentType:(NSString *)contentType
                           path:(NSString *)path;
 
-// Explicitly stop any running server. Called automatically ~30 s after
-// the first served response, but exposed here in case the UI wants to
+// Explicitly stop any running server. Called automatically 60 s after
+// it starts (v2.4; it also holds a background task until then), but exposed here in case the UI wants to
 // stop sooner.
 + (void)stop;
 

@@ -9,7 +9,7 @@ Mirrors the MYbloXX layout verified to install on iOS 15.8.8:
     the GitHub release asset or the on-device local server. Never at
     MYbloXX's github.io.
   - v2.4: ProxyPACFallbackAllowed (in the template) is kept for the local
-    source only (TrollBox's own server can be stopped by iOS). The GitHub
+    source only (the jailbreak service isn't running until you re-jailbreak). The GitHub
     profiles drop it, like the original MYbloXX profile: a PAC iOS can't
     load then shows (no internet) instead of silently blocking nothing.
   - PayloadScope = System (missing from earlier builds, crucial for
@@ -30,7 +30,7 @@ from pathlib import Path
 #            build.yml. v2.4: /releases/download/<tag "latest">/<file> is the
 #            asset itself; the old /releases/latest/download/<file> first
 #            looked up "the release flagged Latest" and redirected there.
-#   local  — TrollBox's own server on the device (127.0.0.1). Must match
+#   local  — the jailbreak service trollbox-pacd on the device (127.0.0.1). Must match
 #            kABLocalPACPort in TrollBox/TBPACServer.h.
 PAC_SOURCES = {
     "github": "https://github.com/1992Ade/TrollBox/releases/download/latest",
@@ -38,7 +38,7 @@ PAC_SOURCES = {
 }
 
 # The two levels (v2.4). "MYbloXX" = the original MYbloXX list (FB/IG login
-# allowed); "StevenBlack" = that + StevenBlack master/hosts, deduplicated.
+# allowed); "StevenBlack" = StevenBlack master/hosts alone (pure PAC).
 # Names must match pickedPACBaseName / pickedFlavor in ABMainViewController.m.
 PAC_MAP = {
     "MYbloXX":     "MYbloXXOriginal.pac",

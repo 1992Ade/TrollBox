@@ -2,39 +2,60 @@
 
 ## v2.4
 
-### Ad Blocking — back to a PAC iOS can load
+### Ad Blocking — a PAC iOS can load, StevenBlack done right
 - **Why nothing was blocked in v2.3**: the PACs were 3.1 MB (Standard) and
-  5.4 MB (No temptation), 50 to 80 times the original MYbloXX list (65 KB),
-  which works fine. iOS most likely couldn't load them, and with
-  `ProxyPACFallbackAllowed` it then connected direct without a word — same
-  result with the GitHub and the local source, which serve the same PAC.
-- **Two levels**:
-  - **MYbloXX** (default) — the original MYbloXX "noFB" list, byte for byte
-    (Facebook/Instagram login allowed).
-  - **StevenBlack** — the same + StevenBlack `master/hosts`, **deduplicated**:
-    the PAC also matches a host's base domain, so subdomains of a listed
-    domain are dropped. Same blocking (checked on 562,912 URLs), 1.4 MB
-    instead of 2.5 MB.
+  5.4 MB (No temptation) — StevenBlack merged into the MYbloXX PAC, 50 to 80
+  times the original MYbloXX list (65 KB), which works fine. iOS most likely
+  couldn't load them, and with `ProxyPACFallbackAllowed` it then connected
+  direct without a word — same result with the GitHub and the local source.
+- **Two levels**, with an explanation in the app to help choosing:
+  - **MYbloXX** — the original MYbloXX "noFB" list, byte for byte
+    (Facebook/Instagram login allowed): ~2,300 domains + ~300 keyword rules
+    (`*ads*`, `*banner*`…). Catches unlisted ad servers too, but can block a
+    legitimate site whose address contains a keyword (false positives).
+  - **StevenBlack** *(recommended)* — StevenBlack's `master/hosts` **alone**,
+    in a small PAC of TrollBox's own (`MYbloXX/Templates/stevenblack-pac.js`):
+    a host is blocked when it or a parent domain is listed — no keyword
+    rules, no MYbloXX exceptions (so `ad.doubleclick.net` and
+    `googleadservices.com` are blocked, as StevenBlack wants), no DNS lookup
+    per connection. Subdomains covered by a listed parent are left out:
+    ~0.9 MB for ~49,000 entries, checked to block exactly StevenBlack's
+    ~92,000 hosts (0 differences on 275,929 URLs). Almost no false positives.
   - "No temptation" is gone (its 5.4 MB list was the biggest).
-  - New file names, `MYbloXXOriginal.pac` / `MYbloXXStevenBlack.pac`, so no
-    v2.3 list can be picked up by mistake; the v2.3 refreshed lists are
-    deleted at launch. Reinstall the profile.
-- **GitHub URL**: profiles now point at the asset by its tag,
+  - New file names, `MYbloXXOriginal.pac` / `MYbloXXStevenBlack.pac`; the
+    v2.3 refreshed lists are deleted at launch. Reinstall the profile.
+- **Refresh builds the pure StevenBlack PAC in the app** — same template and
+  rule as CI, plus your own lists. If the download fails, the built-in list
+  is used, still with your own lists.
+- **GitHub URL**: profiles point at the asset by its tag,
   `…/releases/download/latest/<file>`, instead of
   `…/releases/latest/download/<file>` (which first looked up the release
   flagged "Latest", then redirected).
 - **GitHub profiles have no direct fallback any more**, like the original
   MYbloXX profile: if iOS can't load the list, it shows (no network) instead
   of silently blocking nothing. The local profiles keep it.
-- **Local list without a jailbreak is back** (removed in v2.3): TrollBox runs
-  its own server again (`--pac-server`, critical jetsam band), restarted at
-  every launch and return to the foreground — to re-test whether it survives
-  now that the lists are small. The jailbreak service still takes over when
-  installed. The status line says which server answers.
+- **No restart to install** (tested on device): installing the profile takes
+  effect right away, and installing another one (other level or source)
+  replaces it. Only removing the profile needs a restart. Texts updated.
+- **Safari install loads the first time**: the small server handing the
+  profile to Safari handled one connection at a time with a blocking read;
+  Safari's speculative first connection (which sends nothing) stalled it, so
+  the page only loaded on the second try. Each connection is now handled on
+  its own with a 5 s timeout, and TrollBox holds a background task while the
+  server is up (60 s).
 - **Allowlist fixed**: MYbloXX ships its allowlist switched off
-  (`good_da_host_exact_flag=!1`) and checks it after its wildcard rules, so
-  allowed domains were never actually allowed. The local PAC now checks it
-  first.
+  (`good_da_host_exact_flag=!1`) and checks it after its keyword rules, so
+  allowed domains were never actually allowed. It is now checked first, in
+  both levels.
+- **Local list still needs the jailbreak service** (iOS 15+): a server run by
+  TrollBox itself was re-tested with the small lists — iOS stops it as soon
+  as TrollBox leaves the foreground, so nothing is blocked while browsing.
+- **Screen reorganised**: Status → Filtering level → Blocklist source →
+  Allowlist / Blocklist (only shown when Local is on) → Profile →
+  Maintenance → Supervision (last). Turning supervision on or off now says
+  that the iPhone must be restarted to apply it (as in the Supervise
+  section), and the supervision status line updates right away (the wrong
+  section was being refreshed).
 - **CI**: only `main` updates the rolling `latest` release, and it is updated
   **in place** (tag moved, assets replaced one by one) instead of deleted and
   recreated — the PAC addresses never disappear for minutes.

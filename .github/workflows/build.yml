@@ -42,8 +42,8 @@ jobs:
       # Two PACs:
       #   MYbloXXOriginal.pac    — the original MYbloXX noFB list, committed
       #                            in MYbloXX/PAC/ and shipped unchanged (65 KB)
-      #   MYbloXXStevenBlack.pac — the same + fresh StevenBlack master/hosts,
-      #                            deduplicated (no change in what's blocked)
+      #   MYbloXXStevenBlack.pac — fresh StevenBlack master/hosts alone, in a
+      #                            small PAC (MYbloXX/Templates/stevenblack-pac.js)
       # Output goes into Resources/AdBlock/PAC/ which the Makefile's
       # after-stage embeds inside the .app. If the fetch fails, the
       # StevenBlack PAC is a copy of the original.
@@ -58,10 +58,11 @@ jobs:
           mkdir -p Resources/AdBlock/PAC
           python3 -I MYbloXX/scripts/merge-stevenblack.py \
             --pac-template   MYbloXX/PAC/MYbloXXOriginal.pac \
+            --sb-template    MYbloXX/Templates/stevenblack-pac.js \
             --hosts-standard /tmp/sb.hosts \
             --output-dir     Resources/AdBlock/PAC
           mkdir -p Resources/AdBlock/Templates
-          cp MYbloXX/Templates/*.plist Resources/AdBlock/Templates/
+          cp MYbloXX/Templates/*.plist MYbloXX/Templates/*.js Resources/AdBlock/Templates/
 
       - name: Pre-build the 4 .mobileconfigs (2 levels x GitHub/local)
         run: |
@@ -104,7 +105,7 @@ jobs:
       - name: Stage freshly-merged assets for packaging
         run: |
           cp -f Resources/AdBlock/PAC/*.pac       MYbloXX/PAC/
-          cp -f Resources/AdBlock/Templates/*.plist MYbloXX/Templates/
+          cp -f Resources/AdBlock/Templates/*.plist Resources/AdBlock/Templates/*.js MYbloXX/Templates/
           # Signed profiles are embedded in the app: TrollBox serves the
           # one matching the user's toggles (Safari / Files install).
           mkdir -p MYbloXX/Profiles
@@ -150,7 +151,7 @@ jobs:
           fi
           echo "== .app contents =="
           ls -la "$APP"
-          for d in AdBlock/PAC AdBlock/Profiles AdBlock/Service Frameworks/LocSimUI.dylib PlugIns/TrollBoxWidget.appex; do
+          for d in AdBlock/PAC AdBlock/Profiles AdBlock/Service AdBlock/Templates/stevenblack-pac.js Frameworks/LocSimUI.dylib PlugIns/TrollBoxWidget.appex; do
             if [ ! -e "$APP/$d" ]; then
               echo "ERROR: $d is missing from TrollBox.app"
               exit 1
