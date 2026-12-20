@@ -181,14 +181,16 @@ a different address: install the new profile, it replaces the old one.
   (Sileo / Zebra)* (rootless: `trollbox-pacd_<ver>_iphoneos-arm64.deb`;
   RootHide: `…_iphoneos-arm64e.deb`; both also on the release): a launchd
   daemon (`KeepAlive`) that runs when TrollBox is closed and starts again
-  when you re-jailbreak after a restart. **Without a jailbreak there is no
-  local mode**: a server run by TrollBox itself is stopped by iOS as soon as
-  you leave the app (tested in v2.2 and again in v2.4 with the small lists:
-  "running" whenever TrollBox looked, nothing blocked while browsing). Like
-  every TrollBox profile, the local ones have **no direct fallback**
-  (`ProxyPACFallbackAllowed` made iOS connect directly and block nothing):
-  after a restart there is no internet until you re-jailbreak — the service
-  then starts again on its own — or switch to GitHub.
+  when you re-jailbreak after a restart. **Without a jailbreak** (test
+  mode), TrollBox serves the list itself — its own executable relaunched
+  with `--pac-server`, restarted at each launch / return to the foreground.
+  Earlier tests found iOS stopping it once you leave TrollBox, but those
+  profiles allowed a direct fallback, which alone made iOS block nothing; this
+  is being re-tested. Like every TrollBox profile, the local ones have **no
+  direct fallback** (`ProxyPACFallbackAllowed` made iOS connect directly and
+  block nothing): whenever no server answers — after a restart, or if iOS
+  stops TrollBox's own server — there is no internet until the list is served
+  again (re-jailbreak, or open TrollBox) or you switch to GitHub.
 
 **Local, StevenBlack level — built-in or latest list.** The *Download the
 latest list* switch (Maintenance section, shown only in local mode with the

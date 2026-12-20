@@ -3,24 +3,34 @@
 // Ad Blocking — local blocklist (PAC) source.
 //
 // iOS only accepts http(s) PAC URLs, so the "local" profiles point at
-// http://127.0.0.1:47321/<name>.pac. Since v2.3 that address is served ONLY
-// by the jailbreak service trollbox-pacd (PACDaemon/, iOS 15+): a launchd
-// daemon that stays up when TrollBox is closed and restarts by itself.
+// http://127.0.0.1:47321/<name>.pac. Two servers can answer there:
 //
-// The in-app server of v2.1–v2.2 is gone: in pure TrollStore it was a child
-// of TrollBox and iOS killed it as soon as the user switched apps (tested on
-// 15.8.8, even with TrollSpeed's jetsam sequence). v2.4 brought it back to
-// re-test with the small lists: same result (always "running" when looked
-// at from TrollBox, which restarted it, but nothing blocked while browsing).
-// Without a jailbreak the GitHub source is the only one.
+//   - the jailbreak service trollbox-pacd (PACDaemon/, iOS 15+): a launchd
+//     daemon that stays up when TrollBox is closed and restarts by itself;
+//   - v2.4: TrollBox's own server again (as in v2.1–v2.2), for iPhones
+//     without a jailbreak — TrollBox's executable relaunched with
+//     `--pac-server`, raised to the critical jetsam band. v2.3 removed it
+//     because ads came back when leaving TrollBox — but the profiles then
+//     allowed a direct fallback (ProxyPACFallbackAllowed), which by itself
+//     made iOS block nothing; v2.4 brings it back to re-test without it.
 //
-// TrollBox only writes the refreshed lists (updatedPACDirectory) — the
-// service reads them from there — and talks to the service over /ping.
+// The service takes priority: on start it asks the in-app server to /quit.
 
 extern const uint16_t kABLocalPACPort;   // 47321 — keep in sync with generate-mobileconfigs.py and PACDaemon
 
 @interface TBPACServer : NSObject
 
+// Start TrollBox's own server if nothing answers on the port yet (the
+// jailbreak service counts as running). Blocking — call off the main thread.
++ (BOOL)ensureRunning;
+// Ask TrollBox's own server to exit (the jailbreak service refuses /quit).
++ (void)stop;
+
+// One /ping: 0 = nothing answers, 1 = TrollBox's own server,
+// 2 = the jailbreak service.
++ (NSInteger)serverState;
+// YES when either server answers /ping.
++ (BOOL)isRunning;
 // v2.4: body of GET <path> on 127.0.0.1:47321 (nil if nothing answers);
 // *code = HTTP status. Blocking — call off the main thread.
 + (NSData *)fetchBody:(NSString *)path status:(NSInteger *)code;
@@ -41,12 +51,15 @@ extern const NSInteger kTBPACServiceRequiredRev;
 // Path of the embedded service package (rootless or RootHide flavour).
 + (NSString *)serviceDebPathForRoothide:(BOOL)roothide;
 
-// Where refreshed PACs are written (Updated_<name>.pac) — read by the service:
-// /var/mobile/Documents/AdBlockPACs (TrollBox is no-container).
+// Where refreshed PACs are written (Updated_<name>.pac) — read by both
+// servers: /var/mobile/Documents/AdBlockPACs (TrollBox is no-container).
 + (NSString *)updatedPACDirectory;
-// v2.4: deletes the v2.3 refreshed lists (Updated_MYbloXX.pac / Updated_MYbloXXMax.pac).
+// Deletes the v2.3 refreshed lists (Updated_MYbloXX.pac / Updated_MYbloXXMax.pac).
 + (void)removeLegacyLists;
 // The PACs bundled in the .app (fallback / build date).
 + (NSString *)bundledPACDirectory;
+
+// Entry point for `TrollBox --pac-server <updatedDir> <bundledDir>`. Never returns.
++ (void)runServerWithUpdatedDir:(NSString *)updatedDir bundledDir:(NSString *)bundledDir;
 
 @end

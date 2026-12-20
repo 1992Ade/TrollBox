@@ -13,9 +13,10 @@
   connect directly and block nothing). GitHub profiles point straight at the
   file (`releases/download/latest/…`); CI updates the release in place.
   Local: after a restart, no internet until you re-jailbreak.
-- **Local list** (jailbreak service): Refresh rebuilds the StevenBlack list
-  in the app; a switch picks the latest list or the built-in one. The
-  service reports its version and TrollBox flags it when it's outdated.
+- **Local list**: Refresh rebuilds the StevenBlack list in the app; a switch
+  picks the latest list or the built-in one. The jailbreak service reports
+  its version and TrollBox flags it when it's outdated. Without a jailbreak,
+  TrollBox serves the list itself again (test mode).
 - **Test the list**: fetches the list from the profile's address, runs it
   and shows whether it blocks.
 - No restart needed to install a profile (only to remove it); the Safari
