@@ -1,5 +1,5 @@
-// TrollBox — StevenBlack level (pure StevenBlack list)
-// List: StevenBlack/hosts master/hosts, __TB_DATE__ — __TB_COUNT__ entries.
+// TrollBox — __TB_TITLE__ level (pure StevenBlack list)
+// List: StevenBlack/hosts __TB_VARIANT__, __TB_DATE__ — __TB_COUNT__ entries.
 // https://github.com/StevenBlack/hosts — https://github.com/1992Ade/TrollBox
 //
 // Only what StevenBlack lists is blocked: no keyword rules, no exceptions,

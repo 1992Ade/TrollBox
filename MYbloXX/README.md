@@ -17,7 +17,8 @@ The StevenBlack level is **[StevenBlack/hosts](https://github.com/StevenBlack/ho
 ```
 PAC/
   MYbloXXOriginal.pac          The original MYbloXX noFB list (65 KB). Shipped
-                               unchanged as the "MYbloXX" level.
+                               unchanged as the "MYbloXX" level. (StevenBlack
+                               and No temptation are built by CI.)
 
 Templates/                   ← mobileconfig payload skeletons
   proxy-payload.plist          Global HTTP Proxy payload (ProxyPACURL filled
@@ -29,10 +30,11 @@ Templates/                   ← mobileconfig payload skeletons
 
 scripts/
   merge-stevenblack.py         Builds MYbloXXOriginal.pac (copy) and
-                               MYbloXXStevenBlack.pac (StevenBlack alone, from
+                               MYbloXXStevenBlack.pac / MYbloXXNoTemptation.pac
+                               (StevenBlack lists alone, from
                                Templates/stevenblack-pac.js).
                                Run by the GitHub Actions workflow.
-  generate-mobileconfigs.py    Builds the 4 .mobileconfig files (2 levels x
+  generate-mobileconfigs.py    Builds the 6 .mobileconfig files (3 levels x
                                GitHub/local source); CI signs them, embeds
                                them in the app and attaches the GitHub ones
                                to the release
@@ -57,7 +59,7 @@ Automated at build time via `.github/workflows/build.yml`:
 ```sh
 curl -sfL https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts -o /tmp/sb.hosts
 python3 -I MYbloXX/scripts/merge-stevenblack.py --pac-template MYbloXX/PAC/MYbloXXOriginal.pac \
-  --sb-template MYbloXX/Templates/stevenblack-pac.js --hosts-standard /tmp/sb.hosts --output-dir Resources/AdBlock/PAC
+  --sb-template MYbloXX/Templates/stevenblack-pac.js --hosts-notemptation /tmp/sb-nt.hosts --hosts-standard /tmp/sb.hosts --output-dir Resources/AdBlock/PAC
 python3 -I MYbloXX/scripts/generate-mobileconfigs.py --pac-dir Resources/AdBlock/PAC \
   --templates MYbloXX/Templates --output-dir dist/mobileconfigs
 ```

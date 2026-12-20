@@ -52,6 +52,8 @@ jobs:
           mkdir -p dist
           curl -sfL https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts \
             -o /tmp/sb.hosts || echo "StevenBlack fetch failed — the StevenBlack level falls back to the original MYbloXX list"
+          curl -sfL https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/fakenews-gambling-porn-social/hosts \
+            -o /tmp/sb-nt.hosts || echo "No temptation fetch failed — it falls back to the StevenBlack list"
 
       - name: Build the two PACs
         run: |
@@ -60,11 +62,12 @@ jobs:
             --pac-template   MYbloXX/PAC/MYbloXXOriginal.pac \
             --sb-template    MYbloXX/Templates/stevenblack-pac.js \
             --hosts-standard /tmp/sb.hosts \
+            --hosts-notemptation /tmp/sb-nt.hosts \
             --output-dir     Resources/AdBlock/PAC
           mkdir -p Resources/AdBlock/Templates
           cp MYbloXX/Templates/*.plist MYbloXX/Templates/*.js Resources/AdBlock/Templates/
 
-      - name: Pre-build the 4 .mobileconfigs (2 levels x GitHub/local)
+      - name: Pre-build the 6 .mobileconfigs (3 levels x GitHub/local)
         run: |
           mkdir -p dist/mobileconfigs
           python3 -I MYbloXX/scripts/generate-mobileconfigs.py \
@@ -111,17 +114,6 @@ jobs:
           mkdir -p MYbloXX/Profiles
           cp -f dist/mobileconfigs/*.mobileconfig MYbloXX/Profiles/
 
-      # ----- v2.3: jailbreak service (iOS 15+) -------------------------------
-      # trollbox-pacd LaunchDaemon, rootless + RootHide .debs, carrying the
-      # freshly merged PACs. Embedded in the app (Ad Blocking hands them to
-      # Sileo/Zebra) and published on the release.
-      - name: Build Ad Blocking jailbreak service .debs
-        run: |
-          VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Info.plist)
-          PACDaemon/build-debs.sh "$VER" Resources/AdBlock/PAC dist/service
-          mkdir -p MYbloXX/Service
-          cp -f dist/service/*.deb MYbloXX/Service/
-
       - name: Build
         run: |
           export THEOS="$THEOS"
@@ -151,7 +143,7 @@ jobs:
           fi
           echo "== .app contents =="
           ls -la "$APP"
-          for d in AdBlock/PAC AdBlock/Profiles AdBlock/Service AdBlock/Templates/stevenblack-pac.js Frameworks/LocSimUI.dylib PlugIns/TrollBoxWidget.appex; do
+          for d in AdBlock/PAC AdBlock/Profiles AdBlock/Templates/stevenblack-pac.js Frameworks/LocSimUI.dylib PlugIns/TrollBoxWidget.appex; do
             if [ ! -e "$APP/$d" ]; then
               echo "ERROR: $d is missing from TrollBox.app"
               exit 1
@@ -227,12 +219,12 @@ jobs:
           TITLE="Latest build"
           [ -n "$APP_VERSION" ] && TITLE="Latest build (v$APP_VERSION)"
 
-          # The 2 PACs are release assets too: the "GitHub" blocklist
+          # The 3 PACs are release assets too: the "GitHub" blocklist
           # source of the profiles points at them. Only the -github
           # profiles are published — the -local ones point at TrollBox's
           # on-device server and are only embedded in the app.
           # PACs first: they are what installed profiles read.
-          FILES="Resources/AdBlock/PAC/*.pac $ASSETS dist/service/*.deb dist/mobileconfigs/*-github.mobileconfig"
+          FILES="Resources/AdBlock/PAC/*.pac $ASSETS dist/mobileconfigs/*-github.mobileconfig"
           if gh release view latest --repo "$REPO" >/dev/null 2>&1; then
             # Move the tag to this commit; the release (and its URLs) stays.
             git tag -f latest "$SHA"
@@ -267,7 +259,6 @@ jobs:
           ASSETS="dist/$TIPA_NAME"
           gh release create "$TAG" \
             $ASSETS \
-            dist/service/*.deb \
             dist/mobileconfigs/*-github.mobileconfig \
             Resources/AdBlock/PAC/*.pac \
             --repo "$REPO" \

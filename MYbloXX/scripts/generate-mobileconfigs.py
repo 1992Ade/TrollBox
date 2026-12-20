@@ -13,8 +13,8 @@ Mirrors the MYbloXX layout verified to install on iOS 15.8.8:
   - PayloadScope = System (missing from earlier builds, crucial for
     system-wide proxy).
 
-Two levels, no OTA/tvos payload (FB/IG login is always allowed inside the
-PAC itself). 2 PACs × 2 sources = 4 mobileconfigs.
+Three levels, no OTA/tvos payload (FB/IG login is always allowed inside the
+PAC itself). 3 PACs × 2 sources = 6 mobileconfigs.
 """
 import argparse
 import plistlib
@@ -24,7 +24,7 @@ from pathlib import Path
 
 # Where iOS fetches the blocklist (PAC) from. Two sources, chosen in the
 # app with the "Blocklist source" toggle:
-#   github — the 2 PACs uploaded as assets of the rolling release by
+#   github — the 3 PACs uploaded as assets of the rolling release by
 #            build.yml. v2.4: /releases/download/<tag "latest">/<file> is the
 #            asset itself; the old /releases/latest/download/<file> first
 #            looked up "the release flagged Latest" and redirected there.
@@ -39,8 +39,9 @@ PAC_SOURCES = {
 # allowed); "StevenBlack" = StevenBlack master/hosts alone (pure PAC).
 # Names must match pickedPACBaseName / pickedFlavor in ABMainViewController.m.
 PAC_MAP = {
-    "MYbloXX":     "MYbloXXOriginal.pac",
-    "StevenBlack": "MYbloXXStevenBlack.pac",
+    "MYbloXX":      "MYbloXXOriginal.pac",
+    "StevenBlack":  "MYbloXXStevenBlack.pac",
+    "NoTemptation": "MYbloXXNoTemptation.pac",
 }
 
 

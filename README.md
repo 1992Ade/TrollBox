@@ -17,12 +17,8 @@ on iOS 15.8.8). Other similar tools exist, but these are the ones I actually
 use; rather than switching between ten apps I put mine under one icon.
 Install once, pick what you need from the home grid.
 
-**TrollStore is all you need — with one optional exception.** Every section
-runs under TrollStore alone. The only part that needs a jailbreak is the
-**local list of Ad Blocking**: it is served by a small TrollBox jailbreak
-service (iOS 15+, installed from the app through Sileo / Zebra). Without a
-jailbreak, Ad Blocking simply uses the GitHub list. Other things that
-genuinely need a jailbreak (modifying SpringBoard or the render server) are
+**TrollStore is all you need.** Every section runs under TrollStore alone —
+no jailbreak, no jailbreak component. Things that genuinely need a jailbreak (modifying SpringBoard or the render server) are
 **not** shipped — this README points you to an existing, maintained tweak you
 install through your package manager instead. See **Jailbreak alternatives**
 below.
@@ -33,12 +29,12 @@ Ad Blocking's local list needs a jailbroken iOS 15+ (rootless or RootHide).
 
 **Latest release**: [github.com/1992Ade/TrollBox/releases/latest](https://github.com/1992Ade/TrollBox/releases/latest)
 
-## What's inside (TrollStore — one optional jailbreak part)
+## What's inside (TrollStore only)
 
 | Section | What it does |
 |---|---|
 | LocSim | Spoof a fixed GPS location (Andromeda's LocSim, simplified) |
-| Ad Blocking | PAC ad-block profile (MYbloXX mechanism): original MYbloXX list or pure StevenBlack list — GitHub list (TrollStore); local list **jailbreak only** (iOS 15+, TrollBox service) |
+| Ad Blocking | PAC ad-block profile (MYbloXX mechanism): original MYbloXX list, pure StevenBlack list or No temptation — from GitHub or served locally by TrollBox |
 | Reclaim Memory | Free RAM + delete logs/caches/orphan containers; widget's **Kill All** / **Clean up** |
 | AppRepack | Add an incompatible/removed app to your App Store purchases (MuffinStore) |
 | Badge Color | Recolor SpringBoard notification badges (Cowabunga's `.cpbitmap` method) |
@@ -53,9 +49,7 @@ Ad Blocking's local list needs a jailbroken iOS 15+ (rootless or RootHide).
 
 These genuinely need a jailbreak, so TrollBox doesn't ship them — if you have a
 jailbreak and want them, install an existing, maintained tweak through Sileo /
-Zebra instead. (The only jailbreak component TrollBox itself provides is the
-optional Ad Blocking service for the local list — see
-[Ad Blocking](#ad-blocking--mybloxx-mechanism-your-own-list).)
+Zebra instead.
 
 > On a RootHide jailbreak (Dopamine), most tweaks are distributed as rootful
 > packages and a **conversion/patcher step is mandatory** before they load —
@@ -138,7 +132,7 @@ list can change under a profile that's already installed, as long as the
 address stays the same. Changing the **source** or the **level** points at
 a different address: install the new profile, it replaces the old one.
 
-**Two levels** — how to choose:
+**Three levels** — how to choose:
 
 - **MYbloXX** — the **original MYbloXX list**, unchanged (the "noFB" one:
   Facebook/Instagram login allowed). 65 KB: ~2,300 hand-picked domains +
@@ -155,87 +149,85 @@ a different address: install the new profile, it replaces the old one.
   false positives; a brand-new ad server gets through until StevenBlack lists
   it. Subdomains already covered by a listed parent are left out of the file
   (same blocking): ~0.9 MB for ~49,000 entries.
+- **No temptation** — StevenBlack's `alternates/fakenews-gambling-porn-social`
+  list (the above + fake news, gambling, adult content and social networks,
+  ~180,000 domains) in the same small PAC: ~1.8 MB. A wellbeing aid, not a
+  parental lock — the profile can be removed in Settings in seconds.
 
-> **History.** v2.3 shipped 3.1 MB / 5.4 MB PACs (StevenBlack merged into
-> the MYbloXX PAC) and blocked nothing on device: iOS most likely couldn't
-> load them and, with `ProxyPACFallbackAllowed`, silently connected direct.
-> v2.4 ships the original MYbloXX list unchanged and StevenBlack alone in
-> its own small PAC.
+The date of each built-in list is shown under the level.
+
+> **History.** v2.3 blocked nothing on device. The cause was the profile
+> setting `ProxyPACFallbackAllowed` (direct connection allowed): with it,
+> iOS simply connected directly. Without it — like the original MYbloXX
+> profile — both GitHub and local lists block, whatever their size. The same
+> setting had made the v2.2 local server look "killed when leaving
+> TrollBox": it wasn't.
 
 **Blocklist source** toggle — **GitHub is the default**:
 
-- **GitHub** *(default, no jailbreak needed)* — the profile points at the
-  PAC attached to this repo's rolling release, by its tag:
-  `https://github.com/1992Ade/TrollBox/releases/download/latest/MYbloXXOriginal.pac`
-  (or `MYbloXXStevenBlack.pac`). iOS reads it **straight from GitHub**,
-  whether TrollBox is open or not; every CI run on `main` refreshes it in
-  place (same address). GitHub only sees your IP when iOS fetches the list —
-  never the sites you visit. Like the original MYbloXX profile, the GitHub
-  profiles have **no direct fallback**: if iOS can't load the list, the
-  network stops instead of silently letting everything through.
-- **Local** — **needs a jailbreak (iOS 15+) and TrollBox's jailbreak
-  service.** The PAC is served from the iPhone on `http://127.0.0.1:47321`;
-  you keep it current with **Refresh** and can add your own allowed /
-  blocked domains (these two lists only appear when Local is on). Install the
-  **TrollBox Ad Blocking service** with *Install the jailbreak service
-  (Sileo / Zebra)* (rootless: `trollbox-pacd_<ver>_iphoneos-arm64.deb`;
-  RootHide: `…_iphoneos-arm64e.deb`; both also on the release): a launchd
-  daemon (`KeepAlive`) that runs when TrollBox is closed and starts again
-  when you re-jailbreak after a restart. **Without a jailbreak** (test
-  mode), TrollBox serves the list itself — its own executable relaunched
-  with `--pac-server`, restarted at each launch / return to the foreground.
-  Earlier tests found iOS stopping it once you leave TrollBox, but those
-  profiles allowed a direct fallback, which alone made iOS block nothing; this
-  is being re-tested. Like every TrollBox profile, the local ones have **no
-  direct fallback** (`ProxyPACFallbackAllowed` made iOS connect directly and
-  block nothing): whenever no server answers — after a restart, or if iOS
-  stops TrollBox's own server — there is no internet until the list is served
-  again (re-jailbreak, or open TrollBox) or you switch to GitHub.
+- **GitHub** *(default)* — the profile points at the PAC attached to this
+  repo's rolling release, by its tag:
+  `https://github.com/1992Ade/TrollBox/releases/download/latest/MYbloXXStevenBlack.pac`
+  (or `MYbloXXOriginal.pac`, `MYbloXXNoTemptation.pac`). iOS reads it
+  **straight from GitHub**, whether TrollBox is open or not; every CI run on
+  `main` refreshes it in place (same address). GitHub only sees your IP when
+  iOS fetches the list — never the sites you visit.
+- **Local** — **TrollBox serves the list itself** from the iPhone on
+  `http://127.0.0.1:47321` (its own executable relaunched with
+  `--pac-server`). It **keeps running when TrollBox is closed**, even from
+  the app switcher; only a restart stops it, and opening TrollBox starts it
+  again. **After a restart, open TrollBox once** — you do anyway, since
+  TrollBox re-applies ResSetter's resolution at launch; until then there is
+  no internet. In exchange you keep the list current with **Refresh**, can
+  add your own allowed / blocked domains (these two lists only appear when
+  Local is on), and the list size doesn't matter (iOS reads it from the
+  iPhone itself).
 
-**Local, StevenBlack level — built-in or latest list.** The *Download the
-latest list* switch (Maintenance section, shown only in local mode with the
-StevenBlack level) picks the list: **on**, StevenBlack's latest
-`master/hosts`, downloaded at install and with **Refresh** (manual); **off**,
+No profile allows a direct fallback (`ProxyPACFallbackAllowed`): if no list
+can be read, the network stops instead of silently letting everything
+through.
+
+**Local, StevenBlack / No temptation — built-in or latest list.** The
+*Download the latest list* switch (Maintenance section, shown only in local
+mode with a StevenBlack-based level) picks the list: **on**, StevenBlack's
+latest list, downloaded at install and with **Refresh** (manual); **off**,
 the list built into this version of TrollBox. Either way TrollBox builds the
-same pure StevenBlack PAC as CI — same template, same rule — plus your own
-lists, and the service serves it right away (no reinstall). If a download
-fails, the built-in list is used. The MYbloXX level has nothing to download.
-The date of each built-in list is shown under the level.
-
-**Service version.** The service reports its version; TrollBox flags it as
-**outdated** when it is older than what this TrollBox needs (e.g. a v2.3
-service doesn't know the v2.4 list names) — reinstall it from the section.
+same pure PAC as CI — same template, same rule — plus your own lists, and
+serves it right away (no reinstall). If a download fails, the built-in list
+is used. The MYbloXX level has nothing to download.
 
 **Test the list** (Profile section) fetches the PAC from the profile's
-address — the local service or GitHub — runs it with JavaScriptCore and shows
+address — the local server or GitHub — runs it with JavaScriptCore and shows
 its size, load time and the verdict for a few hosts: the quickest way to
 tell "the list can't be fetched" from "the list doesn't block".
 
 **Facebook/Instagram login always works**: `graph.facebook.com` and
-`graph.instagram.com` are allowed in both levels.
+`graph.instagram.com` are allowed in all three levels.
 
 **Allowlist / Blocklist (local mode only).** Add your own domains: the
 allowlist is never blocked (un-break a site caught by a filter — a bank, a
-payment page) — it is checked first in both levels (MYbloXX ships its own
+payment page) — it is checked first in every level (MYbloXX ships its own
 allowlist switched off; TrollBox turns it on). The blocklist is always
 blocked on top of the chosen level. Reinstall the profile after editing.
 
-The 4 profiles (2 levels × GitHub/local) are generated and **CMS-signed by
+The 6 profiles (3 levels × GitHub/local) are generated and **CMS-signed by
 CI** and embedded in the app, so they open as profiles from Files (root of
 *On My iPhone*) as well as through Safari.
 
 > **Restart: only to remove.** Installing the profile takes effect right
 > away, and installing another one (other level or source) replaces it, no
 > restart either. Only **removing** the profile needs a restart of the
-> iPhone. In local mode, after a restart there is no internet until you
-> re-jailbreak (the service then comes back by itself) — or switch to GitHub.
+> iPhone. In local mode, open TrollBox once after each restart.
+
+> Upgrading from v2.3 with its jailbreak service (`trollbox-pacd`) installed?
+> It still works (TrollBox shows it), but it's no longer needed: uninstall
+> it with Sileo / Zebra.
 
 ### Reclaim Memory — cleanup + Clear All
 - **Add the widget** (top of the section): the steps to put the Home Screen
   widget (Kill All / Clean up) — iOS doesn't let an app add it itself.
 - **Clear All** (also the widget's *Kill All*): kills every app except
-  TrollBox (the Ad Blocking jailbreak service is a system daemon, not an
-  app — it's never touched), deletes SpringBoard's saved
+  TrollBox (and its Ad Blocking list server), deletes SpringBoard's saved
   app-switcher list (`/var/mobile/Library/SpringBoard/RecentAppLayouts.pb.lzfse`)
   and restarts SpringBoard — so the app switcher comes back **empty**.
   System daemons are never touched.
@@ -357,10 +349,9 @@ hold two buttons on iOS 14-16.)
    in `main()` so every section just works. About Device → Diagnostics
    reports the writable paths and section status if anything misbehaves.
 3. For Ad Blocking: tap the tile → **Spoof supervision** → pick a level
-   (MYbloXX / StevenBlack) and the blocklist source → **Install profile**
-   (Safari or Files) — active right away, no restart. The source is
-   **GitHub** without a jailbreak; **Local** needs a jailbroken iOS 15+: first
-   tap *Install the jailbreak service (Sileo / Zebra)*, then turn Local on.
+   (MYbloXX / StevenBlack / No temptation) and the blocklist source (GitHub
+   or Local) → **Install profile** (Safari or Files) — active right away, no
+   restart.
 4. Other sections work out of the box — no install step, no jailbreak. A "close all" button
    inside the App Switcher and screenshot-unprotection need a jailbreak tweak
    installed separately — see [Jailbreak alternatives](#jailbreak-alternatives-not-in-the-app).
@@ -422,10 +413,10 @@ Free alternatives for supervision: **iMazing Profile Editor** (Mac/Windows),
 ### Via GitHub Actions
 
 Every push rebuilds the `.tipa` (app + widget + LocSimUI.dylib — the build
-fails if any of them is missing), re-fetches StevenBlack `master/hosts`,
-builds the two PACs, generates and signs the 4 `.mobileconfig` files. A push
+fails if any of them is missing), re-fetches StevenBlack's two lists,
+builds the three PACs, generates and signs the 6 `.mobileconfig` files. A push
 to `main` also updates the rolling `latest` release **in place** (`.tipa`,
-the 2 `-github` profiles, the 2 PACs and the service `.deb`s): the tag moves
+the 3 `-github` profiles and the 3 PACs): the tag moves
 to the new commit and each asset is replaced, so the PAC addresses the
 installed profiles read never go away. Other branches only produce the
 build artifact. See
@@ -448,7 +439,6 @@ TrollBox/               app sources (Objective-C) — one *MainViewController pe
 LocSimUI/               Andromeda LocSim (SwiftUI, simplified) + TrollBox glue → LocSimUI.dylib
 TrollBoxWidget/         Home Screen widget (SwiftUI, WidgetKit)
 MYbloXX/                PACs, profile templates, StevenBlack merge + profile generator
-PACDaemon/              trollbox-pacd: local Ad Blocking list as a jailbreak LaunchDaemon (.debs, iOS 15+)
 Resources/              icons, bundled killall, TweakTools (TrollFools binaries), translations
 docs/                   notes
 ```

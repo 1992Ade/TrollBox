@@ -55,11 +55,8 @@ const uint16_t kABLocalPACPort = 47321;
     return [[[NSBundle mainBundle] bundlePath] stringByAppendingPathComponent:@"AdBlock/PAC"];
 }
 
-// Tiny blocking HTTP GET to 127.0.0.1:47321. Reads until the server closes
-// the connection: the service sends headers and body in separate writes, so
-// a single recv() could return only the headers (→ false "not running").
-// v2.4: the whole body of GET <path> on the local server (Ad Blocking's
-// "Test the list"); *code = HTTP status, 0 when nothing answers.
+// The whole body of GET <path> on the local server (Ad Blocking's "Test the
+// list"); *code = HTTP status, 0 when nothing answers.
 + (NSData *)fetchBody:(NSString *)path status:(NSInteger *)code {
     if (code) *code = 0;
     int fd = socket(AF_INET, SOCK_STREAM, 0);
@@ -96,25 +93,7 @@ const uint16_t kABLocalPACPort = 47321;
     return [all subdataWithRange:NSMakeRange(NSMaxRange(h), all.length - NSMaxRange(h))];
 }
 
-const NSInteger kTBPACServiceRequiredRev = 2;   // keep in sync with TB_PACD_REV (trollbox-pacd.c)
-
-+ (NSInteger)serviceRevision {
-    NSString *resp = [self request:@"/ping"];
-    if (![resp containsString:@"200"] || ![resp containsString:@"trollbox-pacd"]) return 0;
-    NSRange r = [resp rangeOfString:@"rev="];
-    if (r.location == NSNotFound) return 1;
-    return MAX(1, [[resp substringFromIndex:NSMaxRange(r)] integerValue]);
-}
-
-+ (NSString *)serviceVersion {
-    NSString *resp = [self request:@"/ping"];
-    NSRange r = [resp rangeOfString:@" v="];
-    if (r.location == NSNotFound) return nil;
-    NSString *v = [resp substringFromIndex:NSMaxRange(r)];
-    NSRange end = [v rangeOfCharacterFromSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-    return end.location == NSNotFound ? v : [v substringToIndex:end.location];
-}
-
+// Tiny blocking HTTP GET to 127.0.0.1:47321 (/ping, /quit).
 + (NSString *)request:(NSString *)path {
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) return nil;
@@ -145,8 +124,8 @@ const NSInteger kTBPACServiceRequiredRev = 2;   // keep in sync with TB_PACD_REV
         ?: [[NSString alloc] initWithBytes:buf length:got encoding:NSISOLatin1StringEncoding];
 }
 
-// v2.4: either server answers /ping. The in-app one says "trollbox-pac",
-// the jailbreak service "trollbox-pacd".
+// TrollBox's server answers "trollbox-pac"; a v2.3 jailbreak service still
+// installed answers "trollbox-pacd" (it serves the same files).
 + (BOOL)isRunning {
     NSString *resp = [self request:@"/ping"];
     return [resp containsString:@"200"] && [resp containsString:@"trollbox-pac"];
@@ -157,31 +136,6 @@ const NSInteger kTBPACServiceRequiredRev = 2;   // keep in sync with TB_PACD_REV
     if (![resp containsString:@"200"]) return 0;
     if ([resp containsString:@"trollbox-pacd"]) return 2;
     return [resp containsString:@"trollbox-pac"] ? 1 : 0;
-}
-
-+ (BOOL)isServiceRunning {
-    // Up to 3 tries: a busy daemon or a slow first connection must not
-    // read as "service missing".
-    for (int i = 0; i < 3; i++) {
-        NSString *resp = [self request:@"/ping"];
-        if ([resp containsString:@"200"] && [resp containsString:@"trollbox-pacd"]) return YES;
-        usleep(300 * 1000);
-    }
-    return NO;
-}
-
-+ (BOOL)serviceSupported {
-    return [[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:(NSOperatingSystemVersion){15, 0, 0}];
-}
-
-+ (NSString *)serviceDebPathForRoothide:(BOOL)roothide {
-    NSString *dir = [[[NSBundle mainBundle] bundlePath] stringByAppendingPathComponent:@"AdBlock/Service"];
-    NSString *suffix = roothide ? @"_iphoneos-arm64e.deb" : @"_iphoneos-arm64.deb";
-    for (NSString *f in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir error:nil]) {
-        if ([f hasPrefix:@"trollbox-pacd_"] && [f hasSuffix:suffix])
-            return [dir stringByAppendingPathComponent:f];
-    }
-    return nil;
 }
 
 + (void)stop {

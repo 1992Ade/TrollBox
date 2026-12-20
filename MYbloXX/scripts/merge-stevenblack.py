@@ -8,6 +8,9 @@ merge-stevenblack.py — builds the two TrollBox Ad Blocking PACs.
   - MYbloXXStevenBlack.pac  "StevenBlack" = the StevenBlack master/hosts list
                                             alone, in a small PAC made from
                                             MYbloXX/Templates/stevenblack-pac.js.
+  - MYbloXXNoTemptation.pac "No temptation" = StevenBlack's
+                                            alternates/fakenews-gambling-porn-social
+                                            list, same template (~1.8 MB).
 
 Up to v2.3 the StevenBlack lists were merged into the MYbloXX PAC (3–5 MB):
 MYbloXX's keyword rules (false positives) and exception list (which lets
@@ -28,6 +31,7 @@ Usage (from the GitHub Actions workflow):
       --pac-template   MYbloXX/PAC/MYbloXXOriginal.pac \\
       --sb-template    MYbloXX/Templates/stevenblack-pac.js \\
       --hosts-standard /tmp/sb.hosts \\
+      --hosts-notemptation /tmp/sb-nt.hosts \\
       --output-dir     Resources/AdBlock/PAC/
 """
 import argparse
@@ -40,6 +44,11 @@ from pathlib import Path
 FB_ALLOW = ["graph.facebook.com", "graph.instagram.com"]
 ORIGINAL = "MYbloXXOriginal.pac"
 STEVENBLACK = "MYbloXXStevenBlack.pac"
+NOTEMPTATION = "MYbloXXNoTemptation.pac"
+VARIANTS = {   # file → (level title, StevenBlack list path)
+    STEVENBLACK:  ("StevenBlack", "master/hosts"),
+    NOTEMPTATION: ("No temptation", "alternates/fakenews-gambling-porn-social/hosts"),
+}
 HOST_OK = re.compile(r"^[a-z0-9._-]+$")
 
 
@@ -74,10 +83,13 @@ def without_covered(hosts):
     return sorted(keep)
 
 
-def build_stevenblack(template, blocked, allowed, date):
+def build_stevenblack(template, blocked, allowed, date, out_name=STEVENBLACK):
     keep = without_covered(blocked)
-    print(f"[+] StevenBlack: {len(blocked):,} hosts → {len(keep):,} after removing covered subdomains")
+    title, variant = VARIANTS[out_name]
+    print(f"[+] {title}: {len(blocked):,} hosts → {len(keep):,} after removing covered subdomains")
     out = template
+    out = out.replace("__TB_TITLE__", title)
+    out = out.replace("__TB_VARIANT__", variant)
     out = out.replace("__TB_BLOCK__", "|".join(keep))
     out = out.replace("__TB_ALLOW__", "|".join(sorted(set(allowed))))
     out = out.replace("__TB_DATE__", date)
@@ -90,6 +102,7 @@ def main():
     ap.add_argument("--pac-template",   required=True, help="MYbloXX/PAC/MYbloXXOriginal.pac")
     ap.add_argument("--sb-template",    required=True, help="MYbloXX/Templates/stevenblack-pac.js")
     ap.add_argument("--hosts-standard", required=False, help="StevenBlack master/hosts (missing/empty → StevenBlack = original MYbloXX)")
+    ap.add_argument("--hosts-notemptation", required=False, help="StevenBlack alternates/fakenews-gambling-porn-social/hosts (missing/empty → No temptation = StevenBlack)")
     ap.add_argument("--output-dir",     required=True, help="Where to write the PACs")
     args = ap.parse_args()
 
@@ -102,18 +115,22 @@ def main():
     shutil.copyfile(tpl, out_dir / ORIGINAL)
     print(f"[+] {ORIGINAL}: {(out_dir / ORIGINAL).stat().st_size:,} bytes (original, unchanged)")
 
-    sb_path = Path(args.hosts_standard) if args.hosts_standard else None
-    if sb_path and sb_path.exists() and sb_path.stat().st_size > 0:
-        blocked, date = parse_stevenblack(sb_path)
-        print(f"[+] StevenBlack master/hosts ({date}): {len(blocked):,} hosts")
-        template = Path(args.sb_template).read_text(encoding="utf-8")
-        (out_dir / STEVENBLACK).write_text(build_stevenblack(template, blocked, FB_ALLOW, date),
-                                           encoding="utf-8")
-    else:
-        # Fetch failed: the asset must still exist, so it equals the original.
-        shutil.copyfile(tpl, out_dir / STEVENBLACK)
-        print(f"[!] no StevenBlack list — {STEVENBLACK} falls back to the original MYbloXX list")
-    print(f"[+] {STEVENBLACK}: {(out_dir / STEVENBLACK).stat().st_size:,} bytes")
+    template = Path(args.sb_template).read_text(encoding="utf-8")
+    fallback = tpl
+    for out_name, hosts_arg in ((STEVENBLACK, args.hosts_standard), (NOTEMPTATION, args.hosts_notemptation)):
+        path = Path(hosts_arg) if hosts_arg else None
+        if path and path.exists() and path.stat().st_size > 0:
+            blocked, date = parse_stevenblack(path)
+            print(f"[+] StevenBlack {VARIANTS[out_name][1]} ({date}): {len(blocked):,} hosts")
+            (out_dir / out_name).write_text(build_stevenblack(template, blocked, FB_ALLOW, date, out_name),
+                                            encoding="utf-8")
+        else:
+            # Fetch failed: the asset must still exist (StevenBlack → the
+            # original MYbloXX list; No temptation → the StevenBlack PAC).
+            shutil.copyfile(fallback, out_dir / out_name)
+            print(f"[!] no list for {out_name} — falls back to {Path(fallback).name}")
+        print(f"[+] {out_name}: {(out_dir / out_name).stat().st_size:,} bytes")
+        fallback = out_dir / out_name
 
 
 if __name__ == "__main__":

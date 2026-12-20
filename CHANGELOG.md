@@ -2,21 +2,23 @@
 
 ## v2.4
 
-### Ad Blocking — blocks again, StevenBlack done right
-- **Why v2.3 blocked nothing**: its 3–5 MB lists were most likely too big
-  for iOS, which then connected direct without a word.
-- **Two levels**: **MYbloXX** (the original list, unchanged, 65 KB) and
-  **StevenBlack** (recommended: StevenBlack's list alone, ~0.9 MB, no
-  keyword rules so almost no false positives). The date of each built-in
-  list is shown under it. "No temptation" is gone.
-- **No direct fallback** in any profile (`ProxyPACFallbackAllowed` made iOS
-  connect directly and block nothing). GitHub profiles point straight at the
-  file (`releases/download/latest/…`); CI updates the release in place.
-  Local: after a restart, no internet until you re-jailbreak.
-- **Local list**: Refresh rebuilds the StevenBlack list in the app; a switch
-  picks the latest list or the built-in one. The jailbreak service reports
-  its version and TrollBox flags it when it's outdated. Without a jailbreak,
-  TrollBox serves the list itself again (test mode).
+### Ad Blocking — blocks again, StevenBlack done right, no jailbreak
+- **Why v2.3 blocked nothing**: its profiles allowed a direct connection
+  (`ProxyPACFallbackAllowed`), and with it iOS simply connected directly. No
+  profile has it any more, like the original MYbloXX profile.
+- **Three levels**: **MYbloXX** (the original list, unchanged, 65 KB),
+  **StevenBlack** (recommended: StevenBlack's list alone, ~0.9 MB, no keyword
+  rules so almost no false positives) and **No temptation** back (StevenBlack
+  + fake news, gambling, adult, social, ~1.8 MB instead of 5.4 MB). The date
+  of each built-in list is shown under it.
+- **No jailbreak any more — TrollStore is all you need.** The local list is
+  served by TrollBox itself: it keeps running when TrollBox is closed; after
+  a restart, open TrollBox once (as for ResSetter). The v2.3 jailbreak
+  service is gone (uninstall it if you have it).
+- **Local list**: Refresh rebuilds the list in the app; a switch picks the
+  latest StevenBlack list or the built-in one.
+- **GitHub profiles** point straight at the file (`releases/download/latest/…`);
+  CI updates the release in place.
 - **Test the list**: fetches the list from the profile's address, runs it
   and shows whether it blocks.
 - No restart needed to install a profile (only to remove it); the Safari
