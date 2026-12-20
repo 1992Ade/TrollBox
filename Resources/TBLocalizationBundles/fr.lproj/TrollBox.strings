@@ -828,3 +828,4 @@ Changer la source (ou le niveau) relit une adresse différente, ce qui nécessit
 "Download the latest list" = "Télécharger la dernière liste";
 "Test the list" = "Tester la liste";
 "❌ The list can't be fetched (HTTP %ld%@). iOS then connects directly: nothing is blocked." = "❌ Impossible de récupérer la liste (HTTP %ld%@). iOS se connecte alors en direct : rien n'est bloqué.";
+"Files the service looks for:" = "Fichiers que le service cherche :";

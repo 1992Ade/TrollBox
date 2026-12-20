@@ -790,3 +790,4 @@
 "Download the latest list" = "下载最新列表";
 "Test the list" = "测试列表";
 "❌ The list can't be fetched (HTTP %ld%@). iOS then connects directly: nothing is blocked." = "❌ 无法获取列表（HTTP %ld%@）。iOS 随后会直接连接：什么都不会被拦截。";
+"Files the service looks for:" = "服务查找的文件：";

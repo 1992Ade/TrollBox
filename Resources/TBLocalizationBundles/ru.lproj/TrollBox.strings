@@ -790,3 +790,4 @@
 "Download the latest list" = "Загружать свежий список";
 "Test the list" = "Проверить список";
 "❌ The list can't be fetched (HTTP %ld%@). iOS then connects directly: nothing is blocked." = "❌ Не удаётся получить список (HTTP %ld%@). Тогда iOS подключается напрямую: ничего не блокируется.";
+"Files the service looks for:" = "Файлы, которые ищет служба:";

@@ -1051,11 +1051,24 @@ enum { ABSecStatus = 0, ABSecMode, ABSecSource, ABSecAllow, ABSecBlock,
     if ([self isLocalSource]) {
         // Straight to the local service over a socket (no App Transport
         // Security, no proxy in the way).
-        NSString *path = [@"/" stringByAppendingString:[self pickedPACBaseName]];
+        NSString *name = [self pickedPACBaseName];
+        NSString *path = [@"/" stringByAppendingString:name];
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
             NSInteger code = 0;
             NSData *data = [TBPACServer fetchBody:path status:&code];
             NSString *report = [self testReportForPAC:data code:code error:nil url:urlStr];
+            // What the service can serve under this name: TrollBox's list
+            // first, then the copy shipped in the service package.
+            NSMutableString *files = [NSMutableString string];
+            NSFileManager *fm = [NSFileManager defaultManager];
+            for (NSString *f in @[ ABSandboxPACPath(name),
+                                   [@"/var/jb/usr/share/trollbox-pacd" stringByAppendingPathComponent:name] ]) {
+                NSDictionary *a = [fm attributesOfItemAtPath:f error:nil];
+                [files appendFormat:@"\n%@ %@%@", a ? @"✅" : @"❌", f,
+                    a ? [@" — " stringByAppendingString:[NSByteCountFormatter stringFromByteCount:(long long)[a fileSize]
+                                                         countStyle:NSByteCountFormatterCountStyleFile]] : @""];
+            }
+            report = [report stringByAppendingFormat:@"\n\n%@%@", TBL(@"Files the service looks for:"), files];
             dispatch_async(dispatch_get_main_queue(), ^{
                 [progress dismissViewControllerAnimated:YES completion:^{
                     [self alert:TBL(@"Test the list") message:report];
@@ -1461,8 +1474,16 @@ enum { ABSecStatus = 0, ABSecMode, ABSecSource, ABSecAllow, ABSecBlock,
         [self alert:TBL(@"Build failed") message:TBL(@"Base PAC template is missing from the app bundle.")];
         return NO;
     }
-    return [merged writeToFile:ABSandboxPACPath([self pickedPACBaseName]) atomically:YES
-                      encoding:NSUTF8StringEncoding error:nil];
+    // v2.4: a failed write used to go unnoticed — the service then had no
+    // list under this name and the profile let everything through.
+    NSString *dest = ABSandboxPACPath([self pickedPACBaseName]);
+    NSError *err = nil;
+    if (![merged writeToFile:dest atomically:YES encoding:NSUTF8StringEncoding error:&err]) {
+        [self alert:TBL(@"Write failed")
+            message:[NSString stringWithFormat:@"%@\n\n%@", dest, err.localizedDescription ?: TBL(@"unknown")]];
+        return NO;
+    }
+    return YES;
 }
 
 // Hosts already covered by a listed parent domain are left out: the PAC walks

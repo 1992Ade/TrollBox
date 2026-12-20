@@ -790,3 +790,4 @@
 "Download the latest list" = "Descarregar a lista mais recente";
 "Test the list" = "Testar a lista";
 "❌ The list can't be fetched (HTTP %ld%@). iOS then connects directly: nothing is blocked." = "❌ Não é possível obter a lista (HTTP %ld%@). O iOS liga-se então diretamente: nada é bloqueado.";
+"Files the service looks for:" = "Ficheiros que o serviço procura:";
