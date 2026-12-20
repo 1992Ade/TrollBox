@@ -28,7 +28,7 @@ from pathlib import Path
 #            build.yml. v2.4: /releases/download/<tag "latest">/<file> is the
 #            asset itself; the old /releases/latest/download/<file> first
 #            looked up "the release flagged Latest" and redirected there.
-#   local  — the jailbreak service trollbox-pacd on the device (127.0.0.1). Must match
+#   local  — TrollBox's own server on the device (127.0.0.1). Must match
 #            kABLocalPACPort in TrollBox/TBPACServer.h.
 PAC_SOURCES = {
     "github": "https://github.com/1992Ade/TrollBox/releases/download/latest",
