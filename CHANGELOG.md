@@ -9,9 +9,10 @@
   **StevenBlack** (recommended: StevenBlack's list alone, ~0.9 MB, no
   keyword rules so almost no false positives). The date of each built-in
   list is shown under it. "No temptation" is gone.
-- **GitHub profiles** point straight at the file
-  (`releases/download/latest/…`) and no longer fall back to a direct
-  connection; CI updates the release in place.
+- **No direct fallback** in any profile (`ProxyPACFallbackAllowed` made iOS
+  connect directly and block nothing). GitHub profiles point straight at the
+  file (`releases/download/latest/…`); CI updates the release in place.
+  Local: after a restart, no internet until you re-jailbreak.
 - **Local list** (jailbreak service): Refresh rebuilds the StevenBlack list
   in the app; a switch picks the latest list or the built-in one. The
   service reports its version and TrollBox flags it when it's outdated.

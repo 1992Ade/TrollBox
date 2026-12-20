@@ -324,7 +324,7 @@ enum { ABSecStatus = 0, ABSecMode, ABSecSource, ABSecAllow, ABSecBlock,
         return TBL(@"iOS only accepts the Global HTTP Proxy payload on a supervised device. TrollBox spoofs supervision (same mechanism as the Supervise section).");
     }
     if (s == ABSecProfile) {
-        return TBL(@"Installing the profile takes effect right away — no restart. To change the level or the source, just install the new profile: it replaces the old one, still without a restart. Only removing the profile needs a restart of the iPhone to take full effect. In local mode, the jailbreak service starts again on its own once you re-jailbreak after a restart.");
+        return TBL(@"Installing the profile takes effect right away — no restart. To change the level or the source, just install the new profile: it replaces the old one, still without a restart. Only removing the profile needs a restart of the iPhone to take full effect. In local mode, after a restart there is no internet until you re-jailbreak (the jailbreak service then starts again on its own) — or switch to GitHub.");
     }
     if (s == ABSecMaint) {
         if (![self usesLatestList]) {
@@ -1188,12 +1188,9 @@ enum { ABSecStatus = 0, ABSecMode, ABSecSource, ABSecAllow, ABSecBlock,
         return nil;
     }
     proxyPayload[@"ProxyPACURL"] = pacURL;
-    // v2.4: like the original MYbloXX profile, the GitHub source has no
-    // direct-connection fallback — a PAC iOS can't load must show (no
-    // internet) instead of silently letting everything through. Local keeps
-    // it: the jailbreak service isn't running until you re-jailbreak after a
-    // restart.
-    if (![self isLocalSource]) [proxyPayload removeObjectForKey:@"ProxyPACFallbackAllowed"];
+    // v2.4: never a direct-connection fallback (like the original MYbloXX
+    // profile) — with it, iOS connected directly and nothing was blocked.
+    [proxyPayload removeObjectForKey:@"ProxyPACFallbackAllowed"];
     proxyPayload[@"PayloadUUID"] = [[NSUUID UUID] UUIDString];
 
     NSMutableArray *payloads = [NSMutableArray arrayWithObject:proxyPayload];

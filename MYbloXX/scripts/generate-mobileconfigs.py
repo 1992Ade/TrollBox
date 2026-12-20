@@ -8,10 +8,8 @@ Mirrors the MYbloXX layout verified to install on iOS 15.8.8:
     at install time ("invalid value"). We point at TrollBox's own list:
     the GitHub release asset or the on-device local server. Never at
     MYbloXX's github.io.
-  - v2.4: ProxyPACFallbackAllowed (in the template) is kept for the local
-    source only (the jailbreak service isn't running until you re-jailbreak). The GitHub
-    profiles drop it, like the original MYbloXX profile: a PAC iOS can't
-    load then shows (no internet) instead of silently blocking nothing.
+  - v2.4: no ProxyPACFallbackAllowed (like the original MYbloXX profile):
+    with it, iOS connected directly and nothing was blocked.
   - PayloadScope = System (missing from earlier builds, crucial for
     system-wide proxy).
 
@@ -54,8 +52,7 @@ def load_template(path):
 def build_mobileconfig(proxy_tpl, pac_url, label, source):
     proxy = dict(proxy_tpl)
     proxy["ProxyPACURL"] = pac_url
-    if source != "local":
-        proxy.pop("ProxyPACFallbackAllowed", None)
+    proxy.pop("ProxyPACFallbackAllowed", None)
     proxy["PayloadUUID"] = str(uuid.uuid4())
 
     content = [proxy]

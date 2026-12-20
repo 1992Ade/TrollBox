@@ -21,8 +21,7 @@ PAC/
 
 Templates/                   ← mobileconfig payload skeletons
   proxy-payload.plist          Global HTTP Proxy payload (ProxyPACURL filled
-                               by the generator; ProxyPACFallbackAllowed kept
-                               for the local profiles only)
+                               by the generator; no direct fallback)
   stevenblack-pac.js           Template of the pure StevenBlack PAC (CI and
                                TrollBox's Refresh fill in the lists)
   tvos-beta-payload.plist      Legacy "block iOS updates" payload — no longer

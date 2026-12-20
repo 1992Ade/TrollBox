@@ -184,9 +184,11 @@ a different address: install the new profile, it replaces the old one.
   when you re-jailbreak after a restart. **Without a jailbreak there is no
   local mode**: a server run by TrollBox itself is stopped by iOS as soon as
   you leave the app (tested in v2.2 and again in v2.4 with the small lists:
-  "running" whenever TrollBox looked, nothing blocked while browsing). The
-  local profiles keep `ProxyPACFallbackAllowed`: until the service runs
-  again after a restart, the network keeps working (unfiltered).
+  "running" whenever TrollBox looked, nothing blocked while browsing). Like
+  every TrollBox profile, the local ones have **no direct fallback**
+  (`ProxyPACFallbackAllowed` made iOS connect directly and block nothing):
+  after a restart there is no internet until you re-jailbreak — the service
+  then starts again on its own — or switch to GitHub.
 
 **Local, StevenBlack level — built-in or latest list.** The *Download the
 latest list* switch (Maintenance section, shown only in local mode with the
@@ -223,8 +225,8 @@ CI** and embedded in the app, so they open as profiles from Files (root of
 > **Restart: only to remove.** Installing the profile takes effect right
 > away, and installing another one (other level or source) replaces it, no
 > restart either. Only **removing** the profile needs a restart of the
-> iPhone. In local mode, the jailbreak service comes back by itself once you
-> re-jailbreak after a restart.
+> iPhone. In local mode, after a restart there is no internet until you
+> re-jailbreak (the service then comes back by itself) — or switch to GitHub.
 
 ### Reclaim Memory — cleanup + Clear All
 - **Add the widget** (top of the section): the steps to put the Home Screen

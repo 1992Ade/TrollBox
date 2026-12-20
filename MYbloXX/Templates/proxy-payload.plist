@@ -19,12 +19,10 @@
     <integer>1</integer>
     <key>ProxyCaptiveLoginAllowed</key>
     <true/>
-    <!-- If the PAC can't be loaded, iOS connects DIRECT instead of cutting
-         the network. v2.4: kept for the local source only — the GitHub
-         profiles drop it (generate-mobileconfigs.py / ABMainViewController),
-         like the original MYbloXX profile. -->
-    <key>ProxyPACFallbackAllowed</key>
-    <true/>
+    <!-- No ProxyPACFallbackAllowed (v2.4), exactly like the original
+         MYbloXX profile: with it set, iOS connected directly and nothing
+         was blocked — in v2.3 everywhere, and in v2.4 with the local
+         source while the very same list blocked from GitHub. -->
     <key>ProxyPACURL</key>
     <string>REPLACED_AT_RUNTIME</string>
     <key>ProxyType</key>
