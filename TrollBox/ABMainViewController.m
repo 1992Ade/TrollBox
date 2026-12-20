@@ -1128,8 +1128,7 @@ enum { ABSecStatus = 0, ABSecMode, ABSecSource, ABSecAllow, ABSecBlock,
 }
 
 - (NSData *)buildUnsignedProfileData {
-    NSString *pacName = [self pickedPACBaseName];   // e.g. MYbloXXOriginal.pac
-    NSString *pacURL = [self pickedPACURL];
+    NSString *pacURL = [self pickedPACURL];   // e.g. …/MYbloXXOriginal.pac
 
     NSString *proxyTplPath = [self templatePath:@"proxy-payload.plist"];
     NSMutableDictionary *proxyPayload = [[NSMutableDictionary alloc]
