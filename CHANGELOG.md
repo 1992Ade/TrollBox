@@ -2,80 +2,24 @@
 
 ## v2.4
 
-### Ad Blocking — a PAC iOS can load, StevenBlack done right
-- **Why nothing was blocked in v2.3**: the PACs were 3.1 MB (Standard) and
-  5.4 MB (No temptation) — StevenBlack merged into the MYbloXX PAC, 50 to 80
-  times the original MYbloXX list (65 KB), which works fine. iOS most likely
-  couldn't load them, and with `ProxyPACFallbackAllowed` it then connected
-  direct without a word — same result with the GitHub and the local source.
-- **Two levels**, with an explanation in the app to help choosing:
-  - **MYbloXX** — the original MYbloXX "noFB" list, byte for byte
-    (Facebook/Instagram login allowed): ~2,300 domains + ~300 keyword rules
-    (`*ads*`, `*banner*`…). Catches unlisted ad servers too, but can block a
-    legitimate site whose address contains a keyword (false positives).
-  - **StevenBlack** *(recommended)* — StevenBlack's `master/hosts` **alone**,
-    in a small PAC of TrollBox's own (`MYbloXX/Templates/stevenblack-pac.js`):
-    a host is blocked when it or a parent domain is listed — no keyword
-    rules, no MYbloXX exceptions (so `ad.doubleclick.net` and
-    `googleadservices.com` are blocked, as StevenBlack wants), no DNS lookup
-    per connection. Subdomains covered by a listed parent are left out:
-    ~0.9 MB for ~49,000 entries, checked to block exactly StevenBlack's
-    ~92,000 hosts (0 differences on 275,929 URLs). Almost no false positives.
-  - "No temptation" is gone (its 5.4 MB list was the biggest).
-  - New file names, `MYbloXXOriginal.pac` / `MYbloXXStevenBlack.pac`; the
-    v2.3 refreshed lists are deleted at launch. Reinstall the profile.
-- **Refresh builds the pure StevenBlack PAC in the app** — same template and
-  rule as CI, plus your own lists. If the download fails, the built-in list
-  is used, still with your own lists.
-- **Built-in list dates** shown under each level (MYbloXX: the original's
-  date; StevenBlack: the date of the list fetched by the build).
-- **Local, StevenBlack: "Download the latest list" switch** — on: the latest
-  StevenBlack list, downloaded at install and with Refresh; off: the list
-  built into this version (no download). Switching rebuilds the local list
-  right away, no reinstall. The Maintenance section (this switch, Refresh)
-  only shows in local mode with the StevenBlack level.
-- **Jailbreak service version**: the service now reports its revision and
-  version (`/ping` → `trollbox-pacd rev=2 v=2.4.0`). TrollBox shows it, and
-  flags an outdated service (v2.3 or older doesn't know the v2.4 list names,
-  so a local profile would block nothing): status line, service row, a
-  warning before installing a local profile, and in Test the list.
-  Writing the local list now reports a failure instead of ignoring it.
-- **"Test the list"** (Profile section): fetches the PAC from the profile's
-  address (local service or GitHub), runs it with JavaScriptCore and shows
-  its size, load time and the verdict for a few hosts (doubleclick.net
-  blocked, google.com / Facebook login not blocked).
-- **GitHub URL**: profiles point at the asset by its tag,
-  `…/releases/download/latest/<file>`, instead of
-  `…/releases/latest/download/<file>` (which first looked up the release
-  flagged "Latest", then redirected).
-- **GitHub profiles have no direct fallback any more**, like the original
-  MYbloXX profile: if iOS can't load the list, it shows (no network) instead
-  of silently blocking nothing. The local profiles keep it.
-- **No restart to install** (tested on device): installing the profile takes
-  effect right away, and installing another one (other level or source)
-  replaces it. Only removing the profile needs a restart. Texts updated.
-- **Safari install loads the first time**: the small server handing the
-  profile to Safari handled one connection at a time with a blocking read;
-  Safari's speculative first connection (which sends nothing) stalled it, so
-  the page only loaded on the second try. Each connection is now handled on
-  its own with a 5 s timeout, and TrollBox holds a background task while the
-  server is up (60 s).
-- **Allowlist fixed**: MYbloXX ships its allowlist switched off
-  (`good_da_host_exact_flag=!1`) and checks it after its keyword rules, so
-  allowed domains were never actually allowed. It is now checked first, in
-  both levels.
-- **Local list still needs the jailbreak service** (iOS 15+): a server run by
-  TrollBox itself was re-tested with the small lists — iOS stops it as soon
-  as TrollBox leaves the foreground, so nothing is blocked while browsing.
-- **Screen reorganised**: Status → Filtering level → Blocklist source →
-  Allowlist / Blocklist (only shown when Local is on) → Profile →
-  Maintenance → Supervision (last). Turning supervision on or off now says
-  that the iPhone must be restarted to apply it (as in the Supervise
-  section), and the supervision status line updates right away (the wrong
-  section was being refreshed).
-- **CI**: only `main` updates the rolling `latest` release, and it is updated
-  **in place** (tag moved, assets replaced one by one) instead of deleted and
-  recreated — the PAC addresses never disappear for minutes.
+### Ad Blocking — blocks again, StevenBlack done right
+- **Why v2.3 blocked nothing**: its 3–5 MB lists were most likely too big
+  for iOS, which then connected direct without a word.
+- **Two levels**: **MYbloXX** (the original list, unchanged, 65 KB) and
+  **StevenBlack** (recommended: StevenBlack's list alone, ~0.9 MB, no
+  keyword rules so almost no false positives). The date of each built-in
+  list is shown under it. "No temptation" is gone.
+- **GitHub profiles** point straight at the file
+  (`releases/download/latest/…`) and no longer fall back to a direct
+  connection; CI updates the release in place.
+- **Local list** (jailbreak service): Refresh rebuilds the StevenBlack list
+  in the app; a switch picks the latest list or the built-in one. The
+  service reports its version and TrollBox flags it when it's outdated.
+- **Test the list**: fetches the list from the profile's address, runs it
+  and shows whether it blocks.
+- No restart needed to install a profile (only to remove it); the Safari
+  install loads the first time; the allowlist really applies; screen
+  reorganised, supervision last.
 
 ## v2.3
 
