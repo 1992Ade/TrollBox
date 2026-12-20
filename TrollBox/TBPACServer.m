@@ -31,6 +31,44 @@ const uint16_t kABLocalPACPort = 47321;
 // Tiny blocking HTTP GET to 127.0.0.1:47321. Reads until the server closes
 // the connection: the service sends headers and body in separate writes, so
 // a single recv() could return only the headers (→ false "not running").
+// v2.4: the whole body of GET <path> on the local server (Ad Blocking's
+// "Test the list"); *code = HTTP status, 0 when nothing answers.
++ (NSData *)fetchBody:(NSString *)path status:(NSInteger *)code {
+    if (code) *code = 0;
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) return nil;
+    struct timeval tv = { .tv_sec = 5, .tv_usec = 0 };
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+    int one = 1;
+    setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
+    struct sockaddr_in addr = {0};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(kABLocalPACPort);
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (connect(fd, (struct sockaddr *)&addr, sizeof(addr)) != 0) { close(fd); return nil; }
+    NSString *req = [NSString stringWithFormat:@"GET %@ HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n", path];
+    const char *r = req.UTF8String;
+    send(fd, r, strlen(r), 0);
+    NSMutableData *all = [NSMutableData data];
+    char buf[65536];
+    for (;;) {
+        ssize_t n = recv(fd, buf, sizeof(buf), 0);
+        if (n <= 0) break;
+        [all appendBytes:buf length:(NSUInteger)n];
+        if (all.length > 64u * 1024 * 1024) break;
+    }
+    close(fd);
+    NSData *sep = [@"\r\n\r\n" dataUsingEncoding:NSASCIIStringEncoding];
+    NSRange h = [all rangeOfData:sep options:0 range:NSMakeRange(0, all.length)];
+    if (h.location == NSNotFound) return nil;
+    NSString *head = [[NSString alloc] initWithData:[all subdataWithRange:NSMakeRange(0, h.location)]
+                                           encoding:NSISOLatin1StringEncoding];
+    NSArray *w = [[[head componentsSeparatedByString:@"\r\n"] firstObject] componentsSeparatedByString:@" "];
+    if (code && w.count >= 2) *code = [w[1] integerValue];
+    return [all subdataWithRange:NSMakeRange(NSMaxRange(h), all.length - NSMaxRange(h))];
+}
+
 + (NSString *)request:(NSString *)path {
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) return nil;

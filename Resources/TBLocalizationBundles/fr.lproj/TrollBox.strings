@@ -810,3 +810,21 @@ Changer la source (ou le niveau) relit une adresse différente, ce qui nécessit
 "StevenBlack list only, about 90,000 domains — recommended" = "Liste StevenBlack seule, environ 90 000 domaines — recommandé";
 "• MYbloXX: the original MYbloXX list — about 2,300 domains plus some 300 keyword rules (\"ads\", \"banner\", \"track\"…). The keywords also catch ad servers nobody listed, but can block a legitimate site whose address contains one of them (false positives). Very small.\n• StevenBlack: only the StevenBlack list — about 90,000 domains, checked and updated by its maintainers. Only what is listed is blocked (and its subdomains): no keyword rules, so almost no false positives, but a brand-new ad server gets through until it's listed. Bigger (about 1 MB). Recommended.\n\nFacebook/Instagram login works with both." = "• MYbloXX : la liste MYbloXX d'origine — environ 2 300 domaines et quelque 300 règles par mots-clés (« ads », « banner », « track »…). Les mots-clés attrapent aussi des serveurs de pub que personne n'a listés, mais peuvent bloquer un site légitime dont l'adresse contient l'un d'eux (faux positifs). Très petite.\n• StevenBlack : uniquement la liste StevenBlack — environ 90 000 domaines, vérifiés et tenus à jour par ses mainteneurs. Seul ce qui est listé est bloqué (avec ses sous-domaines) : pas de règles par mots-clés, donc presque pas de faux positifs, mais un tout nouveau serveur de pub passe tant qu'il n'est pas listé. Plus grosse (environ 1 Mo). Recommandée.\n\nLa connexion Facebook/Instagram fonctionne avec les deux.";
 "Installing the profile takes effect right away — no restart. To change the level or the source, just install the new profile: it replaces the old one, still without a restart. Only removing the profile needs a restart of the iPhone to take full effect. In local mode, the jailbreak service starts again on its own once you re-jailbreak after a restart." = "L'installation du profil prend effet immédiatement — sans redémarrage. Pour changer de niveau ou de source, installe simplement le nouveau profil : il remplace l'ancien, toujours sans redémarrage. Seule la suppression du profil demande un redémarrage de l'iPhone pour prendre pleinement effet. En mode local, le service jailbreak redémarre tout seul quand tu re-jailbreakes après un redémarrage.";
+
+/* v2.4 — Ad Blocking: built-in list dates, latest-list switch, Test the list */
+"Built-in list: %@" = "Liste intégrée : %@";
+"Off: the list built into this version (%@)." = "Désactivé : la liste intégrée à cette version (%@).";
+"Size: %@" = "Taille : %@";
+"The list doesn't run:" = "La liste ne s'exécute pas :";
+"Loaded in %.0f ms" = "Chargée en %.0f ms";
+"not blocked" = "non bloqué";
+"List in use" = "Liste utilisée";
+"The list has no FindProxyForURL function." = "La liste n'a pas de fonction FindProxyForURL.";
+"The local list now uses the StevenBlack list built into this version (%@). No need to reinstall the profile." = "La liste locale utilise maintenant la liste StevenBlack intégrée à cette version (%@). Pas besoin de réinstaller le profil.";
+"The local list uses the StevenBlack list built into this version of TrollBox, plus your own allowed / blocked domains. Nothing is downloaded. Turn the switch on to download the latest StevenBlack list instead." = "La liste locale utilise la liste StevenBlack intégrée à cette version de TrollBox, plus tes domaines autorisés / bloqués. Rien n'est téléchargé. Active l'interrupteur pour télécharger plutôt la dernière liste StevenBlack.";
+"❌ The list isn't valid text (UTF-8)." = "❌ La liste n'est pas du texte valide (UTF-8).";
+"On: StevenBlack's latest list, downloaded at install and with Refresh." = "Activé : la dernière liste de StevenBlack, téléchargée à l'installation et avec Actualiser.";
+"blocked" = "bloqué";
+"Download the latest list" = "Télécharger la dernière liste";
+"Test the list" = "Tester la liste";
+"❌ The list can't be fetched (HTTP %ld%@). iOS then connects directly: nothing is blocked." = "❌ Impossible de récupérer la liste (HTTP %ld%@). iOS se connecte alors en direct : rien n'est bloqué.";

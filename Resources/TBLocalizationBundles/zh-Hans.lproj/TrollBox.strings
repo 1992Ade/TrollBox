@@ -772,3 +772,21 @@
 "Installing the profile takes effect right away — no restart. To change the level or the source, just install the new profile: it replaces the old one, still without a restart. Only removing the profile needs a restart of the iPhone to take full effect. In local mode, the jailbreak service starts again on its own once you re-jailbreak after a restart." = "安装描述文件后立即生效——无需重启。要更改级别或来源，直接安装新的描述文件即可：它会替换旧的，同样无需重启。只有移除描述文件需要重启 iPhone 才能完全生效。在本地模式下，重启后重新越狱时越狱服务会自动重新启动。";
 "Supervision spoofed. Restart the device to apply it (a respring isn't enough)." = "已伪装监管。请重启设备以生效（仅注销重启 SpringBoard 不够）。";
 "Spoof removed. Restart the device to apply it (a respring isn't enough)." = "已移除伪装。请重启设备以生效（仅注销重启 SpringBoard 不够）。";
+
+/* v2.4 — Ad Blocking: built-in list dates, latest-list switch, Test the list */
+"Built-in list: %@" = "内置列表：%@";
+"Off: the list built into this version (%@)." = "关：此版本内置的列表（%@）。";
+"Size: %@" = "大小：%@";
+"The list doesn't run:" = "列表无法运行：";
+"Loaded in %.0f ms" = "加载用时 %.0f 毫秒";
+"not blocked" = "未拦截";
+"List in use" = "使用中的列表";
+"The list has no FindProxyForURL function." = "列表缺少 FindProxyForURL 函数。";
+"The local list now uses the StevenBlack list built into this version (%@). No need to reinstall the profile." = "本地列表现在使用此版本内置的 StevenBlack 列表（%@）。无需重新安装描述文件。";
+"The local list uses the StevenBlack list built into this version of TrollBox, plus your own allowed / blocked domains. Nothing is downloaded. Turn the switch on to download the latest StevenBlack list instead." = "本地列表使用此版本 TrollBox 内置的 StevenBlack 列表，加上你自己的允许 / 拦截域名。不下载任何内容。打开开关即可改为下载最新的 StevenBlack 列表。";
+"❌ The list isn't valid text (UTF-8)." = "❌ 列表不是有效的文本（UTF-8）。";
+"On: StevenBlack's latest list, downloaded at install and with Refresh." = "开：StevenBlack 的最新列表，在安装时和点“刷新”时下载。";
+"blocked" = "已拦截";
+"Download the latest list" = "下载最新列表";
+"Test the list" = "测试列表";
+"❌ The list can't be fetched (HTTP %ld%@). iOS then connects directly: nothing is blocked." = "❌ 无法获取列表（HTTP %ld%@）。iOS 随后会直接连接：什么都不会被拦截。";

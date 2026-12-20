@@ -27,6 +27,17 @@
 - **Refresh builds the pure StevenBlack PAC in the app** — same template and
   rule as CI, plus your own lists. If the download fails, the built-in list
   is used, still with your own lists.
+- **Built-in list dates** shown under each level (MYbloXX: the original's
+  date; StevenBlack: the date of the list fetched by the build).
+- **Local, StevenBlack: "Download the latest list" switch** — on: the latest
+  StevenBlack list, downloaded at install and with Refresh; off: the list
+  built into this version (no download). Switching rebuilds the local list
+  right away, no reinstall. The Maintenance section (this switch, Refresh)
+  only shows in local mode with the StevenBlack level.
+- **"Test the list"** (Profile section): fetches the PAC from the profile's
+  address (local service or GitHub), runs it with JavaScriptCore and shows
+  its size, load time and the verdict for a few hosts (doubleclick.net
+  blocked, google.com / Facebook login not blocked).
 - **GitHub URL**: profiles point at the asset by its tag,
   `…/releases/download/latest/<file>`, instead of
   `…/releases/latest/download/<file>` (which first looked up the release

@@ -21,6 +21,9 @@ extern const uint16_t kABLocalPACPort;   // 47321 — keep in sync with generate
 
 @interface TBPACServer : NSObject
 
+// v2.4: body of GET <path> on 127.0.0.1:47321 (nil if nothing answers);
+// *code = HTTP status. Blocking — call off the main thread.
++ (NSData *)fetchBody:(NSString *)path status:(NSInteger *)code;
 // YES when the jailbreak service (trollbox-pacd) answers /ping.
 + (BOOL)isServiceRunning;
 

@@ -1,4 +1,5 @@
 #import "ABMainViewController.h"
+#import <JavaScriptCore/JavaScriptCore.h>
 #import "TBSupervisionManager.h"
 #import "TBProcessUtils.h"
 #import "TBLocalHTTPServer.h"
@@ -29,6 +30,9 @@ static NSString * const kABModeKey          = @"TBABStrengthMode";
 static NSString * const kABAllowListKey     = @"TBABUserAllowList";
 static NSString * const kABBlockListKey     = @"TBABUserBlockList";
 static NSString * const kABLastRefreshDate  = @"TBABLastStevenBlackRefresh";
+// v2.4: local + StevenBlack — YES = download the latest StevenBlack list (at
+// install and with Refresh), NO = use the list built into this version.
+static NSString * const kABUseLatestListKey = @"TBABUseLatestStevenBlack";
 
 // Strength modes.
 typedef NS_ENUM(NSInteger, ABStrengthMode) {
@@ -172,17 +176,67 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
     return d.length ? d : @"?";
 }
 
-// The date the list actually in use was built: the last StevenBlack refresh
-// if there was one, otherwise the bundled list's build date.
+// v2.4: date of the list inside a bundled PAC, read from its header —
+//   MYbloXX:     "// Last Updated: 04/04/21 - 02:56 CST" (MM/dd/yy)
+//   StevenBlack: "// List: StevenBlack/hosts master/hosts, 18 December 2026 …"
+// Falls back to the app's build date.
+- (NSString *)bundledDateForMode:(ABStrengthMode)mode {
+    NSString *name = (mode == ABModeStevenBlack) ? @"MYbloXXStevenBlack.pac" : @"MYbloXXOriginal.pac";
+    NSString *p = [[TBPACServer bundledPACDirectory] stringByAppendingPathComponent:name];
+    NSFileHandle *fh = [NSFileHandle fileHandleForReadingAtPath:p];
+    NSData *head = [fh readDataOfLength:800];
+    [fh closeFile];
+    // Latin-1 never fails on a cut UTF-8 sequence; the dates are ASCII.
+    NSString *txt = head ? [[NSString alloc] initWithData:head encoding:NSISOLatin1StringEncoding] : nil;
+    NSString *marker = (mode == ABModeStevenBlack) ? @"master/hosts, " : @"Last Updated: ";
+    NSRange r = txt ? [txt rangeOfString:marker] : NSMakeRange(NSNotFound, 0);
+    if (r.location != NSNotFound) {
+        NSString *rest = [txt substringFromIndex:NSMaxRange(r)];
+        NSDateFormatter *in = [[NSDateFormatter alloc] init];
+        in.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+        NSString *raw = nil;
+        if (mode == ABModeStevenBlack) {
+            NSArray *w = [rest componentsSeparatedByString:@" "];      // 18 December 2026 …
+            if (w.count >= 3) raw = [NSString stringWithFormat:@"%@ %@ %@", w[0], w[1], w[2]];
+            in.dateFormat = @"d MMMM yyyy";
+        } else {
+            raw = rest.length >= 8 ? [rest substringToIndex:8] : nil;    // 04/04/21
+            in.dateFormat = @"MM/dd/yy";
+        }
+        NSDate *d = raw ? [in dateFromString:raw] : nil;
+        if (d) {
+            NSDateFormatter *out = [[NSDateFormatter alloc] init];
+            out.dateStyle = NSDateFormatterMediumStyle;
+            out.timeStyle = NSDateFormatterNoStyle;
+            return [out stringFromDate:d];
+        }
+    }
+    return [self bundledListDate];
+}
+
+- (BOOL)usesLatestList {
+    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+    return [d objectForKey:kABUseLatestListKey] ? [d boolForKey:kABUseLatestListKey] : YES;
+}
+
+// The Maintenance section (refresh) only makes sense for the local
+// StevenBlack list: GitHub lists are rebuilt by each release, and the
+// original MYbloXX list never changes.
+- (BOOL)showsMaintenance {
+    return [self isLocalSource] && [self currentMode] == ABModeStevenBlack;
+}
+
+// The date of the list actually in use: the last StevenBlack refresh in
+// local mode with "latest list" on, otherwise the built-in list's date.
 - (NSString *)effectiveListDate {
     NSDate *last = [[NSUserDefaults standardUserDefaults] objectForKey:kABLastRefreshDate];
-    if (last) {
+    if (last && [self showsMaintenance] && [self usesLatestList]) {
         NSDateFormatter *fmt = [[NSDateFormatter alloc] init];
         fmt.dateStyle = NSDateFormatterMediumStyle;
         fmt.timeStyle = NSDateFormatterNoStyle;
         return [fmt stringFromDate:last];
     }
-    return [self bundledListDate];
+    return [self bundledDateForMode:[self currentMode]];
 }
 
 - (UISwitch *)switchOn:(BOOL)on {
@@ -216,14 +270,15 @@ enum { ABSecStatus = 0, ABSecMode, ABSecSource, ABSecAllow, ABSecBlock,
         case ABSecBlock:     return [self isLocalSource] ? self.blockList.count + 1 : 0;   // +1 "Add"
         case ABSecSource:    return 2;                          // Local toggle + jailbreak service
         case ABSecSupervise: return 2;
-        case ABSecProfile:   return 2;
-        case ABSecMaint:     return 3;
+        case ABSecProfile:   return 3;   // Install, Remove, Test the list
+        case ABSecMaint:     return ![self showsMaintenance] ? 0 : ([self usesLatestList] ? 3 : 2);
     }
     return 0;
 }
 
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {
     if ((s == ABSecAllow || s == ABSecBlock) && ![self isLocalSource]) return nil;
+    if (s == ABSecMaint && ![self showsMaintenance]) return nil;
     switch (s) {
         case ABSecMode:      return TBL(@"Filtering level");
         case ABSecAllow:     return TBL(@"Allowlist (local)");
@@ -238,6 +293,7 @@ enum { ABSecStatus = 0, ABSecMode, ABSecSource, ABSecAllow, ABSecBlock,
 
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
     if ((s == ABSecAllow || s == ABSecBlock) && ![self isLocalSource]) return nil;
+    if (s == ABSecMaint && ![self showsMaintenance]) return nil;
     if (s == ABSecStatus) {
         return TBL(@"Blocks ads, trackers, crypto-miners and anti-revoke endpoints system-wide with a Global HTTP Proxy profile (MYbloXX mechanism) using the MYbloXX or the StevenBlack list. The filtering decision is made on the iPhone: no MITM, no HTTPS decryption, no third-party server sees which sites you visit. Facebook/Instagram login always works. Apps that ignore the system proxy are not filtered.");
     }
@@ -260,6 +316,9 @@ enum { ABSecStatus = 0, ABSecMode, ABSecSource, ABSecAllow, ABSecBlock,
         return TBL(@"Installing the profile takes effect right away — no restart. To change the level or the source, just install the new profile: it replaces the old one, still without a restart. Only removing the profile needs a restart of the iPhone to take full effect. In local mode, the jailbreak service starts again on its own once you re-jailbreak after a restart.");
     }
     if (s == ABSecMaint) {
+        if (![self usesLatestList]) {
+            return TBL(@"The local list uses the StevenBlack list built into this version of TrollBox, plus your own allowed / blocked domains. Nothing is downloaded. Turn the switch on to download the latest StevenBlack list instead.");
+        }
         return TBL(@"Refresh is manual: it downloads the latest StevenBlack list and rebuilds the local list, used right away in local mode. Installing the profile also tries a refresh first. A refresh every week or two keeps the list fresh; even months-old lists still block the vast majority. If the download fails, the last list stays in use.");
     }
     return nil;
@@ -292,12 +351,16 @@ enum { ABSecStatus = 0, ABSecMode, ABSecSource, ABSecAllow, ABSecBlock,
         ABStrengthMode mode = [self currentMode];
         if (ip.row == ABModeMYbloXX) {
             cell.textLabel.text = @"MYbloXX";
-            cell.detailTextLabel.text = TBL(@"Original MYbloXX list, Facebook/Instagram login allowed");
+            cell.detailTextLabel.text = [NSString stringWithFormat:@"%@\n%@",
+                TBL(@"Original MYbloXX list, Facebook/Instagram login allowed"),
+                TBLF(@"Built-in list: %@", [self bundledDateForMode:ABModeMYbloXX])];
             cell.accessoryType = (mode == ABModeMYbloXX)
                 ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
         } else {
             cell.textLabel.text = @"StevenBlack";
-            cell.detailTextLabel.text = TBL(@"StevenBlack list only, about 90,000 domains — recommended");
+            cell.detailTextLabel.text = [NSString stringWithFormat:@"%@\n%@",
+                TBL(@"StevenBlack list only, about 90,000 domains — recommended"),
+                TBLF(@"Built-in list: %@", [self bundledDateForMode:ABModeStevenBlack])];
             cell.accessoryType = (mode == ABModeStevenBlack)
                 ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
         }
@@ -363,16 +426,26 @@ enum { ABSecStatus = 0, ABSecMode, ABSecSource, ABSecAllow, ABSecBlock,
         if (ip.row == 0) {
             cell.textLabel.text = TBL(@"Install profile");
             cell.textLabel.textColor = [UIColor systemBlueColor];
-        } else {
+        } else if (ip.row == 1) {
             cell.textLabel.text = TBL(@"Remove profile");
             cell.textLabel.textColor = [UIColor systemOrangeColor];
+        } else {
+            cell.textLabel.text = TBL(@"Test the list");
+            cell.textLabel.textColor = [UIColor systemBlueColor];
         }
         cell.textLabel.textAlignment = NSTextAlignmentCenter;
 
     } else {
         if (ip.row == 0) {
-            cell.textLabel.text = TBL(@"Built-in list");
-            cell.detailTextLabel.text = [self bundledListDate];
+            // v2.4: built-in list of this build, or the latest StevenBlack list.
+            cell.textLabel.text = TBL(@"Download the latest list");
+            cell.detailTextLabel.text = [self usesLatestList]
+                ? TBL(@"On: StevenBlack's latest list, downloaded at install and with Refresh.")
+                : TBLF(@"Off: the list built into this version (%@).", [self bundledDateForMode:ABModeStevenBlack]);
+            UISwitch *sw = [self switchOn:[self usesLatestList]];
+            [sw addTarget:self action:@selector(didToggleLatestList:)
+                forControlEvents:UIControlEventValueChanged];
+            cell.accessoryView = sw;
             cell.selectionStyle = UITableViewCellSelectionStyleNone;
         } else if (ip.row == 1) {
             NSDate *last = [[NSUserDefaults standardUserDefaults] objectForKey:kABLastRefreshDate];
@@ -384,6 +457,10 @@ enum { ABSecStatus = 0, ABSecMode, ABSecSource, ABSecAllow, ABSecBlock,
                 cell.detailTextLabel.text = [fmt stringFromDate:last];
             } else {
                 cell.detailTextLabel.text = TBL(@"never (built-in list in use)");
+            }
+            if (![self usesLatestList]) {
+                cell.textLabel.text = TBL(@"List in use");
+                cell.detailTextLabel.text = TBLF(@"Built-in list: %@", [self bundledDateForMode:ABModeStevenBlack]);
             }
             cell.selectionStyle = UITableViewCellSelectionStyleNone;
         } else {
@@ -407,6 +484,8 @@ enum { ABSecStatus = 0, ABSecMode, ABSecSource, ABSecAllow, ABSecBlock,
         [self doInstallProfile];
     } else if (ip.section == ABSecProfile && ip.row == 1) {
         [self doRemoveProfile];
+    } else if (ip.section == ABSecProfile && ip.row == 2) {
+        [self doTestList];
     } else if (ip.section == ABSecMaint && ip.row == 2) {
         [self doRefreshStevenBlackThen:nil];
     } else if (ip.section == ABSecSource && ip.row == 1) {
@@ -460,10 +539,7 @@ enum { ABSecStatus = 0, ABSecMode, ABSecSource, ABSecAllow, ABSecBlock,
     if (mode == [self currentMode]) return;
     [[NSUserDefaults standardUserDefaults] setInteger:mode forKey:kABModeKey];
     [[NSUserDefaults standardUserDefaults] synchronize];
-    [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:ABSecMode]
-                  withRowAnimation:UITableViewRowAnimationAutomatic];
-    [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:ABSecStatus]
-                  withRowAnimation:UITableViewRowAnimationNone];
+    [self.tableView reloadData];   // Maintenance shows for StevenBlack only
     if ([self isProfileInstalled]) {
         [self alert:TBL(@"Re-install the profile")
             message:TBL(@"The level changed, so the profile now points at a different list. Tap Install profile to apply it.")];
@@ -577,6 +653,25 @@ enum { ABSecStatus = 0, ABSecMode, ABSecSource, ABSecAllow, ABSecBlock,
     if ([self isProfileInstalled]) {
         [self alert:TBL(@"Re-install the profile")
             message:TBL(@"The installed profile still points to the previous source. Tap Install profile to switch.")];
+    }
+}
+
+// v2.4: built-in list ↔ latest StevenBlack list (local, StevenBlack level).
+// The local profile's address doesn't change — the service serves the
+// rebuilt list right away, no reinstall.
+- (void)didToggleLatestList:(UISwitch *)sw {
+    [[NSUserDefaults standardUserDefaults] setBool:sw.on forKey:kABUseLatestListKey];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+    [self.tableView reloadData];
+    if (sw.on) {
+        [self doRefreshStevenBlackThen:nil];
+        return;
+    }
+    BOOL ok = [self writeBuiltInStevenBlackList];
+    if (ok) {
+        [self alert:TBL(@"Built-in list")
+            message:TBLF(@"The local list now uses the StevenBlack list built into this version (%@). No need to reinstall the profile.",
+                         [self bundledDateForMode:ABModeStevenBlack])];
     }
 }
 
@@ -935,11 +1030,106 @@ enum { ABSecStatus = 0, ABSecMode, ABSecSource, ABSecAllow, ABSecBlock,
     return [self buildUnsignedProfileData];
 }
 
-- (NSData *)buildUnsignedProfileData {
-    NSString *pacName = [self pickedPACBaseName];   // e.g. MYbloXXOriginal.pac
-    NSString *pacURL = [self isLocalSource]
+// The address the profile of the current level + source points at.
+- (NSString *)pickedPACURL {
+    NSString *pacName = [self pickedPACBaseName];
+    return [self isLocalSource]
         ? [NSString stringWithFormat:@"http://127.0.0.1:%u/%@", kABLocalPACPort, pacName]
         : [NSString stringWithFormat:kABReleaseDownloadFormat, pacName];
+}
+
+// v2.4 — "Test the list": fetch the PAC from the profile's address (as iOS
+// does), then run it with JavaScriptCore and ask it about a few hosts. Tells
+// apart "the list can't be fetched", "the list doesn't run" and "the list
+// doesn't block" without guessing.
+- (void)doTestList {
+    NSString *urlStr = [self pickedPACURL];
+    UIAlertController *progress = [UIAlertController alertControllerWithTitle:TBL(@"Test the list")
+                                                                      message:urlStr
+                                                               preferredStyle:UIAlertControllerStyleAlert];
+    [self presentViewController:progress animated:YES completion:nil];
+    if ([self isLocalSource]) {
+        // Straight to the local service over a socket (no App Transport
+        // Security, no proxy in the way).
+        NSString *path = [@"/" stringByAppendingString:[self pickedPACBaseName]];
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            NSInteger code = 0;
+            NSData *data = [TBPACServer fetchBody:path status:&code];
+            NSString *report = [self testReportForPAC:data code:code error:nil url:urlStr];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [progress dismissViewControllerAnimated:YES completion:^{
+                    [self alert:TBL(@"Test the list") message:report];
+                }];
+            });
+        });
+        return;
+    }
+    NSURLSessionConfiguration *cfg = [NSURLSessionConfiguration ephemeralSessionConfiguration];
+    cfg.timeoutIntervalForRequest = 15;
+    cfg.connectionProxyDictionary = @{};   // fetch it directly, not through the proxy being tested
+    [[[NSURLSession sessionWithConfiguration:cfg] dataTaskWithURL:[NSURL URLWithString:urlStr]
+        completionHandler:^(NSData *data, NSURLResponse *resp, NSError *error) {
+        NSInteger code = [resp isKindOfClass:[NSHTTPURLResponse class]] ? ((NSHTTPURLResponse *)resp).statusCode : 0;
+        NSString *report = [self testReportForPAC:data code:code error:error url:urlStr];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [progress dismissViewControllerAnimated:YES completion:^{
+                [self alert:TBL(@"Test the list") message:report];
+            }];
+        });
+    }] resume];
+}
+
+- (NSString *)testReportForPAC:(NSData *)data code:(NSInteger)code error:(NSError *)error url:(NSString *)url {
+    NSMutableString *r = [NSMutableString stringWithFormat:@"%@\n\n", url];
+    if (error || code != 200 || data.length == 0) {
+        [r appendFormat:TBL(@"❌ The list can't be fetched (HTTP %ld%@). iOS then connects directly: nothing is blocked."),
+            (long)code, error ? [@", " stringByAppendingString:error.localizedDescription] : @""];
+        return r;
+    }
+    [r appendFormat:TBL(@"Size: %@"), [NSByteCountFormatter stringFromByteCount:(long long)data.length
+                                                                      countStyle:NSByteCountFormatterCountStyleFile]];
+    NSString *src = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+    if (!src) { [r appendString:@"\n"]; [r appendString:TBL(@"❌ The list isn't valid text (UTF-8).")]; return r; }
+    NSString *first = [[src componentsSeparatedByString:@"\n"] firstObject];
+    if (first.length > 70) first = [[first substringToIndex:70] stringByAppendingString:@"…"];
+    [r appendFormat:@"\n%@", first];
+
+    JSContext *js = [[JSContext alloc] init];
+    __block NSString *jsError = nil;
+    js.exceptionHandler = ^(JSContext *c, JSValue *e) { jsError = [e toString]; };
+    // The standard PAC helpers MYbloXX's list may call (DNS answers faked).
+    [js evaluateScript:
+        @"function shExpMatch(s,p){return new RegExp('^'+p.replace(/[.+^${}()|[\\]\\\\]/g,'\\\\$&').replace(/\\*/g,'.*').replace(/\\?/g,'.')+'$').test(s);}"
+        @"function isPlainHostName(h){return h.indexOf('.')<0;}"
+        @"function dnsDomainIs(h,d){return h.length>=d.length&&h.substring(h.length-d.length)==d;}"
+        @"function localHostOrDomainIs(h,d){return h==d||d.indexOf(h+'.')==0;}"
+        @"function isResolvable(h){return true;} function dnsResolve(h){return '93.184.216.34';}"
+        @"function isInNet(){return false;} function myIpAddress(){return '192.168.1.2';}"
+        @"function dnsDomainLevels(h){return h.split('.').length-1;} function alert(){}"
+        @"function weekdayRange(){return true;} function dateRange(){return true;} function timeRange(){return true;}"];
+    NSDate *t0 = [NSDate date];
+    [js evaluateScript:src];
+    NSTimeInterval loadMs = -[t0 timeIntervalSinceNow] * 1000.0;
+    if (jsError) { [r appendFormat:@"\n❌ %@ %@", TBL(@"The list doesn't run:"), jsError]; return r; }
+    JSValue *fn = js[@"FindProxyForURL"];
+    if (fn.isUndefined) { [r appendFormat:@"\n❌ %@", TBL(@"The list has no FindProxyForURL function.")]; return r; }
+    [r appendFormat:@"\n%@", TBLF(@"Loaded in %.0f ms", loadMs)];
+    for (NSArray *t in @[ @[@"doubleclick.net", @YES], @[@"googleads.g.doubleclick.net", @YES],
+                          @[@"www.google.com", @NO], @[@"graph.facebook.com", @NO] ]) {
+        NSString *host = t[0];
+        NSString *res = [[fn callWithArguments:@[ [NSString stringWithFormat:@"https://%@/", host], host ]] toString];
+        BOOL blocked = res.length && ![res isEqualToString:@"DIRECT"];
+        BOOL good = blocked == [t[1] boolValue];
+        [r appendFormat:@"\n%@ %@ → %@", good ? @"✅" : @"❌", host,
+            blocked ? TBL(@"blocked") : TBL(@"not blocked")];
+    }
+    if (jsError) [r appendFormat:@"\n❌ %@", jsError];
+    return r;
+}
+
+- (NSData *)buildUnsignedProfileData {
+    NSString *pacName = [self pickedPACBaseName];   // e.g. MYbloXXOriginal.pac
+    NSString *pacURL = [self pickedPACURL];
 
     NSString *proxyTplPath = [self templatePath:@"proxy-payload.plist"];
     NSMutableDictionary *proxyPayload = [[NSMutableDictionary alloc]
@@ -1183,6 +1373,12 @@ enum { ABSecStatus = 0, ABSecMode, ABSecSource, ABSecAllow, ABSecBlock,
             message:TBL(@"The MYbloXX level uses the original MYbloXX list, which doesn't change. Your allowed / blocked domains were applied. Choose the StevenBlack level to download StevenBlack.")];
         return;
     }
+    // v2.4: "Download the latest list" off → the built-in StevenBlack list.
+    if (![self usesLatestList]) {
+        BOOL ok = [self writeBuiltInStevenBlackList];
+        if (done) done(ok);
+        return;
+    }
     UIAlertController *progress = [UIAlertController
         alertControllerWithTitle:TBL(@"Refreshing")
                          message:TBL(@"Downloading StevenBlack hosts…")
@@ -1323,6 +1519,18 @@ static NSSet<NSString *> *ABCleanHosts(id<NSFastEnumeration> raw) {
     pac = [pac stringByReplacingOccurrencesOfString:@"__TB_COUNT__"
             withString:[NSString stringWithFormat:@"%lu", (unsigned long)keep.count]];
     return pac;
+}
+
+// Rebuilds the local StevenBlack list from the built-in one (+ user lists).
+// If this build has no built-in StevenBlack list (CI couldn't fetch it),
+// the refreshed file is removed so the service serves its own copy.
+- (BOOL)writeBuiltInStevenBlackList {
+    NSSet *hosts = [self bundledStevenBlackHosts];
+    if (hosts.count == 0) {
+        [[NSFileManager defaultManager] removeItemAtPath:ABSandboxPACPath(@"MYbloXXStevenBlack.pac") error:nil];
+        return YES;
+    }
+    return [self writeLocalPACWithFreshDomains:hosts];
 }
 
 // The StevenBlack hosts inside the bundled pure PAC (its TB_BLOCK string),

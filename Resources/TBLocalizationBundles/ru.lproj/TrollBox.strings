@@ -772,3 +772,21 @@
 "Installing the profile takes effect right away — no restart. To change the level or the source, just install the new profile: it replaces the old one, still without a restart. Only removing the profile needs a restart of the iPhone to take full effect. In local mode, the jailbreak service starts again on its own once you re-jailbreak after a restart." = "Установка профиля действует сразу — без перезагрузки. Чтобы сменить уровень или источник, просто установите новый профиль: он заменит старый, тоже без перезагрузки. Только удаление профиля требует перезагрузки iPhone, чтобы полностью вступить в силу. В локальном режиме служба джейлбрейка запускается сама, когда вы снова выполняете джейлбрейк после перезагрузки.";
 "Supervision spoofed. Restart the device to apply it (a respring isn't enough)." = "Супервизия подделана. Перезагрузите устройство, чтобы применить (respring недостаточно).";
 "Spoof removed. Restart the device to apply it (a respring isn't enough)." = "Подделка снята. Перезагрузите устройство, чтобы применить (respring недостаточно).";
+
+/* v2.4 — Ad Blocking: built-in list dates, latest-list switch, Test the list */
+"Built-in list: %@" = "Встроенный список: %@";
+"Off: the list built into this version (%@)." = "Выкл: список, встроенный в эту версию (%@).";
+"Size: %@" = "Размер: %@";
+"The list doesn't run:" = "Список не выполняется:";
+"Loaded in %.0f ms" = "Загружен за %.0f мс";
+"not blocked" = "не заблокирован";
+"List in use" = "Используемый список";
+"The list has no FindProxyForURL function." = "В списке нет функции FindProxyForURL.";
+"The local list now uses the StevenBlack list built into this version (%@). No need to reinstall the profile." = "Локальный список теперь использует список StevenBlack, встроенный в эту версию (%@). Переустанавливать профиль не нужно.";
+"The local list uses the StevenBlack list built into this version of TrollBox, plus your own allowed / blocked domains. Nothing is downloaded. Turn the switch on to download the latest StevenBlack list instead." = "Локальный список использует список StevenBlack, встроенный в эту версию TrollBox, плюс ваши разрешённые / заблокированные домены. Ничего не загружается. Включите переключатель, чтобы вместо этого загрузить свежий список StevenBlack.";
+"❌ The list isn't valid text (UTF-8)." = "❌ Список — не корректный текст (UTF-8).";
+"On: StevenBlack's latest list, downloaded at install and with Refresh." = "Вкл: свежий список StevenBlack, загружается при установке и кнопкой «Обновить».";
+"blocked" = "заблокирован";
+"Download the latest list" = "Загружать свежий список";
+"Test the list" = "Проверить список";
+"❌ The list can't be fetched (HTTP %ld%@). iOS then connects directly: nothing is blocked." = "❌ Не удаётся получить список (HTTP %ld%@). Тогда iOS подключается напрямую: ничего не блокируется.";

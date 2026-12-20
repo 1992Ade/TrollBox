@@ -188,11 +188,20 @@ a different address: install the new profile, it replaces the old one.
   local profiles keep `ProxyPACFallbackAllowed`: until the service runs
   again after a restart, the network keeps working (unfiltered).
 
-**Refresh** (local, StevenBlack level) is **manual**: it downloads
-StevenBlack's `master/hosts` and rebuilds the same pure StevenBlack PAC as
-CI — same template, same rule — plus your own lists. If the download fails,
-the built-in list is used, still with your own lists. The MYbloXX level has
-nothing to download.
+**Local, StevenBlack level — built-in or latest list.** The *Download the
+latest list* switch (Maintenance section, shown only in local mode with the
+StevenBlack level) picks the list: **on**, StevenBlack's latest
+`master/hosts`, downloaded at install and with **Refresh** (manual); **off**,
+the list built into this version of TrollBox. Either way TrollBox builds the
+same pure StevenBlack PAC as CI — same template, same rule — plus your own
+lists, and the service serves it right away (no reinstall). If a download
+fails, the built-in list is used. The MYbloXX level has nothing to download.
+The date of each built-in list is shown under the level.
+
+**Test the list** (Profile section) fetches the PAC from the profile's
+address — the local service or GitHub — runs it with JavaScriptCore and shows
+its size, load time and the verdict for a few hosts: the quickest way to
+tell "the list can't be fetched" from "the list doesn't block".
 
 **Facebook/Instagram login always works**: `graph.facebook.com` and
 `graph.instagram.com` are allowed in both levels.

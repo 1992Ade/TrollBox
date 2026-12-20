@@ -15,7 +15,7 @@ APPLICATION_NAME = TrollBox
 # for shared cells on AppRepack's Settings-style UI) are linked here.
 # ============================================================================
 TrollBox_FILES = $(wildcard TrollBox/*.m)
-TrollBox_FRAMEWORKS = UIKit CoreGraphics QuartzCore Photos CoreLocation IOKit SystemConfiguration CoreServices Security MapKit CoreImage
+TrollBox_FRAMEWORKS = UIKit CoreGraphics QuartzCore Photos CoreLocation IOKit SystemConfiguration CoreServices Security MapKit CoreImage JavaScriptCore
 TrollBox_PRIVATE_FRAMEWORKS = StoreKitUI Preferences StoreServices
 TrollBox_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -Wno-unguarded-availability-new -Wno-arc-performSelector-leaks
 TrollBox_CODESIGN_FLAGS = -Sentitlements.plist
