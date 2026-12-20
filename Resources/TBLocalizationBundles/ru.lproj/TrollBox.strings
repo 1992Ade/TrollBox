@@ -791,3 +791,12 @@
 "Test the list" = "Проверить список";
 "❌ The list can't be fetched (HTTP %ld%@). iOS then connects directly: nothing is blocked." = "❌ Не удаётся получить список (HTTP %ld%@). Тогда iOS подключается напрямую: ничего не блокируется.";
 "Files the service looks for:" = "Файлы, которые ищет служба:";
+/* v2.4 — jailbreak service version */
+"⚠️ Jailbreak service %@ — outdated, reinstall it." = "⚠️ Служба джейлбрейка %@ — устарела, переустановите её.";
+"✅ Installed and running (%@)." = "✅ Установлена и работает (%@).";
+"v2.3 or older" = "v2.3 или старше";
+"⚠️ The jailbreak service is outdated: it doesn't know this version's lists, so nothing may be blocked. Reinstall it below." = "⚠️ Служба джейлбрейка устарела: она не знает списков этой версии, поэтому может ничего не блокировать. Переустановите её ниже.";
+"Jailbreak service outdated" = "Служба джейлбрейка устарела";
+"⚠️ Outdated (%@) — tap to install the version of this TrollBox." = "⚠️ Устарела (%@) — нажмите, чтобы установить службу этого TrollBox.";
+"Jailbreak service %@" = "Служба джейлбрейка %@";
+"The installed jailbreak service is older than this TrollBox and doesn't know its lists: the local profile would block nothing. Install the service of this version first." = "Установленная служба джейлбрейка старше этого TrollBox и не знает его списков: локальный профиль ничего не заблокирует. Сначала установите службу этой версии.";

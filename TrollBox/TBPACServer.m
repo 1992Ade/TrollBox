@@ -69,6 +69,25 @@ const uint16_t kABLocalPACPort = 47321;
     return [all subdataWithRange:NSMakeRange(NSMaxRange(h), all.length - NSMaxRange(h))];
 }
 
+const NSInteger kTBPACServiceRequiredRev = 2;   // keep in sync with TB_PACD_REV (trollbox-pacd.c)
+
++ (NSInteger)serviceRevision {
+    NSString *resp = [self request:@"/ping"];
+    if (![resp containsString:@"200"] || ![resp containsString:@"trollbox-pacd"]) return 0;
+    NSRange r = [resp rangeOfString:@"rev="];
+    if (r.location == NSNotFound) return 1;
+    return MAX(1, [[resp substringFromIndex:NSMaxRange(r)] integerValue]);
+}
+
++ (NSString *)serviceVersion {
+    NSString *resp = [self request:@"/ping"];
+    NSRange r = [resp rangeOfString:@" v="];
+    if (r.location == NSNotFound) return nil;
+    NSString *v = [resp substringFromIndex:NSMaxRange(r)];
+    NSRange end = [v rangeOfCharacterFromSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    return end.location == NSNotFound ? v : [v substringToIndex:end.location];
+}
+
 + (NSString *)request:(NSString *)path {
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) return nil;

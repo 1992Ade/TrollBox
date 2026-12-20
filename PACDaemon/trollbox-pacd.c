@@ -39,6 +39,17 @@
 #define PORT 47321   // keep in sync with kABLocalPACPort / generate-mobileconfigs.py
 #define UPDATED_DIR "/var/mobile/Documents/AdBlockPACs"
 
+// v2.4: /ping answers "trollbox-pacd rev=<REV> v=<version>" (it used to be
+// just "trollbox-pacd", which TrollBox now reads as revision 1).
+// Bump TB_PACD_REV whenever TrollBox needs a newer service — new list names
+// or format — and kTBPACServiceRequiredRev in TBPACServer.m with it.
+//   1 = v2.3 (MYbloXX.pac / MYbloXXMax.pac)
+//   2 = v2.4 (MYbloXXOriginal.pac / MYbloXXStevenBlack.pac)
+#define TB_PACD_REV 2
+#ifndef TB_PACD_VERSION
+#define TB_PACD_VERSION "dev"   // build-debs.sh passes the app's version
+#endif
+
 static char g_shipped_dir[PATH_MAX];
 
 static void send_all(int fd, const char *p, size_t len) {
@@ -112,7 +123,9 @@ static void *handle(void *arg) {
     if (end) *end = 0;
 
     if (strcmp(path, "/ping") == 0) {
-        respond(c, "200 OK", "text/plain", "trollbox-pacd", 13);
+        char pong[96];
+        int pl = snprintf(pong, sizeof(pong), "trollbox-pacd rev=%d v=%s", TB_PACD_REV, TB_PACD_VERSION);
+        respond(c, "200 OK", "text/plain", pong, (size_t)pl);
     } else if (strcmp(path, "/quit") == 0) {
         // TrollBox stops its own temporary server with /quit; the service
         // is managed by launchd (uninstall the package to stop it).

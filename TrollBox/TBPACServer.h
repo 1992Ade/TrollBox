@@ -24,6 +24,14 @@ extern const uint16_t kABLocalPACPort;   // 47321 — keep in sync with generate
 // v2.4: body of GET <path> on 127.0.0.1:47321 (nil if nothing answers);
 // *code = HTTP status. Blocking — call off the main thread.
 + (NSData *)fetchBody:(NSString *)path status:(NSInteger *)code;
+// v2.4: revision of the running jailbreak service — 0 = not running,
+// 1 = v2.3 or older (no revision in its /ping), else the number it reports.
+// TrollBox needs at least kTBPACServiceRequiredRev; below that the service
+// must be reinstalled (its shipped lists have the wrong names).
+extern const NSInteger kTBPACServiceRequiredRev;
++ (NSInteger)serviceRevision;
+// The version it reports ("2.4.0"), nil if none.
++ (NSString *)serviceVersion;
 // YES when the jailbreak service (trollbox-pacd) answers /ping.
 + (BOOL)isServiceRunning;
 

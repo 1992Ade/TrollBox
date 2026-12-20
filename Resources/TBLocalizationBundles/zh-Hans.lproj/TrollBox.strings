@@ -791,3 +791,12 @@
 "Test the list" = "测试列表";
 "❌ The list can't be fetched (HTTP %ld%@). iOS then connects directly: nothing is blocked." = "❌ 无法获取列表（HTTP %ld%@）。iOS 随后会直接连接：什么都不会被拦截。";
 "Files the service looks for:" = "服务查找的文件：";
+/* v2.4 — jailbreak service version */
+"⚠️ Jailbreak service %@ — outdated, reinstall it." = "⚠️ 越狱服务 %@——已过时，请重新安装。";
+"✅ Installed and running (%@)." = "✅ 已安装并运行（%@）。";
+"v2.3 or older" = "v2.3 或更早";
+"⚠️ The jailbreak service is outdated: it doesn't know this version's lists, so nothing may be blocked. Reinstall it below." = "⚠️ 越狱服务已过时：它不认识此版本的列表，因此可能什么都拦截不了。请在下方重新安装。";
+"Jailbreak service outdated" = "越狱服务已过时";
+"⚠️ Outdated (%@) — tap to install the version of this TrollBox." = "⚠️ 已过时（%@）——轻点以安装此 TrollBox 附带的服务。";
+"Jailbreak service %@" = "越狱服务 %@";
+"The installed jailbreak service is older than this TrollBox and doesn't know its lists: the local profile would block nothing. Install the service of this version first." = "已安装的越狱服务比此 TrollBox 旧，不认识它的列表：本地描述文件将拦截不了任何内容。请先安装此版本的服务。";

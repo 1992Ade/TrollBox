@@ -68,6 +68,9 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
 @property (strong, nonatomic) UIDocumentInteractionController *debHandoff;
 // Last /ping result of the jailbreak service (probed off the main thread).
 @property (assign, nonatomic) BOOL serviceUp;
+// v2.4: its revision / version (see TBPACServer.h); outdated = must reinstall.
+@property (assign, nonatomic) NSInteger serviceRev;
+@property (copy, nonatomic) NSString *serviceVer;
 @end
 
 @implementation ABMainViewController
@@ -132,9 +135,13 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
 // Pings the jailbreak service off the main thread, then refreshes the table.
 - (void)probeService:(void (^)(BOOL up))done {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        BOOL up = [TBPACServer isServiceRunning];
+        NSInteger rev = [TBPACServer serviceRevision];
+        NSString *ver = rev ? [TBPACServer serviceVersion] : nil;
+        BOOL up = rev > 0;
         dispatch_async(dispatch_get_main_queue(), ^{
             self.serviceUp = up;
+            self.serviceRev = rev;
+            self.serviceVer = ver;
             [self.tableView reloadData];
             if (done) done(up);
         });
@@ -162,6 +169,10 @@ static NSString *ABSandboxPACPath(NSString *baseName) {
                                              handler:^(UIAlertAction *a) { proceed(); }]];
     }
     [self presentViewController:ac animated:YES completion:nil];
+}
+
+- (BOOL)serviceOutdated {
+    return self.serviceUp && self.serviceRev < kTBPACServiceRequiredRev;
 }
 
 - (BOOL)isLocalSource {
@@ -336,7 +347,9 @@ enum { ABSecStatus = 0, ABSecMode, ABSecSource, ABSecAllow, ABSecBlock,
         cell.textLabel.text = installed ? TBL(@"✅ Profile installed") : TBL(@"❌ No profile installed");
         NSString *listLine = TBLF(@"List from %@", [self effectiveListDate]);
         if (installed && [self isLocalSource]) {
-            NSString *srv = self.serviceUp
+            NSString *srv = [self serviceOutdated]
+                ? TBL(@"⚠️ The jailbreak service is outdated: it doesn't know this version's lists, so nothing may be blocked. Reinstall it below.")
+                : self.serviceUp
                 ? TBL(@"Local list: jailbreak service running (always on)")
                 : TBL(@"⚠️ Local list inactive: the jailbreak service isn't running. Install it below (iOS 15+ jailbreak) or switch to GitHub.");
             cell.detailTextLabel.text = [NSString stringWithFormat:@"%@\n%@\n%@", [self currentConfigurationSummary], listLine, srv];
@@ -392,7 +405,10 @@ enum { ABSecStatus = 0, ABSecMode, ABSecSource, ABSecAllow, ABSecBlock,
         cell.textLabel.text = TBL(@"Install the jailbreak service (Sileo / Zebra)");
         cell.textLabel.textColor = ios15 ? [UIColor systemBlueColor] : [UIColor systemGrayColor];
         cell.detailTextLabel.text = !ios15 ? TBL(@"iOS 15 or later required.")
-            : self.serviceUp ? TBL(@"✅ Installed and running.")
+            : [self serviceOutdated] ? TBLF(@"⚠️ Outdated (%@) — tap to install the version of this TrollBox.",
+                                             self.serviceVer ?: TBL(@"v2.3 or older"))
+            : self.serviceUp ? (self.serviceVer ? TBLF(@"✅ Installed and running (%@).", self.serviceVer)
+                                                : TBL(@"✅ Installed and running."))
                              : TBL(@"Required for the local list: keeps it running when TrollBox is closed.");
         cell.selectionStyle = ios15 ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
 
@@ -870,6 +886,18 @@ enum { ABSecStatus = 0, ABSecMode, ABSecSource, ABSecAllow, ABSecBlock,
 }
 
 - (void)refreshThenInstallLocal {
+    if ([self serviceOutdated]) {
+        UIAlertController *ac = [UIAlertController
+            alertControllerWithTitle:TBL(@"Jailbreak service outdated")
+                             message:TBL(@"The installed jailbreak service is older than this TrollBox and doesn't know its lists: the local profile would block nothing. Install the service of this version first.")
+                      preferredStyle:UIAlertControllerStyleAlert];
+        [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+        [ac addAction:[UIAlertAction actionWithTitle:TBL(@"Install the service")
+                                               style:UIAlertActionStyleDefault
+                                             handler:^(UIAlertAction *a) { [self offerJailbreakService:nil]; }]];
+        [self presentViewController:ac animated:YES completion:nil];
+        return;
+    }
     [self doRefreshStevenBlackThen:^(BOOL ok) {
         void (^go)(void) = ^{ [self chooseInstallRoute]; };
         if (ok) { go(); return; }
@@ -1069,6 +1097,13 @@ enum { ABSecStatus = 0, ABSecMode, ABSecSource, ABSecAllow, ABSecBlock,
                                                          countStyle:NSByteCountFormatterCountStyleFile]] : @""];
             }
             report = [report stringByAppendingFormat:@"\n\n%@%@", TBL(@"Files the service looks for:"), files];
+            NSInteger rev = [TBPACServer serviceRevision];
+            if (rev) {
+                NSString *v = [TBPACServer serviceVersion] ?: TBL(@"v2.3 or older");
+                report = [report stringByAppendingFormat:@"\n\n%@",
+                    rev < kTBPACServiceRequiredRev ? TBLF(@"⚠️ Jailbreak service %@ — outdated, reinstall it.", v)
+                                                   : TBLF(@"Jailbreak service %@", v)];
+            }
             dispatch_async(dispatch_get_main_queue(), ^{
                 [progress dismissViewControllerAnimated:YES completion:^{
                     [self alert:TBL(@"Test the list") message:report];

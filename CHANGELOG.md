@@ -34,6 +34,12 @@
   built into this version (no download). Switching rebuilds the local list
   right away, no reinstall. The Maintenance section (this switch, Refresh)
   only shows in local mode with the StevenBlack level.
+- **Jailbreak service version**: the service now reports its revision and
+  version (`/ping` → `trollbox-pacd rev=2 v=2.4.0`). TrollBox shows it, and
+  flags an outdated service (v2.3 or older doesn't know the v2.4 list names,
+  so a local profile would block nothing): status line, service row, a
+  warning before installing a local profile, and in Test the list.
+  Writing the local list now reports a failure instead of ignoring it.
 - **"Test the list"** (Profile section): fetches the PAC from the profile's
   address (local service or GitHub), runs it with JavaScriptCore and shows
   its size, load time and the verdict for a few hosts (doubleclick.net

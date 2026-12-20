@@ -198,6 +198,10 @@ lists, and the service serves it right away (no reinstall). If a download
 fails, the built-in list is used. The MYbloXX level has nothing to download.
 The date of each built-in list is shown under the level.
 
+**Service version.** The service reports its version; TrollBox flags it as
+**outdated** when it is older than what this TrollBox needs (e.g. a v2.3
+service doesn't know the v2.4 list names) — reinstall it from the section.
+
 **Test the list** (Profile section) fetches the PAC from the profile's
 address — the local service or GitHub — runs it with JavaScriptCore and shows
 its size, load time and the verdict for a few hosts: the quickest way to

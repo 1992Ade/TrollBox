@@ -791,3 +791,12 @@
 "Test the list" = "Prova la lista";
 "❌ The list can't be fetched (HTTP %ld%@). iOS then connects directly: nothing is blocked." = "❌ Impossibile ottenere la lista (HTTP %ld%@). iOS si connette allora direttamente: non viene bloccato nulla.";
 "Files the service looks for:" = "File che il servizio cerca:";
+/* v2.4 — jailbreak service version */
+"⚠️ Jailbreak service %@ — outdated, reinstall it." = "⚠️ Servizio jailbreak %@ — obsoleto, reinstallalo.";
+"✅ Installed and running (%@)." = "✅ Installato e attivo (%@).";
+"v2.3 or older" = "v2.3 o precedente";
+"⚠️ The jailbreak service is outdated: it doesn't know this version's lists, so nothing may be blocked. Reinstall it below." = "⚠️ Il servizio jailbreak è obsoleto: non conosce le liste di questa versione, quindi potrebbe non bloccare nulla. Reinstallalo qui sotto.";
+"Jailbreak service outdated" = "Servizio jailbreak obsoleto";
+"⚠️ Outdated (%@) — tap to install the version of this TrollBox." = "⚠️ Obsoleto (%@) — tocca per installare quello di questo TrollBox.";
+"Jailbreak service %@" = "Servizio jailbreak %@";
+"The installed jailbreak service is older than this TrollBox and doesn't know its lists: the local profile would block nothing. Install the service of this version first." = "Il servizio jailbreak installato è più vecchio di questo TrollBox e non conosce le sue liste: il profilo locale non bloccherebbe nulla. Installa prima il servizio di questa versione.";

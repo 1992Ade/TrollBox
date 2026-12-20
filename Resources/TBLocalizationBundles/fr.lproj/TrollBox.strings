@@ -829,3 +829,12 @@ Changer la source (ou le niveau) relit une adresse différente, ce qui nécessit
 "Test the list" = "Tester la liste";
 "❌ The list can't be fetched (HTTP %ld%@). iOS then connects directly: nothing is blocked." = "❌ Impossible de récupérer la liste (HTTP %ld%@). iOS se connecte alors en direct : rien n'est bloqué.";
 "Files the service looks for:" = "Fichiers que le service cherche :";
+/* v2.4 — jailbreak service version */
+"⚠️ Jailbreak service %@ — outdated, reinstall it." = "⚠️ Service jailbreak %@ — obsolète, réinstalle-le.";
+"✅ Installed and running (%@)." = "✅ Installé et actif (%@).";
+"v2.3 or older" = "v2.3 ou antérieur";
+"⚠️ The jailbreak service is outdated: it doesn't know this version's lists, so nothing may be blocked. Reinstall it below." = "⚠️ Le service jailbreak est obsolète : il ne connaît pas les listes de cette version, donc rien n'est peut-être bloqué. Réinstalle-le ci-dessous.";
+"Jailbreak service outdated" = "Service jailbreak obsolète";
+"⚠️ Outdated (%@) — tap to install the version of this TrollBox." = "⚠️ Obsolète (%@) — touche pour installer celui de ce TrollBox.";
+"Jailbreak service %@" = "Service jailbreak %@";
+"The installed jailbreak service is older than this TrollBox and doesn't know its lists: the local profile would block nothing. Install the service of this version first." = "Le service jailbreak installé est plus ancien que ce TrollBox et ne connaît pas ses listes : le profil local ne bloquerait rien. Installe d'abord le service de cette version.";

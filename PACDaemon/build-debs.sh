@@ -12,6 +12,7 @@ WORK="$(mktemp -d)"
 mkdir -p "$OUT"
 
 xcrun -sdk iphoneos clang -arch arm64 -miphoneos-version-min=15.0 -O2 \
+  -DTB_PACD_VERSION="\"$VER\"" \
   -o "$WORK/trollbox-pacd" "$HERE/trollbox-pacd.c"
 ldid -S "$WORK/trollbox-pacd"
 
