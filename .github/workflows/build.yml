@@ -13,7 +13,8 @@ permissions:
 jobs:
   build:
     name: Build TrollBox .tipa
-    runs-on: macos-latest
+    # GitHub's arm64 Macs were full (no machine for 15 min, twice): the Intel ones answer.
+    runs-on: macos-15-intel
     env:
       THEOS: ${{ github.workspace }}/theos
 
