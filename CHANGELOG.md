@@ -2,6 +2,13 @@
 
 ## v2.4
 
+### LocSim — search a place
+- **Search bar** at the top of the map: type a city, an address or a place;
+  the first result gets the pin and the map goes there. ▶ still starts the
+  spoof.
+- **+ saves the pin on the map**, even before the spoof is started (it only
+  saved the last spoofed point).
+
 ### Ad Blocking — blocks again, StevenBlack done right, no jailbreak
 - **Why v2.3 blocked nothing**: its profiles allowed a direct connection
   (`ProxyPACFallbackAllowed`), and with it iOS simply connected directly. No

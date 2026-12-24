@@ -8,7 +8,8 @@ The LocSim section is the LocSim screen of **Andromeda** by son3ra1n
   Only changes: `import AlertKit` commented out (AlertKit is compiled into
   the same module), the Xcode `#Preview` compiled out, and the
   **TrollBox additions** marked in `CustomMapView.swift`
-  (long-press pin + recenter button).
+  (long-press pin + recenter button) and `LocSimView.swift` (search bar,
+  remembered pin and spoof).
 - `AndromedaSupport.swift` — the few Andromeda helpers those files use
   (`AppSettings`, `UIApplication.alert/confirmAlert/TextFieldAlert`,
   `successVibrate`), copied verbatim.

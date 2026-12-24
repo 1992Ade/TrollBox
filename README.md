@@ -101,7 +101,8 @@ Zebra instead.
 Built on the LocSim screen of
 [Andromeda](https://github.com/Son3ra1n/Andromeda) (son3ra1n, GPL-3.0), but
 **deliberately simplified to one job: spoofing a single fixed location**.
-Tap or long-press the map to choose a point (a pin drops); the big button's
+Tap or long-press the map, or **search a city, an address or a place** in the
+bar at the top, to choose a point (a pin drops); the big button's
 blue arrow turns into a **red square** while the spoof runs, tap again to stop
 (the pin clears). A **star** opens saved favourites and the **+** saves the
 current point (favourites persist in TrollBox's own storage). A running

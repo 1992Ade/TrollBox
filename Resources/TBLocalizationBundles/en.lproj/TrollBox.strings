@@ -183,3 +183,6 @@
 "It takes effect after a restart of the device (a respring isn't enough)." = "It takes effect after a restart of the device (a respring isn't enough).";
 "Supervision spoofed. Restart the device to apply it (a respring isn't enough)." = "Supervision spoofed. Restart the device to apply it (a respring isn't enough).";
 "Spoof removed. Restart the device to apply it (a respring isn't enough)." = "Spoof removed. Restart the device to apply it (a respring isn't enough).";
+"Nothing found" = "Nothing found";
+"Check the spelling and the Internet connection, or tap the map." = "Check the spelling and the Internet connection, or tap the map.";
+"Search a place…" = "Search a place…";

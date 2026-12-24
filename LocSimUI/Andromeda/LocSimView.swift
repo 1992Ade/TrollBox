@@ -5,7 +5,8 @@
 //  Developed by son3ra1n; trimmed by TrollBox to a single, focused job:
 //  spoof ONE fixed location. Pick a point on the map (tap or long-press),
 //  the blue arrow becomes a red square while the spoof runs. A star opens
-//  saved favourites; the + saves the current point. Faking a moving route
+//  saved favourites; the + saves the current point; the search bar at the
+//  top finds a city, an address or a place. Faking a moving route
 //  (joystick, routes, GPX, altitude, timer) is a very specific need that
 //  Andromeda itself does well — use Andromeda for that.
 //
@@ -21,6 +22,8 @@ struct LocSimView: View {
     @State private var lat: Double = 0.0     // WGS84, what we actually spoof / save
     @State private var long: Double = 0.0
     @State private var showFavorites: Bool = false
+    @State private var query: String = ""       // search bar
+    @State private var searching: Bool = false
     private let realLocManager = CLLocationManager()   // for "recenter on real location"
 
     var body: some View {
@@ -62,6 +65,9 @@ struct LocSimView: View {
             .padding(.trailing, 16)
             .padding(.bottom, 32)
         }
+        .overlay(searchBar, alignment: .top)
+        // The keyboard covers the map instead of pushing the buttons up.
+        .ignoresSafeArea(.keyboard, edges: .bottom)
         .onAppear(perform: restoreSpoofState)
         // TrollBox: remember the last pin (WGS84) across screens / launches.
         .onChange(of: tappedCoordinate) { pin in
@@ -79,6 +85,57 @@ struct LocSimView: View {
                 tappedCoordinate = EquatableCoordinate(coordinate: gcj)
                 mapRegion = MKCoordinateRegion(center: gcj,
                     span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01))
+            }
+        }
+    }
+
+    // MARK: - Search (TrollBox)
+
+    // Like Free Grind Retro's location screen: a city, an address or a place
+    // name; the first result gets the pin and the map goes there. Play still
+    // starts the spoof. TextField + onCommit: iOS 14 has no onSubmit.
+    private var searchBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundColor(.secondary)
+            TextField(tbl("Search a place…"), text: $query, onCommit: search)
+                .disableAutocorrection(true)
+                .foregroundColor(.primary)
+            if searching {
+                ProgressView()
+            } else if !query.isEmpty {
+                Button(action: { query = "" }) {
+                    Image(systemName: "xmark.circle.fill").foregroundColor(.secondary)
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 44)
+        .background(Color(.secondarySystemBackground).opacity(0.96))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .shadow(color: Color.black.opacity(0.2), radius: 5, x: 0, y: 2)
+        .padding(.horizontal, 12)
+        .padding(.top, 10)
+    }
+
+    private func search() {
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !searching else { return }
+        searching = true
+        let request = MKLocalSearch.Request()
+        request.naturalLanguageQuery = text
+        MKLocalSearch(request: request).start { response, _ in
+            DispatchQueue.main.async {
+                searching = false
+                guard let item = response?.mapItems.first else {
+                    UIApplication.shared.alert(title: "Nothing found",
+                        body: "Check the spelling and the Internet connection, or tap the map.")
+                    return
+                }
+                // Already in map space, like a tap on the map.
+                let point = item.placemark.coordinate
+                tappedCoordinate = EquatableCoordinate(coordinate: point)
+                mapRegion = MKCoordinateRegion(center: point,
+                    span: MKCoordinateSpan(latitudeDelta: 0.02, longitudeDelta: 0.02))
             }
         }
     }
@@ -186,6 +243,13 @@ struct LocSimView: View {
     // MARK: - Favourites
 
     private func addCurrentToFavorites() {
+        // The pin on the map (tapped or searched), else the running spoof.
+        var lat = self.lat, long = self.long
+        if !isSpoofing, let gcj = tappedCoordinate?.coordinate {
+            let wgs = CoordTransform.gcj02ToWgs84(gcj)
+            lat = wgs.latitude
+            long = wgs.longitude
+        }
         guard lat != 0 || long != 0 else {
             UIApplication.shared.alert(title: "No point chosen",
                 body: "Choose a point on the map (or start a spoof) first.")
