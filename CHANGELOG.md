@@ -5,7 +5,8 @@
 ### LocSim — search a place
 - **Search bar** at the top of the map: type a city, an address or a place;
   the first result gets the pin and the map goes there. ▶ still starts the
-  spoof.
+  spoof. The bar stays where it is while you type: the keyboard goes over the
+  map and moves nothing.
 - **+ saves the pin on the map**, even before the spoof is started (it only
   saved the last spoofed point).
 

@@ -26,7 +26,15 @@ struct LocSimView: View {
     @State private var searching: Bool = false
     private let realLocManager = CLLocationManager()   // for "recenter on real location"
 
+    // TrollBox: pinned to the top of the screen. With the keyboard up, the
+    // column of buttons is taller than what is left; the whole screen was then
+    // centred on it, and the search bar went behind the navigation bar.
     var body: some View {
+        GeometryReader { _ in screen }
+            .ignoresSafeArea(.keyboard, edges: .bottom)
+    }
+
+    private var screen: some View {
         ZStack(alignment: .bottomTrailing) {
             CustomMapView(tappedCoordinate: $tappedCoordinate, moveToRegion: $mapRegion)
                 .ignoresSafeArea(.all, edges: [.top, .leading, .trailing])
@@ -66,8 +74,6 @@ struct LocSimView: View {
             .padding(.bottom, 32)
         }
         .overlay(searchBar, alignment: .top)
-        // The keyboard covers the map instead of pushing the buttons up.
-        .ignoresSafeArea(.keyboard, edges: .bottom)
         .onAppear(perform: restoreSpoofState)
         // TrollBox: remember the last pin (WGS84) across screens / launches.
         .onChange(of: tappedCoordinate) { pin in
